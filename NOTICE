@@ -1,0 +1,44 @@
+Linus-Kalender (Thunderbird add-in)
+Copyright (C) 2026 Li.O.
+https://github.com/lod911/thunderbird-calendar-addin
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program (file LICENSE). If not, see
+<https://www.gnu.org/licenses/>.
+
+
+Additional terms under section 7 of the GNU General Public License, version 3
+------------------------------------------------------------------------------
+
+In accordance with section 7(b) of the License, the following author
+attribution must be preserved:
+
+    Based on Linus-Kalender, Copyright (C) 2026 Li.O.
+    https://github.com/lod911/thunderbird-calendar-addin
+
+Every copy of this program, and every work based on it, must keep this
+attribution (a) in this NOTICE file and (b) in the Appropriate Legal Notices
+that the work displays in its user interface, for example in its "About"
+view. You may add your own notices next to it, but you may not remove or
+alter this attribution.
+
+
+Kurzfassung auf Deutsch
+-----------------------
+
+Massgebend sind der englische Text oben und die Datei LICENSE.
+Linus-Kalender ist freie Software unter der GNU General Public License,
+Version 3 oder später. Jede Kopie und jedes darauf aufbauende Werk muss
+den Vermerk «Based on Linus-Kalender, Copyright (C) 2026 Li.O.» samt
+Adresse des Repositories behalten: in dieser Datei und in der Oberfläche,
+zum Beispiel im Fenster «Über».
