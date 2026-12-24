@@ -4,7 +4,7 @@ import { describeWhen, formatTime } from '../../core/format/format'
 import type { BarSegment } from '../../core/layout/bars'
 import { isBar, type TimedBlock } from '../../core/layout/day-grid'
 import { itemKey } from '../../core/view-cache/view-cache'
-import { usePendingKey } from '../actions'
+import { useActions, usePendingKey } from '../actions'
 import { colorOf, t, useApp } from '../app-context'
 import { Icon } from '../icons'
 
@@ -53,6 +53,7 @@ export const itemTooltip = (item: Item) =>
     .join(' · ')
 
 export function Checkbox({ item }: { item: Item }) {
+  const actions = useActions()
   if (item.type !== 'task') return null
   return (
     <button
@@ -60,6 +61,8 @@ export function Checkbox({ item }: { item: Item }) {
       class={`cb${item.isCompleted ? ' on' : ''}`}
       data-act="toggle"
       disabled={item.isReadOnly}
+      aria-pressed={item.isCompleted}
+      onClick={() => void actions.toggleDone(item)}
       aria-label={t(item.isCompleted ? 'taskMarkOpen' : 'taskMarkDone')}
       title={t('taskDone')}
     >

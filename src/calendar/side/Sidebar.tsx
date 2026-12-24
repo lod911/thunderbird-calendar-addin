@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 import type { Item } from '../../core/calendar/types'
 import { useApp } from '../app-context'
 import { Backlog } from './Backlog'
+import { Calendars } from './Calendars'
 import { MiniMonths } from './MiniMonths'
 
 interface Props {
@@ -30,6 +31,7 @@ export function Sidebar({ withBacklog, selectedKey, children, ...mini }: Props) 
           selectedKey={selectedKey}
         />
       )}
+      <Calendars />
       {children}
     </aside>
   )

@@ -37,6 +37,12 @@
     "message": "Alles eingeplant. Zieh eine Aufgabe hierher, um sie wieder ungeplant zu machen."
   },
   "backlogHint": { "message": "In den Kalender ziehen, um zu planen." },
+  "toastDone": { "message": "Erledigt: $1" },
+  "toastReopened": { "message": "Wieder offen: $1" },
+  "calendarsTitle": { "message": "Kalender" },
+  "calendarDefaultTag": { "message": "Standard" },
+  "calendarDefaultLabel": { "message": "Neue Einträge landen in" },
+  "calendarUnreadable": { "message": "Dieser Kalender liess sich nicht lesen." },
   "toastUndo": { "message": "Rückgängig" },
   "toastClose": { "message": "Meldung schliessen" },
   "toastNotified": { "message": " · Eingeladene benachrichtigt" },

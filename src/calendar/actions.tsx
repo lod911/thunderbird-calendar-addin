@@ -27,6 +27,8 @@ export interface Actions {
   ask(question: Question): Promise<Answer | null>
   /** Ändert den Eintrag. `false`: Der User hat abgebrochen oder das Speichern ist gescheitert. */
   change(item: Item, changes: ItemChanges, message: string): Promise<boolean>
+  /** Hakt eine Aufgabe ab oder öffnet sie wieder */
+  toggleDone(task: Item): Promise<boolean>
 }
 
 const ActionsContext = createContext<Actions | null>(null)
@@ -117,9 +119,19 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [store, toast, ask],
   )
 
+  const toggleDone = useCallback(
+    (task: Item) =>
+      change(
+        task,
+        { isCompleted: !task.isCompleted },
+        t(task.isCompleted ? 'toastReopened' : 'toastDone', task.title),
+      ),
+    [change],
+  )
+
   const actions = useMemo<Actions>(
-    () => ({ pending, toast, ask, change }),
-    [pending, toast, ask, change],
+    () => ({ pending, toast, ask, change, toggleDone }),
+    [pending, toast, ask, change, toggleDone],
   )
 
   return (

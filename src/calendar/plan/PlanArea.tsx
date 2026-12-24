@@ -1,13 +1,22 @@
 // Bereich «Planen»: Kopfzeile mit Blättern und Ansicht, darunter die gewählte Ansicht.
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
 import { applyDrop, type DropDefaults, describeChange } from '../../core/drag/drop-rule'
 import { describeResize } from '../../core/drag/resize-rule'
 import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
-import { monthWeeks } from '../../core/layout/bars'
+import {
+  anchorMonth,
+  miniStepped,
+  type PlanPosition,
+  positionAt,
+  rangeOf,
+  scrolled,
+  stepped,
+  switched,
+} from '../../core/layout/plan-position'
 import { type Area, VIEWS, type View } from '../../core/settings/settings'
-import { addMonths, startOfMonth } from '../../core/time/days'
-import { addDays, startOfWeek } from '../../core/time/week'
+import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { useActions } from '../actions'
 import { t, useApp, useNow } from '../app-context'
@@ -30,22 +39,23 @@ const VIEW_LABELS: Record<View, { label: string; icon: IconName }> = {
   month: { label: 'viewMonth', icon: 'month' },
 }
 
-/** Erster gezeigter Tag einer Ansicht, wenn sie auf `dayMs` ausgerichtet wird */
-const alignTo = (view: View, dayMs: number) =>
-  view === 'month' ? startOfMonth(dayMs) : startOfWeek(dayMs)
+/** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
+const WHEEL_STEP_PX = 50
 
 export function PlanArea({ area, onArea }: Props) {
   const { store, settings, now } = useApp()
   const nowMs = useNow(now)
-  const [view, setView] = useState<View>(settings.startView)
-  /** Woche und Tagesspalten: erster gezeigter Tag. Monat: der Erste des Monats. */
-  const [cursor, setCursor] = useState(() => alignTo(settings.startView, now()))
+  const [position, setPosition] = useState<PlanPosition>(() =>
+    positionAt(settings.startView, now()),
+  )
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const actions = useActions()
+  const wheelRest = useRef(0)
 
-  const weeks = view === 'month' ? monthWeeks(cursor) : []
-  const startMs = view === 'month' ? (weeks[0] ?? cursor) : cursor
-  const endMs = view === 'month' ? addDays(weeks.at(-1) ?? cursor, 7) : addDays(cursor, 7)
+  const { view, firstDayMs } = position
+  const { startMs, endMs } = rangeOf(position)
+  const monthMs = anchorMonth(position)
+  const move = (change: (current: PlanPosition) => PlanPosition) => setPosition(change)
 
   useEffect(() => {
     store.show(startMs, endMs).catch((error: unknown) => {
@@ -53,32 +63,25 @@ export function PlanArea({ area, onArea }: Props) {
     })
   }, [store, startMs, endMs])
 
-  const filter = useCallback((list: Item[]) => list, [])
+  const hidden = settings.hiddenCalendarIds
+  const filter = useCallback((list: Item[]) => visibleItems(list, hidden), [hidden])
 
-  const step = (direction: number) =>
-    setCursor(
-      view === 'month' ? addMonths(cursor, direction) : startOfWeek(addDays(cursor, 7 * direction)),
-    )
-  const changeView = (next: View) => {
-    if (next === view) return
-    // Vom Monat zurück in die Woche von heute, wenn heute im Monat liegt; sonst in seine erste
-    const today = now()
-    const containsToday = today >= startMs && today < endMs
-    const anchor = view === 'month' ? (containsToday ? today : cursor) : addDays(cursor, 3)
-    setCursor(alignTo(next, anchor))
-    setView(next)
-  }
-  const showWeek = (dayMs: number) => {
-    setCursor(startOfWeek(dayMs))
-    setView('week')
-  }
-
-  /** Die Monatsleiste blättert um einen Monat; in der Woche landet man in dessen erster ganzer */
-  const monthStep = (direction: number) => {
-    const target = addMonths(cursor, direction)
-    if (view === 'month') return setCursor(target)
-    const week = startOfWeek(target)
-    setCursor(week < target ? addDays(week, 7) : week)
+  /**
+   * Woche und Tagesspalten: Shift und Rad wandern tageweise; das Rad allein scrollt die Uhrzeit.
+   * Monat: Das Rad läuft wochenweise weiter durchs Jahr (E23).
+   */
+  const onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey || (event.target instanceof Element && event.target.closest('.side'))) return
+    if (view === 'month' ? event.shiftKey : !event.shiftKey) return
+    // Firefox meldet das Rad mit Shift als seitliche Bewegung
+    const delta = event.deltaY || event.deltaX
+    if (delta === 0) return
+    event.preventDefault()
+    wheelRest.current += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? delta : delta * 100
+    const steps = Math.trunc(wheelRest.current / WHEEL_STEP_PX)
+    if (steps === 0) return
+    wheelRest.current = 0
+    move((current) => scrolled(current, Math.sign(steps)))
   }
 
   const failed = store
@@ -116,7 +119,11 @@ export function PlanArea({ area, onArea }: Props) {
   return (
     <>
       <Toolbar area={area} onArea={onArea}>
-        <button type="button" class="btn nav-today" onClick={() => setCursor(alignTo(view, now()))}>
+        <button
+          type="button"
+          class="btn nav-today"
+          onClick={() => setPosition(positionAt(view, now()))}
+        >
           {t('navToday')}
         </button>
         <button
@@ -124,7 +131,7 @@ export function PlanArea({ area, onArea }: Props) {
           class="ib"
           aria-label={t('navBack')}
           title={t('navBack')}
-          onClick={() => step(-1)}
+          onClick={() => move((current) => stepped(current, -1))}
         >
           <Icon name="left" />
         </button>
@@ -133,12 +140,12 @@ export function PlanArea({ area, onArea }: Props) {
           class="ib"
           aria-label={t('navForward')}
           title={t('navForward')}
-          onClick={() => step(1)}
+          onClick={() => move((current) => stepped(current, 1))}
         >
           <Icon name="right" />
         </button>
         <span class="ttl">
-          {view === 'month' ? formatMonthTitle(cursor) : formatWeekTitle(cursor)}
+          {view === 'month' ? formatMonthTitle(monthMs) : formatWeekTitle(firstDayMs)}
         </span>
         {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
         <div class="seg" role="group" aria-label={t('viewGroupLabel')}>
@@ -148,7 +155,7 @@ export function PlanArea({ area, onArea }: Props) {
               type="button"
               data-view={candidate}
               aria-pressed={candidate === view}
-              onClick={() => changeView(candidate)}
+              onClick={() => move((current) => switched(current, candidate, now()))}
             >
               <Icon name={VIEW_LABELS[candidate].icon} />
               {t(VIEW_LABELS[candidate].label)}
@@ -162,23 +169,23 @@ export function PlanArea({ area, onArea }: Props) {
           {t('calendarsUnreadable', failed.join(', '))}
         </div>
       )}
-      <div class="body">
+      <div class="body" onWheel={onWheel}>
         <Sidebar
-          monthMs={cursor}
+          monthMs={monthMs}
           week={view === 'month' ? null : { startMs, endMs }}
           nowMs={nowMs}
           selectedKey={selectedKey}
           withBacklog
           filter={filter}
-          onGoto={(dayMs) => setCursor(alignTo(view, dayMs))}
-          onMonthStep={monthStep}
+          onGoto={(dayMs) => setPosition(positionAt(view, dayMs))}
+          onMonthStep={(direction) => move((current) => miniStepped(current, direction))}
         />
         {view === 'week' && (
-          <WeekView firstDayMs={cursor} items={items} nowMs={nowMs} selectedKey={selectedKey} />
+          <WeekView firstDayMs={firstDayMs} items={items} nowMs={nowMs} selectedKey={selectedKey} />
         )}
         {view === 'dayColumns' && (
           <DayColumnsView
-            firstDayMs={cursor}
+            firstDayMs={firstDayMs}
             items={items}
             nowMs={nowMs}
             selectedKey={selectedKey}
@@ -186,12 +193,14 @@ export function PlanArea({ area, onArea }: Props) {
         )}
         {view === 'month' && (
           <MonthView
-            weeks={weeks}
-            monthMs={cursor}
+            weeks={Array.from({ length: position.weekCount }, (_, index) =>
+              addDays(firstDayMs, 7 * index),
+            )}
+            monthMs={monthMs}
             items={items}
             nowMs={nowMs}
             selectedKey={selectedKey}
-            onShowWeek={showWeek}
+            onShowWeek={(dayMs) => setPosition(positionAt('week', dayMs))}
           />
         )}
       </div>

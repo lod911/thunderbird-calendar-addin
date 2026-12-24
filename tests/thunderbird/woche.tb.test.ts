@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { CalendarItems } from '../../src/core/calendar/types'
 import { atMinutes, isoDate } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
 import { ics, icsEvent, icsTask } from '../support/ics'
@@ -175,5 +176,37 @@ describe('Woche im echten Thunderbird', () => {
 
     await client.click('.tb [data-view="week"]')
     await client.waitForElements('.blk', 7)
+  })
+
+  it('blendet einen Kalender aus und weiss das nach dem erneuten Öffnen noch', async () => {
+    const titles = () => client.texts('.blk .bt')
+    await client.click(`.calrow[data-calendar="${privateId}"] input`)
+    await client.waitFor('ausgeblendet', async () => !(await titles()).includes('Zahnarzt'))
+
+    await client.closeCalendarTab()
+    await client.openCalendarTab()
+    await client.waitForElements('.blk', 5)
+
+    expect(await titles()).not.toContain('Zahnarzt')
+    expect(await titles()).toContain('Offerte besprechen')
+
+    await client.click(`.calrow[data-calendar="${privateId}"] input`)
+    await client.waitFor('eingeblendet', async () => (await titles()).includes('Zahnarzt'))
+  })
+
+  it('hakt eine Aufgabe ab und speichert das in Thunderbirds Kalender', async () => {
+    const isDone = async () => {
+      const read = await client.api<CalendarItems[]>(
+        `getItems(${day(0)}, ${day(7)}, ${JSON.stringify([workId])})`,
+      )
+      return read[0]?.items.find((item) => item.id === 'rueckruf')?.isCompleted
+    }
+    expect(await isDone()).toBe(false)
+
+    await client.click('.blk[data-item="rueckruf"] .cb')
+
+    await client.waitFor('abgehakt', async () => (await isDone()) === true)
+    expect(await client.texts('.toast .msg')).toEqual(['Erledigt: Rückruf Herr Aebi'])
+    expect(await client.texts('.blk.done .bt')).toEqual(['Rückruf Herr Aebi'])
   })
 })
