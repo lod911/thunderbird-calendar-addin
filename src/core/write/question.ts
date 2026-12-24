@@ -34,23 +34,34 @@ const CONCERNS_GUESTS: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'location',
   'descriptionText',
   'descriptionHtml',
+  'attendees',
 ])
+const REPEAT: ReadonlySet<string> = new Set<keyof ItemChanges>(['repeat', 'repeatUntilMs'])
 const COMPLETION: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'isCompleted',
   'percentComplete',
 ])
 
 /** Die Eingeladenen ohne den User selbst, der als Organisator oft mit auf der Liste steht */
-const guestsOf = (item: Item) => item.attendees.filter((attendee) => !attendee.isOrganizer)
+const guestsOf = ({ attendees }: Pick<Item, 'attendees'>) =>
+  attendees.filter((attendee) => !attendee.isOrganizer)
+
+/** Die Eingeladenen nach der Änderung; fällt der Letzte weg, die bisherigen: Sie bekommen die Absage */
+function concernedGuests(item: Item, changes: ItemChanges | undefined) {
+  const after = changes?.attendees ? guestsOf({ attendees: changes.attendees }) : []
+  return after.length > 0 ? after : guestsOf(item)
+}
 
 /**
- * Abhaken gilt bei einem Vorkommen einer Serie immer nur für dieses, ohne Frage: Alle Vorkommen
- * auf einmal zu erledigen will niemand.
+ * Der Umfang, der sich bei einem Vorkommen einer Serie ohne Frage ergibt. Abhaken gilt immer nur
+ * für dieses: Alle Vorkommen auf einmal zu erledigen will niemand. Die Wiederholung gehört der
+ * ganzen Serie.
  */
 export function impliedScope(item: Item, changes: ItemChanges | undefined): SeriesScope | null {
   const keys = Object.keys(changes ?? {})
-  const isOccurrence = item.isSeries && item.recurrenceId !== null
-  return isOccurrence && keys.length > 0 && keys.every((key) => COMPLETION.has(key)) ? 'this' : null
+  if (!item.isSeries || item.recurrenceId === null || keys.length === 0) return null
+  if (keys.some((key) => REPEAT.has(key))) return 'all'
+  return keys.every((key) => COMPLETION.has(key)) ? 'this' : null
 }
 
 function notifyKind(
@@ -61,8 +72,10 @@ function notifyKind(
 ) {
   if (item.type !== 'event') return null
   if (changes && !Object.keys(changes).some((key) => CONCERNS_GUESTS.has(key))) return null
-  const hasGuests = guestsOf(item).length > 0
-  const asOrganizer = hasGuests && (item.isOrganizer || operation === 'create')
+  const hasGuests = concernedGuests(item, changes).length > 0
+  // Wer als Erster jemanden einlädt, wird damit zum Organisator
+  const isFirstInvite = guestsOf(item).length === 0 && !item.isInvitation
+  const asOrganizer = hasGuests && (item.isOrganizer || operation === 'create' || isFirstInvite)
   const asGuest = operation === 'delete' && item.isInvitation
   if (!asOrganizer && !asGuest) return null
   if (calendar?.notifiesAttendees) return 'server'
@@ -92,7 +105,7 @@ export function questionFor(
     calendarName: calendar?.name ?? '',
     askScope,
     notify,
-    guestCount: guestsOf(item).length,
+    guestCount: concernedGuests(item, changes).length,
   }
 }
 

@@ -1,0 +1,389 @@
+import { describe, expect, it } from 'vitest'
+import { calendar, item } from '../../../tests/support/items'
+import type { Attendee } from '../calendar/types'
+import { DEFAULT_SETTINGS } from '../settings/settings'
+import {
+  type DraftContext,
+  draftAsItem,
+  draftChanges,
+  draftItem,
+  draftOf,
+  draftOverlaps,
+  newDraft,
+  normalized,
+  parseAttendees,
+  shifted,
+  withAllDay,
+  withDate,
+  withEndDay,
+  withEndMinute,
+  withEstimate,
+  withoutDate,
+  withPick,
+  withStartDay,
+  withStartMinute,
+  withType,
+} from './draft'
+
+const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
+const context = (settings: Partial<DraftContext['settings']> = {}): DraftContext => ({
+  settings: { ...DEFAULT_SETTINGS, ...settings },
+  calendars: [
+    calendar({ id: 'holidays', name: 'Feiertage', isReadOnly: true }),
+    calendar({ id: 'work', name: 'Arbeit' }),
+    calendar({ id: 'home', name: 'Privat' }),
+    calendar({ id: 'events', name: 'Nur Termine', supportsTasks: false }),
+  ],
+  // Dienstag, 12. Januar 2027
+  nowMs: at(12, 9, 40),
+})
+
+describe('Neuer Eintrag im seitlichen Feld', () => {
+  it('schlägt den nächsten Tag vor, mit dem Standard der Art', () => {
+    expect(newDraft('event', context())).toMatchObject({
+      item: null,
+      type: 'event',
+      title: '',
+      calendarId: 'work',
+      startMs: at(13),
+      endMs: at(14),
+      isAllDay: true,
+      reminderMinutes: null,
+      repeat: 'none',
+    })
+    expect(newDraft('event', context({ newEventStart: 540 }))).toMatchObject({
+      startMs: at(13, 9),
+      endMs: at(13, 10),
+      isAllDay: false,
+    })
+    expect(newDraft('task', context())).toMatchObject({
+      type: 'task',
+      startMs: at(13, 8),
+      endMs: at(13, 8, 30),
+      isAllDay: false,
+      estimateMinutes: 30,
+    })
+  })
+
+  it('nimmt Standardkalender und Standard-Vorlauf aus den Einstellungen', () => {
+    const draft = newDraft('event', context({ defaultCalendarId: 'home', defaultReminder: 15 }))
+
+    expect(draft).toMatchObject({ calendarId: 'home', reminderMinutes: 15 })
+  })
+
+  it('weicht bei einer Aufgabe auf einen Kalender aus, der Aufgaben kann', () => {
+    expect(newDraft('task', context({ defaultCalendarId: 'events' })).calendarId).toBe('work')
+  })
+
+  it('beginnt auf Wunsch an einem bestimmten Ort im Kalender', () => {
+    const draft = newDraft('event', context(), { startMs: at(15, 14), endMs: at(15, 15) })
+
+    expect(draft).toMatchObject({ startMs: at(15, 14), endMs: at(15, 15), isAllDay: false })
+  })
+})
+
+describe('Bestehender Eintrag im seitlichen Feld', () => {
+  const guests: Attendee[] = [
+    { name: 'Ben Muster', email: 'ben@example.org', status: 'accepted', isOrganizer: true },
+    { name: 'Anna Muster', email: 'anna@example.org', status: 'pending' },
+    { name: '', email: 'beat@example.org', status: 'accepted' },
+  ]
+
+  it('übernimmt seine Angaben', () => {
+    const meeting = item({
+      title: 'Sitzung',
+      location: 'Saal 2',
+      reminders: [{ minutesBefore: 15 }],
+      attendees: guests,
+      isOrganizer: true,
+    })
+
+    expect(draftOf(meeting)).toMatchObject({
+      item: meeting,
+      type: 'event',
+      title: 'Sitzung',
+      calendarId: 'work',
+      startMs: at(12, 9),
+      endMs: at(12, 10),
+      location: 'Saal 2',
+      reminderMinutes: 15,
+      // Der Organisator steht nicht im Feld «Teilnehmer»
+      attendees: 'anna@example.org, beat@example.org',
+    })
+  })
+
+  it('liest die Dauer einer Aufgabe aus Beginn und Ende', () => {
+    const call = item({ type: 'task', startMs: at(12, 11), endMs: at(12, 11, 45) })
+    const due = item({ type: 'task', startMs: at(12, 11), endMs: at(12, 11) })
+
+    expect(draftOf(call).estimateMinutes).toBe(45)
+    expect(draftOf(due).estimateMinutes).toBe(30)
+  })
+})
+
+describe('Datum und Zeit im Feld ändern', () => {
+  const meeting = draftOf(item({ startMs: at(12, 9), endMs: at(12, 10, 30) }))
+  const fair = draftOf(item({ startMs: at(13), endMs: at(16), isAllDay: true }))
+  const call = draftOf(item({ type: 'task', startMs: at(12, 11), endMs: at(12, 11, 30) }))
+
+  it('setzt den Tag und behält Uhrzeit und Dauer', () => {
+    expect(withStartDay(meeting, at(20))).toMatchObject({
+      startMs: at(20, 9),
+      endMs: at(20, 10, 30),
+    })
+    expect(withStartDay(fair, at(20))).toMatchObject({ startMs: at(20), endMs: at(23) })
+  })
+
+  it('setzt den letzten Tag eines ganztägigen Termins, nie vor den ersten', () => {
+    expect(withEndDay(fair, at(18))).toMatchObject({ startMs: at(13), endMs: at(19) })
+    expect(withEndDay(fair, at(11))).toMatchObject({ startMs: at(13), endMs: at(14) })
+  })
+
+  it('setzt den Beginn und behält die Dauer', () => {
+    expect(withStartMinute(meeting, 14 * 60)).toMatchObject({
+      startMs: at(12, 14),
+      endMs: at(12, 15, 30),
+    })
+  })
+
+  it('setzt das Ende; liegt es nicht nach dem Beginn, gilt der Folgetag', () => {
+    expect(withEndMinute(meeting, 11 * 60).endMs).toBe(at(12, 11))
+    expect(withEndMinute(meeting, 8 * 60).endMs).toBe(at(13, 8))
+  })
+
+  it('macht ganztägig und wieder nicht', () => {
+    const allDay = withAllDay(meeting, true, context())
+    expect(allDay).toMatchObject({ isAllDay: true, startMs: at(12), endMs: at(13) })
+    // Zurück: der Beginn aus den Einstellungen, sonst 08:00, mit einer Stunde Dauer
+    expect(withAllDay(allDay, false, context())).toMatchObject({
+      isAllDay: false,
+      startMs: at(12, 8),
+      endMs: at(12, 9),
+    })
+    expect(withAllDay(allDay, false, context({ newEventStart: 600 }))).toMatchObject({
+      startMs: at(12, 10),
+      endMs: at(12, 11),
+    })
+  })
+
+  it('rechnet das Ende einer Aufgabe aus Beginn und Dauer', () => {
+    expect(withEstimate(call, 90)).toMatchObject({ estimateMinutes: 90, endMs: at(12, 12, 30) })
+    expect(withStartMinute(withEstimate(call, 90), 600)).toMatchObject({
+      startMs: at(12, 10),
+      endMs: at(12, 11, 30),
+    })
+  })
+
+  it('nimmt einer Aufgabe das Datum und gibt ihr wieder eines', () => {
+    const loose = withoutDate(call)
+    expect(loose).toMatchObject({ startMs: null, endMs: null, isAllDay: false })
+    expect(withDate(loose, context())).toMatchObject({
+      startMs: at(13, 8),
+      endMs: at(13, 8, 30),
+    })
+  })
+
+  it('verschiebt mit den Knöpfen nur den Tag', () => {
+    expect(shifted(meeting, 'next', at(12, 9, 40))).toMatchObject({
+      startMs: at(13, 9),
+      endMs: at(13, 10, 30),
+    })
+    expect(shifted(fair, 'week', at(12, 9, 40))).toMatchObject({ startMs: at(18), endMs: at(21) })
+  })
+
+  it('übernimmt, was im Overlay «Wann?» gewählt wurde', () => {
+    expect(
+      withPick(meeting, { kind: 'time', dayMs: at(20), minute: 840 }, context()),
+    ).toMatchObject({ startMs: at(20, 14), endMs: at(20, 15, 30), isAllDay: false })
+    expect(withPick(meeting, { kind: 'day', dayMs: at(20) }, context())).toMatchObject({
+      startMs: at(20, 9),
+    })
+    const loose = withoutDate(call)
+    expect(withPick(loose, { kind: 'time', dayMs: at(20), minute: 600 }, context())).toMatchObject({
+      startMs: at(20, 10),
+      endMs: at(20, 10, 30),
+    })
+  })
+
+  it('gibt sich dem Overlay als Eintrag aus', () => {
+    expect(draftAsItem(meeting)).toMatchObject({ id: meeting.item?.id, startMs: at(12, 9) })
+    expect(draftAsItem(newDraft('task', context()))).toMatchObject({
+      id: '',
+      type: 'task',
+      startMs: at(13, 8),
+    })
+  })
+})
+
+describe('Art wechseln (E11)', () => {
+  it('macht aus einer Aufgabe einen Termin in ihrer Dauer', () => {
+    const call = draftOf(item({ type: 'task', startMs: at(12, 11), endMs: at(12, 11, 45) }))
+
+    expect(withType(call, 'event', context())).toMatchObject({
+      type: 'event',
+      startMs: at(12, 11),
+      endMs: at(12, 11, 45),
+    })
+  })
+
+  it('gibt einer ungeplanten Aufgabe als Termin den nächsten Tag', () => {
+    const loose = draftOf(item({ type: 'task', startMs: null, endMs: null }))
+
+    expect(withType(loose, 'event', context())).toMatchObject({
+      type: 'event',
+      startMs: at(13),
+      endMs: at(14),
+      isAllDay: true,
+    })
+  })
+
+  it('macht aus einem Termin eine Aufgabe mit seiner Dauer und wählt einen passenden Kalender', () => {
+    const meeting = draftOf(
+      item({ calendarId: 'events', startMs: at(12, 9), endMs: at(12, 10, 30) }),
+    )
+
+    expect(withType(meeting, 'task', context())).toMatchObject({
+      type: 'task',
+      estimateMinutes: 90,
+      calendarId: 'work',
+    })
+  })
+})
+
+describe('Warnung bei Überschneidung (E5)', () => {
+  const others = [
+    item({ id: 'zahnarzt', title: 'Zahnarzt', startMs: at(12, 10), endMs: at(12, 11) }),
+    item({ id: 'messe', title: 'Messe', startMs: at(12), endMs: at(13), isAllDay: true }),
+    item({ id: 'anruf', type: 'task', startMs: at(12, 10), endMs: at(12, 10, 30) }),
+  ]
+
+  it('nennt die Termine, die in der Zeit liegen', () => {
+    const draft = draftOf(item({ startMs: at(12, 10, 30), endMs: at(12, 11, 30) }))
+
+    expect(draftOverlaps(draft, others).map((other) => other.id)).toEqual(['zahnarzt'])
+  })
+
+  it('warnt nicht bei Aufgaben, bei Ganztägigem und beim Eintrag selbst', () => {
+    const own = item({ id: 'zahnarzt', startMs: at(12, 10), endMs: at(12, 11) })
+
+    expect(draftOverlaps(draftOf(own), others)).toEqual([])
+    expect(draftOverlaps(draftOf(item({ type: 'task', startMs: at(12, 10) })), others)).toEqual([])
+    expect(
+      draftOverlaps(draftOf(item({ startMs: at(12), endMs: at(13), isAllDay: true })), others),
+    ).toEqual([])
+  })
+})
+
+describe('Teilnehmer', () => {
+  it('liest Adressen, mit Komma oder Strichpunkt getrennt', () => {
+    expect(parseAttendees(' anna@example.org,  Beat@Example.org ;; ')).toEqual([
+      'anna@example.org',
+      'beat@example.org',
+    ])
+    expect(parseAttendees('')).toEqual([])
+  })
+})
+
+describe('Speichern aus dem Feld', () => {
+  it('räumt vor dem Speichern auf', () => {
+    const event = { ...newDraft('event', context({ newEventStart: 540 })), title: '  Sitzung ' }
+
+    expect(normalized({ ...event, endMs: event.startMs }, context())).toMatchObject({
+      title: 'Sitzung',
+      startMs: at(13, 9),
+      endMs: at(13, 10),
+    })
+    const task = withoutDate({ ...newDraft('task', context()), isAllDay: true })
+    expect(normalized(task, context())).toMatchObject({
+      startMs: null,
+      endMs: null,
+      isAllDay: false,
+    })
+  })
+
+  it('macht aus einem neuen Entwurf einen Eintrag zum Anlegen', () => {
+    const draft = {
+      ...newDraft('event', context({ newEventStart: 540, defaultReminder: 15 })),
+      title: 'Sitzung',
+      location: 'Saal 2',
+      attendees: 'anna@example.org',
+      descriptionText: 'Bitte pünktlich',
+    }
+
+    expect(draftItem(draft)).toEqual({
+      calendarId: 'work',
+      type: 'event',
+      title: 'Sitzung',
+      startMs: at(13, 9),
+      endMs: at(13, 10),
+      isAllDay: false,
+      location: 'Saal 2',
+      descriptionText: 'Bitte pünktlich',
+      reminders: [{ minutesBefore: 15 }],
+      attendees: [{ name: '', email: 'anna@example.org', status: 'pending' }],
+    })
+  })
+
+  it('lässt beim Anlegen weg, was leer ist, und Teilnehmer bei einer Aufgabe', () => {
+    const draft = { ...newDraft('task', context()), title: 'Belege', attendees: 'a@example.org' }
+
+    expect(draftItem(draft)).toEqual({
+      calendarId: 'work',
+      type: 'task',
+      title: 'Belege',
+      startMs: at(13, 8),
+      endMs: at(13, 8, 30),
+      isAllDay: false,
+    })
+  })
+
+  it('nennt bei einem bestehenden Eintrag nur, was sich geändert hat', () => {
+    const meeting = item({
+      title: 'Sitzung',
+      reminders: [{ minutesBefore: 15 }, { minutesBefore: 60 }],
+      attendees: [{ name: 'Anna Muster', email: 'anna@example.org', status: 'accepted' }],
+    })
+    const draft = draftOf(meeting)
+
+    expect(draftChanges(draft)).toEqual({ changes: {}, calendarId: null, type: null })
+    expect(draftChanges({ ...draft, title: 'Runde', location: 'Saal 2' }).changes).toEqual({
+      title: 'Runde',
+      location: 'Saal 2',
+    })
+    expect(draftChanges(withStartMinute(draft, 600)).changes).toEqual({
+      startMs: at(12, 10),
+      endMs: at(12, 11),
+    })
+    expect(draftChanges({ ...draft, reminderMinutes: null }).changes).toEqual({ reminders: [] })
+  })
+
+  it('behält den Stand bekannter Teilnehmer und meldet neue als eingeladen', () => {
+    const meeting = item({
+      attendees: [
+        { name: 'Ben Muster', email: 'ben@example.org', status: 'accepted', isOrganizer: true },
+        { name: 'Anna Muster', email: 'anna@example.org', status: 'accepted' },
+        { name: 'Beat Beispiel', email: 'beat@example.org', status: 'declined' },
+      ],
+    })
+    const draft = { ...draftOf(meeting), attendees: 'Anna@example.org, cara@example.org' }
+
+    expect(draftChanges(draft).changes).toEqual({
+      attendees: [
+        { name: 'Ben Muster', email: 'ben@example.org', status: 'accepted', isOrganizer: true },
+        { name: 'Anna Muster', email: 'anna@example.org', status: 'accepted' },
+        { name: '', email: 'cara@example.org', status: 'pending' },
+      ],
+    })
+  })
+
+  it('meldet einen anderen Kalender, eine andere Art und eine andere Wiederholung', () => {
+    const draft = draftOf(item({ title: 'Sitzung' }))
+
+    expect(draftChanges({ ...draft, calendarId: 'home' }).calendarId).toBe('home')
+    expect(draftChanges(withType(draft, 'task', context())).type).toBe('task')
+    expect(draftChanges({ ...draft, repeat: 'weekly', repeatUntilMs: at(31) }).changes).toEqual({
+      repeat: 'weekly',
+      repeatUntilMs: at(31),
+    })
+  })
+})

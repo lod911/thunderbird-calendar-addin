@@ -12,6 +12,10 @@ var { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServi
 var { CalEvent } = ChromeUtils.importESModule('resource:///modules/CalEvent.sys.mjs')
 var { CalTodo } = ChromeUtils.importESModule('resource:///modules/CalTodo.sys.mjs')
 var { CalAlarm } = ChromeUtils.importESModule('resource:///modules/CalAlarm.sys.mjs')
+var { CalAttendee } = ChromeUtils.importESModule('resource:///modules/CalAttendee.sys.mjs')
+var { CalRecurrenceInfo } = ChromeUtils.importESModule(
+  'resource:///modules/CalRecurrenceInfo.sys.mjs',
+)
 
 const MINUTE_MS = 60_000
 const DEFAULT_COLOR = '#57606a'
@@ -68,6 +72,70 @@ function describeReminders(item, startMs, endMs) {
   })
 }
 
+const startOf = (item) => (item.isTodo() ? item.entryDate : item.startDate)
+const dayOf = (ms) => {
+  const date = new Date(ms)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+}
+
+/** Die Wiederholungen, die das seitliche Feld anbietet: Takt und Abstand */
+const REPEAT_RULES = {
+  daily: ['DAILY', 1],
+  weekly: ['WEEKLY', 1],
+  biweekly: ['WEEKLY', 2],
+  monthly: ['MONTHLY', 1],
+  yearly: ['YEARLY', 1],
+}
+const RULE_PARTS = [
+  'BYSECOND',
+  'BYMINUTE',
+  'BYHOUR',
+  'BYDAY',
+  'BYMONTHDAY',
+  'BYYEARDAY',
+  'BYWEEKNO',
+  'BYMONTH',
+  'BYSETPOS',
+]
+
+/** Die Regel einer Serie, wenn sie die einzige ist; gestrichene Tage zählen nicht mit */
+function singleRule(info) {
+  const positive = info.getRecurrenceItems().filter((entry) => !entry.isNegative)
+  // Ein einzelnes Datum (RDATE) ist keine Regel: Ihm fehlt der Takt
+  return positive.length === 1 && typeof positive[0].getComponent === 'function'
+    ? positive[0]
+    : null
+}
+
+/**
+ * Die Wiederholung in der Form des seitlichen Feldes. Alles, was es dort nicht gibt (eine Anzahl,
+ * «jeden zweiten Dienstag», mehrere Regeln), heisst `custom` und bleibt beim Schreiben stehen.
+ */
+function describeRepeat(parent) {
+  const info = parent.recurrenceInfo
+  if (!info) return { repeat: 'none', repeatUntilMs: null }
+  const custom = { repeat: 'custom', repeatUntilMs: null }
+  const rule = singleRule(info)
+  const start = startOf(parent)
+  if (!rule || !start || rule.isByCount) return custom
+  const repeat = Object.keys(REPEAT_RULES).find((name) => {
+    const [type, interval] = REPEAT_RULES[name]
+    return rule.type === type && rule.interval === interval
+  })
+  // Was die Regel ausdrücklich nennt, darf nur wiederholen, was der Beginn ohnehin sagt
+  const implied = {
+    WEEKLY: { BYDAY: start.weekday + 1 },
+    MONTHLY: { BYMONTHDAY: start.day },
+    YEARLY: { BYMONTH: start.month + 1, BYMONTHDAY: start.day },
+  }[rule.type]
+  const isPlain = RULE_PARTS.every((part) => {
+    const values = rule.getComponent(part)
+    return values.length === 0 || (values.length === 1 && values[0] === implied?.[part])
+  })
+  if (!repeat || !isPlain) return custom
+  return { repeat, repeatUntilMs: rule.untilDate ? dayOf(toMs(rule.untilDate)) : null }
+}
+
 function describeItem(item) {
   const isTask = item.isTodo()
   const start = isTask ? item.entryDate : item.startDate
@@ -89,6 +157,7 @@ function describeItem(item) {
     percentComplete: isTask ? item.percentComplete : 0,
     recurrenceId: toRecurrenceId(item.recurrenceId),
     isSeries: Boolean(item.parentItem.recurrenceInfo),
+    ...describeRepeat(item.parentItem),
     location: item.getProperty('LOCATION') ?? '',
     descriptionText: item.descriptionText ?? '',
     descriptionHtml: item.descriptionHTML ?? '',
@@ -187,10 +256,104 @@ const CHANGEABLE = new Set([
   'reminders',
   'isCompleted',
   'percentComplete',
+  'attendees',
+  'repeat',
+  'repeatUntilMs',
 ])
 
-/** Setzt nur die genannten Felder; alles andere am Eintrag bleibt, wie es ist. */
-function applyChanges(item, changes) {
+/** Der Benutzer als Organisator: mit der Adresse, die zum Kalender gehört */
+function ownOrganizer(calendar) {
+  let id = calendar.getProperty('organizerId')
+  let name = calendar.getProperty('organizerCN')
+  if (!id) {
+    const identity =
+      calendar.getProperty('imip.identity')?.QueryInterface(Ci.nsIMsgIdentity) ??
+      MailServices.accounts.defaultAccount?.defaultIdentity
+    if (!identity?.email) return null
+    id = `mailto:${identity.email}`
+    name = identity.fullName
+  }
+  const organizer = new CalAttendee()
+  organizer.id = id
+  if (name) organizer.commonName = name
+  organizer.isOrganizer = true
+  organizer.role = 'CHAIR'
+  organizer.participationStatus = 'ACCEPTED'
+  return organizer
+}
+
+/**
+ * Gleicht die Teilnehmer mit der Liste ab: Wer fehlt, fällt weg; wer bleibt, bleibt unberührt
+ * samt Stand und unbekannten Angaben; wer dazukommt, gilt als eingeladen.
+ */
+function applyAttendees(item, attendees, calendar) {
+  const wanted = new Map(
+    attendees
+      .filter(({ email }) => email?.trim())
+      .map((attendee) => [`mailto:${attendee.email.trim().toLowerCase()}`, attendee]),
+  )
+  for (const attendee of item.getAttendees()) {
+    if (!wanted.delete(attendee.id?.toLowerCase())) item.removeAttendee(attendee)
+  }
+  for (const [id, { name }] of wanted) {
+    const attendee = new CalAttendee()
+    attendee.id = id
+    if (name) attendee.commonName = name
+    attendee.role = 'REQ-PARTICIPANT'
+    attendee.participationStatus = 'NEEDS-ACTION'
+    attendee.rsvp = 'TRUE'
+    item.addAttendee(attendee)
+  }
+  // Wer als Erster jemanden einlädt, wird Organisator; sonst wüsste niemand, wem er antwortet
+  if (item.getAttendees().length > 0 && !item.organizer && calendar) {
+    const organizer = ownOrganizer(calendar)
+    if (organizer) item.organizer = organizer
+  }
+}
+
+/** Setzt die Regel der Serie neu; gestrichene Tage und geänderte Vorkommen bleiben */
+function applyRepeat(item, changes) {
+  if (!('repeat' in changes || 'repeatUntilMs' in changes)) return
+  if (item.recurrenceId) {
+    throw new DataError('invalid-item', 'Die Wiederholung gilt für die ganze Serie')
+  }
+  const current = describeRepeat(item)
+  const repeat = changes.repeat ?? current.repeat
+  if (repeat === 'none') {
+    item.recurrenceInfo = null
+    return
+  }
+  const frequency = REPEAT_RULES[repeat]
+  if (!frequency) throw new DataError('invalid-item', `Unbekannte Wiederholung: ${repeat}`)
+  const start = startOf(item)
+  if (!start) throw new DataError('invalid-item', 'Eine Wiederholung braucht ein Datum')
+  const untilMs = 'repeatUntilMs' in changes ? changes.repeatUntilMs : current.repeatUntilMs
+  const rule = cal.createRecurrenceRule()
+  ;[rule.type, rule.interval] = frequency
+  if (typeof untilMs === 'number') {
+    if (dayOf(untilMs) < dayOf(toMs(start))) {
+      throw new DataError('invalid-item', 'Die Wiederholung endet vor dem Beginn')
+    }
+    // «bis» schliesst den genannten Tag ein
+    const lastMoment = new Date(dayOf(untilMs))
+    lastMoment.setHours(23, 59, 59)
+    rule.untilDate = start.isDate
+      ? toDay(untilMs)
+      : toDateTime(lastMoment.getTime()).getInTimezone(cal.dtz.UTC)
+  }
+  const info = item.recurrenceInfo ?? new CalRecurrenceInfo(item)
+  for (const entry of info.getRecurrenceItems()) {
+    if (!entry.isNegative) info.deleteRecurrenceItem(entry)
+  }
+  info.appendRecurrenceItem(rule)
+  item.recurrenceInfo = info
+}
+
+/**
+ * Setzt nur die genannten Felder; alles andere am Eintrag bleibt, wie es ist.
+ * @param calendar Der Kalender, in dem der Eintrag liegen wird
+ */
+function applyChanges(item, changes, calendar = item.calendar) {
   const unknown = Object.keys(changes).filter((name) => !CHANGEABLE.has(name))
   if (unknown.length > 0) throw new DataError('invalid-item', `Unbekannt: ${unknown.join(', ')}`)
   if ('title' in changes) item.title = changes.title
@@ -205,8 +368,9 @@ function applyChanges(item, changes) {
   if (item.isTodo()) {
     if ('isCompleted' in changes) item.isCompleted = changes.isCompleted
     if ('percentComplete' in changes) item.percentComplete = changes.percentComplete
-  }
+  } else if ('attendees' in changes) applyAttendees(item, changes.attendees, calendar)
   applyTimes(item, changes)
+  applyRepeat(item, changes)
 }
 
 function findCalendar(calendarId, userMay) {
@@ -351,7 +515,7 @@ async function addItem({ calendarId, type, ...fields }, notify) {
   }
   const item = isTask ? new CalTodo() : new CalEvent()
   item.id = cal.getUUID()
-  applyChanges(item, fields)
+  applyChanges(item, fields, calendar)
   const saved = await store(() => calendar.addItem(item))
   notifyAttendees('ADD', saved, null, notify)
   return describeItem(saved)
@@ -383,6 +547,7 @@ async function modifyItem(ref, changes, scope, notify) {
 async function deleteItem(ref, scope, notify) {
   const calendar = findCalendar(ref.calendarId, cal.acl.userCanDeleteItemsFromCalendar)
   const { parent, occurrence } = await findItem(calendar, ref, scope)
+  remember(parent)
   if (occurrence && scope === 'this') {
     const series = parent.clone()
     series.recurrenceInfo.removeOccurrenceAt(occurrence.recurrenceId)
@@ -393,6 +558,105 @@ async function deleteItem(ref, scope, notify) {
     await store(() => calendar.deleteItem(parent))
     notifyAttendees('DELETE', parent, null, notify)
   }
+}
+
+/**
+ * Die zuletzt gelöschten oder ersetzten Einträge in der Fassung von vorher. «Rückgängig» holt sie
+ * mit `restoreItem` zurück, samt allem, was Linus-Kalender nicht kennt.
+ */
+const removed = new Map()
+const REMOVED_MAX = 20
+const removedKey = (calendarId, id) => `${calendarId}\n${id}`
+
+function remember(item) {
+  const key = removedKey(item.calendar.id, item.id)
+  removed.delete(key)
+  removed.set(key, item)
+  if (removed.size > REMOVED_MAX) removed.delete(removed.keys().next().value)
+}
+
+/** Ein Eintrag der anderen Art mit allem, was sich mitnehmen lässt; Eingeladene bleiben zurück */
+function converted(old, type) {
+  const item = type === 'task' ? new CalTodo() : new CalEvent()
+  item.id = cal.getUUID()
+  const { title, startMs, endMs, isAllDay, location } = describeItem(old)
+  applyChanges(item, { title, startMs, endMs, isAllDay, location }, old.calendar)
+  if (old.getPropertyParameter('DESCRIPTION', 'ALTREP')) item.descriptionHTML = old.descriptionHTML
+  else if (old.descriptionText) item.descriptionText = old.descriptionText
+  for (const alarm of old.getAlarms()) item.addAlarm(alarm.clone())
+  item.setCategories(old.getCategories())
+  item.priority = old.priority
+  item.privacy = old.privacy
+  if (old.recurrenceInfo) {
+    const info = new CalRecurrenceInfo(item)
+    for (const entry of old.recurrenceInfo.getRecurrenceItems()) {
+      info.appendRecurrenceItem(entry.clone())
+    }
+    item.recurrenceInfo = info
+  }
+  return item
+}
+
+/**
+ * Bringt den Eintrag in einen anderen Kalender, macht aus einer Aufgabe einen Termin oder
+ * umgekehrt, und setzt dabei die genannten Felder. Betrifft immer die ganze Serie.
+ */
+async function moveItem(ref, target, changes, notify) {
+  const source = findCalendar(ref.calendarId, cal.acl.userCanDeleteItemsFromCalendar)
+  const { parent } = await findItem(source, ref, 'all')
+  const destination =
+    target.calendarId && target.calendarId !== source.id
+      ? findCalendar(target.calendarId, cal.acl.userCanAddItemsToCalendar)
+      : source
+  const isTask = (target.type ?? (parent.isTodo() ? 'task' : 'event')) === 'task'
+  if (isTask && destination.getProperty('capabilities.tasks.supported') === false) {
+    throw new DataError('invalid-item', 'Dieser Kalender nimmt keine Aufgaben auf')
+  }
+  const isConverted = isTask !== parent.isTodo()
+  if (!isConverted && destination === source) return modifyItem(ref, changes, 'all', notify)
+
+  const item = isConverted ? converted(parent, isTask ? 'task' : 'event') : parent.clone()
+  applyChanges(item, changes, destination)
+  item.calendar = destination
+  const saved = await store(() => destination.addItem(item))
+  try {
+    await store(() => source.deleteItem(parent))
+  } catch (error) {
+    // Sonst stünde der Eintrag doppelt da
+    await destination.deleteItem(saved).catch(() => {})
+    throw error
+  }
+  remember(parent)
+  // Eine Aufgabe hat keine Eingeladenen: Für sie ist der Termin abgesagt
+  if (isConverted && isTask) notifyAttendees('DELETE', parent, null, notify)
+  else notifyAttendees('MODIFY', saved, parent, notify)
+  return describeItem(saved)
+}
+
+/**
+ * Holt die Fassung von vor dem Löschen, Umziehen oder Umwandeln zurück.
+ * @param replacement Der Eintrag, der an die Stelle des alten getreten ist; er verschwindet
+ */
+async function restoreItem(ref, replacement) {
+  const key = removedKey(ref.calendarId, ref.id)
+  const original = removed.get(key)
+  if (!original) throw new DataError('item-not-found')
+  const calendar = findCalendar(ref.calendarId, cal.acl.userCanAddItemsToCalendar)
+  const current = await calendar.getItem(ref.id)
+  const copy = original.clone()
+  let saved
+  if (current) {
+    // Ein Vorkommen wurde gestrichen: Die Serie bekommt ihre alte Fassung zurück
+    copy.generation = current.generation
+    saved = await store(() => calendar.modifyItem(copy, current))
+  } else saved = await store(() => calendar.addItem(copy))
+  if (replacement && removedKey(replacement.calendarId, replacement.id) !== key) {
+    const other = findCalendar(replacement.calendarId)
+    const stale = await other.getItem(replacement.id)
+    if (stale) await store(() => other.deleteItem(stale))
+  }
+  removed.delete(key)
+  return describeItem(saved)
 }
 
 /** Liest alle eingeschalteten Kalender gleichzeitig; ein Fehler betrifft nur seinen Kalender. */
@@ -521,6 +785,8 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
       addItem,
       modifyItem,
       deleteItem,
+      moveItem,
+      restoreItem,
     }
     // Ohne das meldet Thunderbird dem Add-in nur «An unexpected error occurred»
     const withMessage = ([name, run]) => [

@@ -36,6 +36,13 @@ export interface Attendee {
   isOrganizer?: boolean
 }
 
+/**
+ * Wiederholung, wie das seitliche Feld sie anbietet. `custom`: eine Regel, die in Thunderbird
+ * angelegt wurde und hier nicht abgebildet ist; sie bleibt unverändert.
+ */
+export const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly'] as const
+export type Repeat = (typeof REPEATS)[number] | 'custom'
+
 /** Termin oder Aufgabe. Zeiten in Millisekunden seit 1970 (UTC). */
 export interface Item {
   id: string
@@ -59,6 +66,10 @@ export interface Item {
   recurrenceId: string | null
   /** Der Eintrag wiederholt sich (als Vorkommen oder als ganze Serie) */
   isSeries: boolean
+  /** Die Regel der Serie; `none` bei einem einzelnen Eintrag */
+  repeat: Repeat
+  /** Letzter Tag der Serie (Mitternacht an seinem Beginn); `null`: ohne Ende */
+  repeatUntilMs: number | null
   location: string
   descriptionText: string
   descriptionHtml: string
@@ -103,11 +114,20 @@ export type ItemChanges = Partial<
     | 'reminders'
     | 'isCompleted'
     | 'percentComplete'
+    | 'attendees'
+    | 'repeat'
+    | 'repeatUntilMs'
   >
 >
 
 /** Neuer Eintrag. Ein Termin braucht `startMs`; eine Aufgabe ohne Zeiten ist ungeplant. */
 export type ItemDraft = ItemChanges & Pick<Item, 'calendarId' | 'type' | 'title'>
+
+/** Wohin ein Eintrag umzieht: in einen anderen Kalender, in die andere Art oder beides */
+export interface MoveTarget {
+  calendarId?: string
+  type?: ItemType
+}
 
 /** Bei einem Vorkommen einer Serie: nur dieses oder alle Vorkommen */
 export type SeriesScope = 'this' | 'all'

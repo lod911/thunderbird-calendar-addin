@@ -8,6 +8,7 @@ import type {
   ItemChanges,
   ItemDraft,
   ItemRef,
+  MoveTarget,
   TaskFilter,
   WriteOptions,
 } from '../../src/core/calendar/types'
@@ -40,6 +41,8 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
   let failure: string | null = null
   let gate: Promise<void> = Promise.resolve()
   let sequence = 0
+  /** Gelöschtes und Ersetztes in der Fassung von vorher, für `restoreItem` */
+  const removed = new Map<string, Item>()
 
   const perCalendar = (ids: string[] | undefined, pick: (i: Item) => boolean): CalendarItems[] =>
     source.calendars
@@ -129,7 +132,37 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       write()
       const found = find(ref)
       source.items = source.items.filter((i) => i !== found)
+      removed.set(itemKey({ ...found, recurrenceId: null }), found)
       source.emit({ what: 'deleted', item: found })
+    },
+    moveItem: async (ref: ItemRef, target: MoveTarget, changes: ItemChanges, options = {}) => {
+      record('moveItem', [ref, target, changes, options])
+      write()
+      const found = find(ref)
+      const isConverted = target.type !== undefined && target.type !== found.type
+      if (isConverted) sequence += 1
+      const moved = {
+        ...found,
+        ...changes,
+        ...target,
+        id: isConverted ? `neu-${sequence}` : found.id,
+        recurrenceId: null,
+      }
+      source.items = [...source.items.filter((i) => i !== found), moved]
+      removed.set(itemKey({ ...found, recurrenceId: null }), found)
+      source.emit({ what: 'deleted', item: found })
+      source.emit({ what: 'added', item: moved })
+      return { ...moved }
+    },
+    restoreItem: async (ref: ItemRef, replacement?: ItemRef) => {
+      record('restoreItem', replacement ? [ref, replacement] : [ref])
+      write()
+      const original = removed.get(itemKey({ ...ref, recurrenceId: null }))
+      if (!original) throw new Error('Der Eintrag wurde nicht gefunden.')
+      const stale = replacement && itemKey(replacement)
+      source.items = [...source.items.filter((i) => itemKey(i) !== stale), original]
+      source.emit({ what: 'added', item: original })
+      return { ...original }
     },
     onChange: (listener) => {
       changeListeners.add(listener)

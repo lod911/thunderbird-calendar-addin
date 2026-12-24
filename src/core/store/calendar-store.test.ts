@@ -201,6 +201,44 @@ describe('Speicher des Kalender-Tabs', () => {
     expect(source.callsOf('deleteItem')[0]?.[1]).toEqual({ scope: 'this' })
   })
 
+  it('zieht in einen anderen Kalender um und macht eine Aufgabe zum Termin', async () => {
+    const task = item({ id: 't', type: 'task', title: 'Offerte', startMs: null, endMs: null })
+    const source = fakeSource([task], [calendar(), calendar({ id: 'home', name: 'Privat' })])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+
+    const moved = await store.move(
+      task,
+      { calendarId: 'home', type: 'event' },
+      { startMs: at(12, 9), endMs: at(12, 10) },
+    )
+
+    expect(moved).toMatchObject({ calendarId: 'home', type: 'event', startMs: at(12, 9) })
+    expect(store.openTasks()).toEqual([])
+    expect(store.itemsIn(WEEK, NEXT).map((i) => [i.title, i.calendarId])).toEqual([
+      ['Offerte', 'home'],
+    ])
+  })
+
+  it('holt Gelöschtes zurück und räumt weg, was an seine Stelle trat', async () => {
+    const event = item({ id: 'a', title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
+    const source = fakeSource([event], [calendar(), calendar({ id: 'home', name: 'Privat' })])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+
+    await store.remove(event)
+    await store.bringBack(event)
+    expect(titles(store)).toEqual(['Sitzung'])
+
+    const moved = await store.move(event, { calendarId: 'home' }, {})
+    await store.bringBack(event, moved)
+
+    expect(store.itemsIn(WEEK, NEXT).map((i) => [i.title, i.calendarId])).toEqual([
+      ['Sitzung', 'work'],
+    ])
+    expect(source.items.map((i) => i.calendarId)).toEqual(['work'])
+  })
+
   it('nimmt neue Kalender auf und vergisst entfernte', async () => {
     const source = fakeSource([item({ title: 'Alt' })])
     const store = await started(source)

@@ -8,6 +8,7 @@ import type {
   ItemChanges,
   ItemDraft,
   ItemRef,
+  MoveTarget,
   NotifyOption,
   SeriesScope,
   TaskFilter,
@@ -27,6 +28,8 @@ interface CalendarDataApi {
   addItem(draft: ItemDraft, notify: boolean): Promise<Item>
   modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope, notify: boolean): Promise<Item>
   deleteItem(ref: ItemRef, scope: SeriesScope, notify: boolean): Promise<void>
+  moveItem(ref: ItemRef, target: MoveTarget, changes: ItemChanges, notify: boolean): Promise<Item>
+  restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<Item>
   onChange: ApiEvent<Change>
   onCalendarChange: ApiEvent<CalendarChange>
 }
@@ -116,6 +119,24 @@ export const deleteItem = (
   ref: ItemRef,
   { scope = 'all', notify = false }: WriteOptions = {},
 ): Promise<void> => writing(api().deleteItem(toRef(ref), scope, notify))
+
+/**
+ * Bringt den Eintrag in einen anderen Kalender, in die andere Art (Aufgabe ↔ Termin) oder beides
+ * und setzt dabei die genannten Felder. Betrifft immer die ganze Serie.
+ */
+export const moveItem = (
+  ref: ItemRef,
+  target: MoveTarget,
+  changes: ItemChanges,
+  { notify = false }: NotifyOption = {},
+): Promise<Item> => writing(api().moveItem(toRef(ref), target, changes, notify))
+
+/**
+ * Holt die Fassung von vor dem Löschen, Umziehen oder Umwandeln zurück, samt allem, was
+ * Linus-Kalender nicht kennt. `replacement` ist, was an die Stelle getreten ist; es verschwindet.
+ */
+export const restoreItem = (ref: ItemRef, replacement?: ItemRef): Promise<Item> =>
+  writing(api().restoreItem(toRef(ref), replacement ? toRef(replacement) : null))
 
 /** Auch ein ganzer Eintrag darf als Kennung dienen; über die Grenze gehen nur die drei Felder */
 const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({

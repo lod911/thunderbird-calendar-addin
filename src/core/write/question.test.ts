@@ -105,6 +105,37 @@ describe('Was die Eingeladenen und die Serie betrifft', () => {
     expect(impliedScope({ ...chore, recurrenceId: null }, { isCompleted: true })).toBeNull()
     expect(questionFor(chore, local, 'change', { startMs: 1, endMs: 2 })?.askScope).toBe(true)
   })
+
+  it('ändert die Wiederholung ohne Frage für die ganze Serie', () => {
+    expect(impliedScope(occurrence, { repeat: 'weekly' })).toBe('all')
+    expect(impliedScope(occurrence, { title: 'Neu', repeatUntilMs: 5 })).toBe('all')
+    expect(questionFor(occurrence, local, 'change', { repeat: 'none', title: 'Neu' })).toBeNull()
+    expect(impliedScope(plain, { repeat: 'weekly' })).toBeNull()
+  })
+
+  it('fragt nach der Einladung, sobald jemand dazukommt oder wegfällt', () => {
+    const [anna, beat] = guests as [Attendee, Attendee]
+
+    expect(questionFor(plain, local, 'change', { attendees: [anna] })).toMatchObject({
+      notify: 'ask',
+      guestCount: 1,
+    })
+    expect(questionFor(organized, local, 'change', { attendees: [anna] })).toMatchObject({
+      notify: 'ask',
+      guestCount: 1,
+    })
+    // Der Letzte fällt weg: Gefragt wird nach der Absage an die bisher Eingeladenen
+    expect(questionFor(organized, local, 'change', { attendees: [] })).toMatchObject({
+      notify: 'ask',
+      guestCount: 2,
+    })
+    expect(questionFor(plain, local, 'change', { attendees: [] })).toBeNull()
+    expect(questionFor(plain, server, 'change', { attendees: [anna, beat] })?.notify).toBe('server')
+  })
+
+  it('fragt nicht, wenn ein Eingeladener die Liste ändert', () => {
+    expect(questionFor(invitation, local, 'change', { attendees: [] })).toBeNull()
+  })
 })
 
 describe('Antwort', () => {

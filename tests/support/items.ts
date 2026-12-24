@@ -19,6 +19,8 @@ export function item(fields: Partial<Item> = {}): Item {
     percentComplete: 0,
     recurrenceId: null,
     isSeries: false,
+    repeat: 'none',
+    repeatUntilMs: null,
     location: '',
     descriptionText: '',
     descriptionHtml: '',

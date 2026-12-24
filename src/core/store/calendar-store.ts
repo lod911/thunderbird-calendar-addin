@@ -10,6 +10,8 @@ import type {
   ItemChanges,
   ItemDraft,
   ItemRef,
+  MoveTarget,
+  NotifyOption,
   TaskFilter,
   WriteOptions,
 } from '../calendar/types'
@@ -25,6 +27,13 @@ export interface CalendarSource {
   addItem(draft: ItemDraft, options?: WriteOptions): Promise<Item>
   modifyItem(ref: ItemRef, changes: ItemChanges, options?: WriteOptions): Promise<Item>
   deleteItem(ref: ItemRef, options?: WriteOptions): Promise<void>
+  moveItem(
+    ref: ItemRef,
+    target: MoveTarget,
+    changes: ItemChanges,
+    options?: NotifyOption,
+  ): Promise<Item>
+  restoreItem(ref: ItemRef, replacement?: ItemRef): Promise<Item>
   onChange(listener: (change: Change) => void): () => void
   onCalendarChange(listener: (change: CalendarChange) => void): () => void
 }
@@ -232,6 +241,36 @@ export class CalendarStore {
       this.emit()
       throw error
     }
+  }
+
+  /** Die Vorkommen einer Serie liest die Meldung von Thunderbird neu; ein einzelner Eintrag steht sofort da */
+  private applySaved(saved: Item): void {
+    if (!saved.isSeries) this.apply(saved)
+    this.emit()
+  }
+
+  /** In einen anderen Kalender, in die andere Art oder beides; `changes` gehen im selben Zug mit */
+  async move(
+    item: Item,
+    target: MoveTarget,
+    changes: ItemChanges,
+    options: NotifyOption = {},
+  ): Promise<Item> {
+    const saved = await this.source.moveItem(toRef(item), target, changes, options)
+    this.forget(item)
+    this.applySaved(saved)
+    return saved
+  }
+
+  /**
+   * Holt die Fassung von vor dem Löschen, Umziehen oder Umwandeln zurück («Rückgängig»).
+   * @param replacement Was an die Stelle des Eintrags getreten ist; es verschwindet
+   */
+  async bringBack(item: Item, replacement?: Item): Promise<Item> {
+    const saved = await this.source.restoreItem(toRef(item), replacement && toRef(replacement))
+    if (replacement) this.forget(replacement)
+    this.applySaved(saved)
+    return saved
   }
 
   private itemChanged({ what, item }: Change): void {

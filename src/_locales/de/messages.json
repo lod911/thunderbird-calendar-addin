@@ -51,6 +51,9 @@
     "message": "«$1» liess sich nicht speichern; die Änderung ist zurückgenommen. ($2)"
   },
   "dragOverlaps": { "message": " · überschneidet: $1" },
+  "shiftNext": { "message": "Nächster Tag" },
+  "shiftThree": { "message": "In 3 Tagen" },
+  "shiftWeek": { "message": "Nächste Woche" },
   "typeEvent": { "message": "Termin" },
   "typeTask": { "message": "Aufgabe" },
   "whenUnscheduled": { "message": "ungeplant" },

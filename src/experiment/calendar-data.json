@@ -54,6 +54,31 @@
           { "name": "scope", "type": "string", "enum": ["this", "all"] },
           { "name": "notify", "type": "boolean", "optional": true }
         ]
+      },
+      {
+        "name": "moveItem",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "ref", "type": "object", "additionalProperties": true },
+          { "name": "target", "type": "object", "additionalProperties": true },
+          { "name": "changes", "type": "object", "additionalProperties": true },
+          { "name": "notify", "type": "boolean", "optional": true }
+        ]
+      },
+      {
+        "name": "restoreItem",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "ref", "type": "object", "additionalProperties": true },
+          {
+            "name": "replacement",
+            "type": "object",
+            "additionalProperties": true,
+            "optional": true
+          }
+        ]
       }
     ],
     "events": [

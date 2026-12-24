@@ -9,8 +9,10 @@ import {
   getTasks,
   listCalendars,
   modifyItem,
+  moveItem,
   onCalendarChange,
   onChange,
+  restoreItem,
 } from './calendar-data'
 
 const texts: Record<string, { message: string } | undefined> = messages
@@ -32,6 +34,8 @@ const api = {
   addItem: vi.fn(async () => ({ id: 'neu' })),
   modifyItem: vi.fn(async () => ({ id: 'a' })),
   deleteItem: vi.fn(async () => undefined),
+  moveItem: vi.fn(async (..._args: unknown[]) => ({ id: 'b' })),
+  restoreItem: vi.fn(async (..._args: unknown[]) => ({ id: 'a' })),
   onChange: fakeEvent(),
   onCalendarChange: fakeEvent(),
 }
@@ -86,6 +90,26 @@ describe('Hülle um calendarData', () => {
     ])
     expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'this', true)
     expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'all', true)
+  })
+
+  it('zieht um, wandelt um und holt zurück, je nur mit der Kennung', async () => {
+    const item = { calendarId: 'k1', id: 'a', recurrenceId: 'r1', title: 'Ganzer Eintrag' }
+    const moved = { calendarId: 'k2', id: 'b', recurrenceId: null, title: 'Neu' }
+    const ref = { calendarId: 'k1', id: 'a', recurrenceId: 'r1' }
+
+    await moveItem(item, { calendarId: 'k2', type: 'task' }, { title: 'Neu' })
+    await moveItem(item, { type: 'event' }, {}, { notify: true })
+    await restoreItem(item)
+    await restoreItem(item, moved)
+
+    expect(api.moveItem.mock.calls).toEqual([
+      [ref, { calendarId: 'k2', type: 'task' }, { title: 'Neu' }, false],
+      [ref, { type: 'event' }, {}, true],
+    ])
+    expect(api.restoreItem.mock.calls).toEqual([
+      [ref, null],
+      [ref, { calendarId: 'k2', id: 'b', recurrenceId: null }],
+    ])
   })
 
   it('macht aus dem Kennwort des Experiments eine lesbare Meldung', async () => {

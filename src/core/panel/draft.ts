@@ -1,0 +1,401 @@
+// Der Entwurf im seitlichen Feld: ein neuer oder bestehender Eintrag, solange er bearbeitet wird.
+// Jede Änderung im Feld ergibt einen neuen Entwurf; gespeichert wird erst mit «Speichern».
+import { defaultCalendarId, writableCalendars } from '../calendar/choice'
+import type {
+  Attendee,
+  Calendar,
+  Item,
+  ItemChanges,
+  ItemDraft,
+  ItemType,
+  Repeat,
+} from '../calendar/types'
+import { overlapping } from '../drag/drop-rule'
+import { applyPick, type PickTarget } from '../pick/pick'
+import type { Settings } from '../settings/settings'
+import { type ShiftKey, shiftDay } from '../shift/shift'
+import { atMinutes, dayDiff, MINUTE_MS, minutesOfDay, startOfDay } from '../time/days'
+import { addDays } from '../time/week'
+
+export interface Draft {
+  /** Der Eintrag, der bearbeitet wird; `null`: ein neuer */
+  item: Item | null
+  type: ItemType
+  title: string
+  calendarId: string
+  /** `null` nur bei einer Aufgabe ohne Datum */
+  startMs: number | null
+  /** Wie am Eintrag: bei Ganztägigem die Mitternacht nach dem letzten Tag */
+  endMs: number | null
+  isAllDay: boolean
+  /** Dauer einer Aufgabe in Minuten */
+  estimateMinutes: number
+  /** Vorlauf der Erinnerung; `null`: keine */
+  reminderMinutes: number | null
+  location: string
+  /** Adressen, wie sie im Feld stehen: mit Komma getrennt */
+  attendees: string
+  descriptionText: string
+  descriptionHtml: string
+  repeat: Repeat
+  repeatUntilMs: number | null
+}
+
+export interface DraftContext {
+  settings: Pick<
+    Settings,
+    'newEventStart' | 'newTaskStart' | 'defaultCalendarId' | 'defaultReminder'
+  >
+  calendars: Calendar[]
+  nowMs: number
+}
+
+const EVENT_MINUTES = 60
+const TASK_MINUTES = 30
+const MIN_ESTIMATE_MINUTES = 5
+/** Beginn, wenn ein ganztägiger Eintrag eine Uhrzeit bekommt und der Standard «ganztägig» ist */
+const FALLBACK_START_MINUTE = 8 * 60
+
+const EMPTY_ITEM: Item = {
+  id: '',
+  calendarId: '',
+  type: 'event',
+  title: '',
+  startMs: null,
+  endMs: null,
+  isAllDay: false,
+  timezone: null,
+  isCompleted: false,
+  percentComplete: 0,
+  recurrenceId: null,
+  isSeries: false,
+  repeat: 'none',
+  repeatUntilMs: null,
+  location: '',
+  descriptionText: '',
+  descriptionHtml: '',
+  reminders: [],
+  attendees: [],
+  isInvitation: false,
+  isOrganizer: false,
+  lastModifiedMs: null,
+  isReadOnly: false,
+}
+
+type Times = Pick<Draft, 'startMs' | 'endMs' | 'isAllDay'>
+
+const standardOf = (type: ItemType, { settings }: DraftContext) =>
+  type === 'task' ? settings.newTaskStart : settings.newEventStart
+
+/** Der Standard der Art an einem Tag: ganztägig oder ab der eingestellten Uhrzeit */
+function standardTimes(
+  type: ItemType,
+  dayMs: number,
+  context: DraftContext,
+  minutes: number,
+): Times {
+  const standard = standardOf(type, context)
+  if (standard === 'allDay') return { isAllDay: true, startMs: dayMs, endMs: addDays(dayMs, 1) }
+  const startMs = atMinutes(dayMs, standard)
+  return { isAllDay: false, startMs, endMs: startMs + minutes * MINUTE_MS }
+}
+
+const nextDay = (context: DraftContext) => addDays(startOfDay(context.nowMs), 1)
+const lengthOf = (draft: Pick<Draft, 'type' | 'estimateMinutes'>) =>
+  draft.type === 'task' ? draft.estimateMinutes : EVENT_MINUTES
+
+/**
+ * Ein neuer Eintrag: nächster Tag, Standard der Art, Standardkalender, Standard-Vorlauf.
+ * @param at Wo er im Kalender beginnen soll, etwa nach einem Doppelklick ins Raster
+ */
+export function newDraft(type: ItemType, context: DraftContext, at?: Partial<Times>): Draft {
+  const estimateMinutes = TASK_MINUTES
+  return {
+    item: null,
+    type,
+    title: '',
+    calendarId:
+      defaultCalendarId(context.calendars, context.settings.defaultCalendarId, type) ?? '',
+    ...standardTimes(type, nextDay(context), context, lengthOf({ type, estimateMinutes })),
+    ...(at?.startMs != null ? { isAllDay: false, ...at } : {}),
+    estimateMinutes,
+    reminderMinutes: context.settings.defaultReminder,
+    location: '',
+    attendees: '',
+    descriptionText: '',
+    descriptionHtml: '',
+    repeat: 'none',
+    repeatUntilMs: null,
+  }
+}
+
+const guestsOf = (item: Item) => item.attendees.filter((attendee) => !attendee.isOrganizer)
+
+function estimateOf(item: Item): number {
+  if (item.type !== 'task' || item.startMs === null || item.endMs === null || item.isAllDay) {
+    return TASK_MINUTES
+  }
+  const minutes = Math.round((item.endMs - item.startMs) / MINUTE_MS)
+  return minutes > 0 ? Math.max(MIN_ESTIMATE_MINUTES, minutes) : TASK_MINUTES
+}
+
+export function draftOf(item: Item): Draft {
+  return {
+    item,
+    type: item.type,
+    title: item.title,
+    calendarId: item.calendarId,
+    startMs: item.startMs,
+    endMs: item.endMs,
+    isAllDay: item.isAllDay,
+    estimateMinutes: estimateOf(item),
+    reminderMinutes: item.reminders[0]?.minutesBefore ?? null,
+    location: item.location,
+    attendees: guestsOf(item)
+      .map((attendee) => attendee.email)
+      .join(', '),
+    descriptionText: item.descriptionText,
+    descriptionHtml: item.descriptionHtml,
+    repeat: item.repeat,
+    repeatUntilMs: item.repeatUntilMs,
+  }
+}
+
+/** Der Entwurf als Eintrag, damit Raster und Overlay «Wann?» ihn zeigen können */
+export const draftAsItem = (draft: Draft): Item => ({
+  ...(draft.item ?? EMPTY_ITEM),
+  type: draft.type,
+  title: draft.title,
+  calendarId: draft.calendarId,
+  startMs: draft.startMs,
+  endMs: draft.endMs,
+  isAllDay: draft.isAllDay,
+})
+
+/** Bei einer Aufgabe mit Uhrzeit folgt das Ende aus Beginn und Dauer */
+const withTaskEnd = (draft: Draft): Draft =>
+  draft.type === 'task' && !draft.isAllDay && draft.startMs !== null
+    ? { ...draft, endMs: draft.startMs + draft.estimateMinutes * MINUTE_MS }
+    : draft
+
+/** Setzt den Tag; Uhrzeit und Dauer bleiben, Ganztägiges behält seine Länge */
+export function withStartDay(draft: Draft, dayMs: number, context?: DraftContext): Draft {
+  const day = startOfDay(dayMs)
+  if (draft.startMs === null || draft.endMs === null) {
+    return context
+      ? withTaskEnd({ ...draft, ...standardTimes(draft.type, day, context, lengthOf(draft)) })
+      : draft
+  }
+  if (draft.isAllDay) {
+    const days = dayDiff(day, draft.startMs)
+    return { ...draft, startMs: addDays(draft.startMs, days), endMs: addDays(draft.endMs, days) }
+  }
+  const startMs = atMinutes(day, minutesOfDay(draft.startMs))
+  return { ...draft, startMs, endMs: startMs + (draft.endMs - draft.startMs) }
+}
+
+/** Der letzte Tag eines ganztägigen Eintrags; nie vor dem ersten */
+export function withEndDay(draft: Draft, dayMs: number): Draft {
+  if (draft.startMs === null) return draft
+  const lastDay = Math.max(startOfDay(dayMs), startOfDay(draft.startMs))
+  return { ...draft, endMs: addDays(lastDay, 1) }
+}
+
+export function withStartMinute(draft: Draft, minute: number): Draft {
+  if (draft.startMs === null || draft.endMs === null) return draft
+  const startMs = atMinutes(draft.startMs, minute)
+  return withTaskEnd({ ...draft, startMs, endMs: startMs + (draft.endMs - draft.startMs) })
+}
+
+/** Das Ende am Tag des Beginns; liegt es nicht danach, ist der Folgetag gemeint */
+export function withEndMinute(draft: Draft, minute: number): Draft {
+  if (draft.startMs === null) return draft
+  const sameDay = atMinutes(draft.startMs, minute)
+  return { ...draft, endMs: sameDay > draft.startMs ? sameDay : addDays(sameDay, 1) }
+}
+
+export function withAllDay(draft: Draft, isAllDay: boolean, context: DraftContext): Draft {
+  if (draft.startMs === null || draft.endMs === null || draft.isAllDay === isAllDay) return draft
+  if (isAllDay) {
+    const lastDay = startOfDay(Math.max(draft.startMs, draft.endMs - 1))
+    return { ...draft, isAllDay, startMs: startOfDay(draft.startMs), endMs: addDays(lastDay, 1) }
+  }
+  const standard = standardOf(draft.type, context)
+  const startMs = atMinutes(draft.startMs, standard === 'allDay' ? FALLBACK_START_MINUTE : standard)
+  return { ...draft, isAllDay, startMs, endMs: startMs + lengthOf(draft) * MINUTE_MS }
+}
+
+export const withEstimate = (draft: Draft, minutes: number): Draft =>
+  withTaskEnd({ ...draft, estimateMinutes: minutes })
+
+/** «Ohne Datum (ungeplant)» */
+export const withoutDate = (draft: Draft): Draft => ({
+  ...draft,
+  startMs: null,
+  endMs: null,
+  isAllDay: false,
+})
+
+export const withDate = (draft: Draft, context: DraftContext): Draft =>
+  draft.startMs === null ? withStartDay(draft, nextDay(context), context) : draft
+
+/** «Verschieben auf»: Im Feld ändert sich nur der Tag */
+export const shifted = (draft: Draft, key: ShiftKey, nowMs: number): Draft =>
+  draft.startMs === null ? draft : withStartDay(draft, shiftDay(key, draft.startMs, nowMs))
+
+/** Übernimmt, was im Overlay «Wann?» gewählt wurde */
+export function withPick(draft: Draft, target: PickTarget, { settings }: DraftContext): Draft {
+  const changes = applyPick(draftAsItem(draft), target, {
+    eventStart: settings.newEventStart,
+    taskStart: settings.newTaskStart,
+  })
+  if (!changes) return draft
+  const { startMs = draft.startMs, endMs = draft.endMs, isAllDay = draft.isAllDay } = changes
+  return withTaskEnd({ ...draft, startMs, endMs, isAllDay })
+}
+
+/** Aufgabe und Termin ineinander umwandeln (E11) */
+export function withType(draft: Draft, type: ItemType, context: DraftContext): Draft {
+  if (draft.type === type) return draft
+  const fits = writableCalendars(context.calendars, type).some(
+    (candidate) => candidate.id === draft.calendarId,
+  )
+  const calendarId = fits
+    ? draft.calendarId
+    : (defaultCalendarId(context.calendars, context.settings.defaultCalendarId, type) ??
+      draft.calendarId)
+  if (type === 'task') {
+    const minutes =
+      draft.startMs !== null && draft.endMs !== null && !draft.isAllDay
+        ? Math.max(MIN_ESTIMATE_MINUTES, Math.round((draft.endMs - draft.startMs) / MINUTE_MS))
+        : draft.estimateMinutes
+    return { ...draft, type, calendarId, estimateMinutes: minutes }
+  }
+  // Ein Termin braucht einen Tag: ohne Datum gilt der nächste Tag
+  const times: Partial<Times> =
+    draft.startMs === null ? standardTimes(type, nextDay(context), context, EVENT_MINUTES) : {}
+  return { ...draft, type, calendarId, ...times }
+}
+
+/** Termine, mit denen sich der Entwurf überschneidet; nur bei einem Termin mit Uhrzeit */
+export function draftOverlaps(draft: Draft, items: Item[]): Item[] {
+  if (draft.type !== 'event' || draft.isAllDay) return []
+  if (draft.startMs === null || draft.endMs === null) return []
+  return overlapping(items, draftAsItem(draft), draft.startMs, draft.endMs)
+}
+
+/** Adressen aus dem Feld «Teilnehmer»: mit Komma oder Strichpunkt getrennt, ohne Doppelte */
+export const parseAttendees = (text: string): string[] => [
+  ...new Set(
+    text
+      .split(/[,;]/)
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean),
+  ),
+]
+
+/** Räumt vor dem Speichern auf: Titel ohne Rand, Ende nach dem Beginn, ein Termin hat einen Tag */
+export function normalized(draft: Draft, context: DraftContext): Draft {
+  const tidy = { ...draft, title: draft.title.trim() }
+  if (tidy.startMs === null || tidy.endMs === null) {
+    return tidy.type === 'task'
+      ? withoutDate(tidy)
+      : { ...tidy, ...standardTimes('event', nextDay(context), context, EVENT_MINUTES) }
+  }
+  if (tidy.isAllDay) {
+    const startMs = startOfDay(tidy.startMs)
+    return { ...tidy, startMs, endMs: Math.max(startOfDay(tidy.endMs), addDays(startMs, 1)) }
+  }
+  if (tidy.type === 'task') return withTaskEnd(tidy)
+  return tidy.endMs > tidy.startMs
+    ? tidy
+    : { ...tidy, endMs: tidy.startMs + EVENT_MINUTES * MINUTE_MS }
+}
+
+const reminders = (minutes: number | null) => (minutes === null ? [] : [{ minutesBefore: minutes }])
+const invited = (email: string): Attendee => ({ name: '', email, status: 'pending' })
+
+/** Der neue Eintrag zum Anlegen; leere Angaben bleiben weg */
+export function draftItem(draft: Draft): ItemDraft {
+  const isEvent = draft.type === 'event'
+  const emails = isEvent ? parseAttendees(draft.attendees) : []
+  return {
+    calendarId: draft.calendarId,
+    type: draft.type,
+    title: draft.title,
+    startMs: draft.startMs,
+    endMs: draft.endMs,
+    isAllDay: draft.isAllDay,
+    ...(isEvent && draft.location ? { location: draft.location } : {}),
+    ...(draft.descriptionHtml
+      ? { descriptionHtml: draft.descriptionHtml }
+      : draft.descriptionText
+        ? { descriptionText: draft.descriptionText }
+        : {}),
+    ...(draft.reminderMinutes !== null && draft.startMs !== null
+      ? { reminders: reminders(draft.reminderMinutes) }
+      : {}),
+    ...(emails.length > 0 ? { attendees: emails.map(invited) } : {}),
+    ...(draft.repeat !== 'none' && draft.repeat !== 'custom'
+      ? { repeat: draft.repeat, repeatUntilMs: draft.repeatUntilMs }
+      : {}),
+  }
+}
+
+/** Die Teilnehmer nach dem Bearbeiten: Bekannte behalten ihren Stand, neue gelten als eingeladen */
+function attendeeChange(item: Item, text: string): Attendee[] | null {
+  const wanted = parseAttendees(text)
+  const known = guestsOf(item)
+  const before = known.map((attendee) => attendee.email.toLowerCase())
+  if (wanted.length === before.length && wanted.every((email) => before.includes(email))) {
+    return null
+  }
+  return [
+    ...item.attendees.filter((attendee) => attendee.isOrganizer),
+    ...wanted.map(
+      (email) => known.find((attendee) => attendee.email.toLowerCase() === email) ?? invited(email),
+    ),
+  ]
+}
+
+export interface DraftChanges {
+  /** Nur was sich gegenüber dem Eintrag geändert hat */
+  changes: ItemChanges
+  /** Der Eintrag wechselt den Kalender */
+  calendarId: string | null
+  /** Der Eintrag wird Termin oder Aufgabe */
+  type: ItemType | null
+}
+
+/** Was «Speichern» an einem bestehenden Eintrag ändert */
+export function draftChanges(draft: Draft): DraftChanges {
+  const { item } = draft
+  if (!item) throw new Error('draftChanges braucht einen bestehenden Eintrag')
+  const changes: ItemChanges = {}
+  if (draft.title !== item.title) changes.title = draft.title
+  if (draft.startMs !== item.startMs) changes.startMs = draft.startMs
+  if (draft.endMs !== item.endMs) changes.endMs = draft.endMs
+  if (draft.isAllDay !== item.isAllDay) changes.isAllDay = draft.isAllDay
+  if (draft.type === 'event' && draft.location !== item.location) changes.location = draft.location
+  if (draft.descriptionHtml !== item.descriptionHtml) {
+    changes.descriptionHtml = draft.descriptionHtml
+  } else if (draft.descriptionText !== item.descriptionText) {
+    changes.descriptionText = draft.descriptionText
+  }
+  // Mehrere Erinnerungen aus Thunderbird bleiben stehen, solange der Vorlauf im Feld gleich bleibt
+  if (draft.reminderMinutes !== (item.reminders[0]?.minutesBefore ?? null)) {
+    changes.reminders = reminders(draft.reminderMinutes)
+  }
+  const attendees = draft.type === 'event' ? attendeeChange(item, draft.attendees) : null
+  if (attendees) changes.attendees = attendees
+  const isRepeatChanged = draft.repeat !== item.repeat || draft.repeatUntilMs !== item.repeatUntilMs
+  if (isRepeatChanged && draft.repeat !== 'custom') {
+    changes.repeat = draft.repeat
+    changes.repeatUntilMs = draft.repeat === 'none' ? null : draft.repeatUntilMs
+  }
+  return {
+    changes,
+    calendarId: draft.calendarId === item.calendarId ? null : draft.calendarId,
+    type: draft.type === item.type ? null : draft.type,
+  }
+}

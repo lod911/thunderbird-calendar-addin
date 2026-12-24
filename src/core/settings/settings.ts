@@ -24,6 +24,8 @@ export interface Settings {
   /** Beginn eines neuen Termins und eines Eintrags, der ohne Uhrzeit auf einen Tag gezogen wird */
   newEventStart: DefaultStart
   newTaskStart: DefaultStart
+  /** Vorlauf der Erinnerung bei einem neuen Eintrag, in Minuten; `null`: keine */
+  defaultReminder: number | null
   /** Der Teil des Tages, in dem freie Zeit gesucht und grün gezeigt wird (Minuten) */
   findTimeFrom: number
   findTimeTo: number
@@ -38,6 +40,9 @@ const defaultStart = (value: unknown, fallback: DefaultStart): DefaultStart =>
     ? value
     : fallback
 
+/** Die Vorläufe der Erinnerung zur Wahl: zur gesetzten Zeit, 5 Minuten … 1 Tag vorher */
+export const REMINDER_MINUTES: readonly number[] = [0, 5, 15, 30, 60, 1440]
+
 export const DEFAULT_SETTINGS: Settings = {
   startArea: 'plan',
   startView: 'week',
@@ -48,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultCalendarId: null,
   newEventStart: 'allDay',
   newTaskStart: 8 * 60,
+  defaultReminder: null,
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
 }
@@ -93,6 +99,9 @@ export function parseSettings(value: unknown): Settings {
       typeof stored.defaultCalendarId === 'string' ? stored.defaultCalendarId : null,
     newEventStart: defaultStart(stored.newEventStart, DEFAULT_SETTINGS.newEventStart),
     newTaskStart: defaultStart(stored.newTaskStart, DEFAULT_SETTINGS.newTaskStart),
+    defaultReminder: REMINDER_MINUTES.includes(stored.defaultReminder as number)
+      ? (stored.defaultReminder as number)
+      : null,
     ...findWindow(stored.findTimeFrom, stored.findTimeTo),
   }
 }
