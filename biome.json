@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.md", "!docs", "!tests/fixtures", "!tests/thunderbird/profile"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!docs",
+      "!tests/fixtures",
+      "!tests/thunderbird/profile",
+      "!vendor"
+    ]
   },
   "formatter": {
     "enabled": true,

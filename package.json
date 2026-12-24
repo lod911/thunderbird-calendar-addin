@@ -17,6 +17,7 @@
     "format": "biome check --write .",
     "copy-to-share": "npm run build && node --env-file-if-exists=.env.local scripts/copy-to-share.ts",
     "set-version": "node scripts/set-version.ts",
+    "sync-editor": "node scripts/sync-editor.ts",
     "pack-xpi": "npm run build && node scripts/pack-xpi.ts"
   },
   "devDependencies": {

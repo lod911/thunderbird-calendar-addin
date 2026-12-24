@@ -18,5 +18,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "vite/client", "thunderbird-webext-browser"]
   },
-  "include": ["src", "tests", "scripts", "*.config.ts"]
+  "include": ["src", "tests", "scripts", "vendor", "*.config.ts"]
 }
