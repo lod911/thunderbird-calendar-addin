@@ -163,6 +163,50 @@ export class CalendarClient {
     )
   }
 
+  /** Drückt und löst die Maus auf dem Element, ohne zu ziehen: So öffnet ein Eintrag das Feld */
+  press(selector: string): Promise<void> {
+    return this.page(`
+      const el = content.document.querySelector(${JSON.stringify(selector)});
+      if (!el) throw new Error('Nicht gefunden: ' + ${JSON.stringify(selector)});
+      const rect = el.getBoundingClientRect();
+      for (const type of ['pointerdown', 'pointerup']) {
+        el.dispatchEvent(new content.PointerEvent(type, {
+          bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 6,
+          button: 0, pointerId: 1, isPrimary: true,
+        }));
+      }
+    `)
+  }
+
+  /** Schreibt in ein Eingabefeld oder wählt in einer Auswahlliste, wie es der User täte */
+  fill(selector: string, value: string): Promise<void> {
+    return this.page(`
+      const [selector, value] = ${JSON.stringify([selector, value])};
+      const el = content.document.querySelector(selector);
+      if (!el) throw new Error('Nicht gefunden: ' + selector);
+      el.focus();
+      el.value = value;
+      const type = el.localName === 'select' ? 'change' : 'input';
+      el.dispatchEvent(new content.Event(type, { bubbles: true }));
+    `)
+  }
+
+  /** Was in den Eingabefeldern steht, auf die der Selektor passt */
+  values(selector: string): Promise<string[]> {
+    return this.page(
+      `return [...content.document.querySelectorAll(${JSON.stringify(selector)})].map((e) => e.value)`,
+    )
+  }
+
+  /** Stellt Thunderbird und die Seiten auf das dunkle oder das helle Farbschema */
+  setDark(isDark: boolean): Promise<void> {
+    return this.chrome(
+      `Services.prefs.setIntPref('ui.systemUsesDarkTheme', arguments[0] ? 1 : 0);
+       Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', arguments[0] ? 0 : 1);`,
+      [isDark],
+    )
+  }
+
   /** Fährt mit der Maus auf einen Punkt im ersten Element auf `selector` und klickt dort */
   clickAt(selector: string, at: { x: number; y: number }): Promise<void> {
     return this.page(`

@@ -170,6 +170,13 @@ h3 {
   flex: 1;
 }
 
+/* Schmales Fenster: Die Ansichten zeigen nur ihr Symbol, damit die Kopfzeile eine Zeile bleibt */
+@media (max-width: 1480px) {
+  .tb [data-view] .lbl {
+    display: none;
+  }
+}
+
 .btn {
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1232,6 +1239,42 @@ body.dragging * {
   flex: 1;
   padding: 3px 0;
   min-width: 0;
+}
+
+.frow.wide {
+  gap: 14px;
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.panel textarea.note {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 6px 8px;
+  min-height: 96px;
+  width: 100%;
+  resize: vertical;
+}
+
+.panel .fld > input[type="text"],
+.panel .fld > select {
+  width: 100%;
+}
+
+.panel [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.panel .dayp svg.i {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+
+.muted.small {
+  font-size: 12px;
 }
 
 .err {

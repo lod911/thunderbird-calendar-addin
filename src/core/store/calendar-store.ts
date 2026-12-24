@@ -169,6 +169,11 @@ export class CalendarStore {
     return this.cache.itemsIn(startMs, endMs)
   }
 
+  /** Der heutige Stand eines Eintrags: aus dem Vorrat oder aus den offenen Aufgaben */
+  find(ref: ItemRef): Item | undefined {
+    return this.cache.find(ref) ?? this.tasks.get(itemKey(ref))
+  }
+
   /** Alle offenen Aufgaben, auch die ungeplanten und die überfälligen */
   openTasks(): Item[] {
     return [...this.tasks.values()]

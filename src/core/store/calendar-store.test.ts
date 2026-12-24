@@ -201,6 +201,17 @@ describe('Speicher des Kalender-Tabs', () => {
     expect(source.callsOf('deleteItem')[0]?.[1]).toEqual({ scope: 'this' })
   })
 
+  it('findet einen Eintrag anhand seiner Kennung, auch eine ungeplante Aufgabe', async () => {
+    const event = item({ id: 'a', title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
+    const loose = item({ id: 't', type: 'task', title: 'Belege', startMs: null, endMs: null })
+    const store = await started(fakeSource([event, loose]))
+    await store.show(WEEK, NEXT)
+
+    expect(store.find({ calendarId: 'work', id: 'a', recurrenceId: null })?.title).toBe('Sitzung')
+    expect(store.find(loose)?.title).toBe('Belege')
+    expect(store.find({ calendarId: 'work', id: 'fehlt', recurrenceId: null })).toBeUndefined()
+  })
+
   it('zieht in einen anderen Kalender um und macht eine Aufgabe zum Termin', async () => {
     const task = item({ id: 't', type: 'task', title: 'Offerte', startMs: null, endMs: null })
     const source = fakeSource([task], [calendar(), calendar({ id: 'home', name: 'Privat' })])

@@ -1,7 +1,7 @@
 // Was der User am Kalender ändert: fragen, wenn nötig, speichern, melden, rückgängig machen.
 import { type ComponentChildren, createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Item, ItemChanges } from '../core/calendar/types'
+import type { Item, ItemChanges, ItemDraft, MoveTarget, WriteOptions } from '../core/calendar/types'
 import { itemKey } from '../core/view-cache/view-cache'
 import {
   type Answer,
@@ -30,7 +30,18 @@ export interface Actions {
   change(item: Item, changes: ItemChanges, message: string): Promise<boolean>
   /** Hakt eine Aufgabe ab oder öffnet sie wieder */
   toggleDone(task: Item): Promise<boolean>
+  /**
+   * Legt einen Eintrag an.
+   * @param preview Der Eintrag, wie er aussehen wird: für die Frage nach der Einladung
+   */
+  create(draft: ItemDraft, preview: Item, message: Describe): Promise<boolean>
+  remove(item: Item): Promise<boolean>
+  /** Bringt den Eintrag in einen anderen Kalender, in die andere Art oder beides */
+  move(item: Item, target: MoveTarget, changes: ItemChanges, message: Describe): Promise<boolean>
 }
+
+/** Die Meldung zum gespeicherten Eintrag */
+export type Describe = (saved: Item) => string
 
 const ActionsContext = createContext<Actions | null>(null)
 
@@ -131,9 +142,84 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [change],
   )
 
+  /**
+   * Fragt, wenn nötig, schreibt und meldet. Ohne verschickte Mitteilung bietet die Meldung
+   * «Rückgängig» an (V66).
+   * @returns `false`: Der User hat abgebrochen oder das Schreiben ist gescheitert
+   */
+  const write = useCallback(
+    async <T,>(
+      title: string,
+      question: Question | null,
+      run: (options: WriteOptions) => Promise<T>,
+      message: (result: T) => string,
+      undo: (result: T) => Promise<unknown>,
+    ): Promise<boolean> => {
+      const failed = (error: unknown) =>
+        toast(t('saveFailed', title, errorText(error)), { isError: true })
+      const answer = question ? await ask(question) : {}
+      if (!answer) return false
+      try {
+        const result = await run(writeOptions(question, answer))
+        if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'))
+        else toast(message(result), { undo: () => void undo(result).catch(failed) })
+        return true
+      } catch (error) {
+        failed(error)
+        return false
+      }
+    },
+    [toast, ask],
+  )
+
+  const create = useCallback(
+    (draft: ItemDraft, preview: Item, message: Describe) =>
+      write(
+        draft.title,
+        questionFor(preview, store.calendar(draft.calendarId), 'create'),
+        (options) => store.add(draft, options),
+        message,
+        (saved) => store.remove(saved),
+      ),
+    [store, write],
+  )
+
+  const remove = useCallback(
+    (item: Item) =>
+      write(
+        item.title,
+        questionFor(item, store.calendar(item.calendarId), 'delete'),
+        (options) => store.remove(item, options),
+        () => t('toastDeleted', item.title),
+        () => store.bringBack(item),
+      ),
+    [store, write],
+  )
+
+  const move = useCallback(
+    (item: Item, target: MoveTarget, changes: ItemChanges, message: Describe) => {
+      // Eine Aufgabe hat keine Eingeladenen: Für sie ist der Termin abgesagt
+      const isCancelled = item.type === 'event' && target.type === 'task'
+      const calendar = store.calendar(target.calendarId ?? item.calendarId)
+      const question = isCancelled
+        ? questionFor(item, calendar, 'delete')
+        : questionFor(item, calendar, 'change', changes)
+      // Umziehen und Umwandeln betreffen immer die ganze Serie
+      const asked = question?.notify ? { ...question, askScope: false } : null
+      return write(
+        item.title,
+        asked,
+        (options) => store.move(item, target, changes, options),
+        message,
+        (saved) => store.bringBack(item, saved),
+      )
+    },
+    [store, write],
+  )
+
   const actions = useMemo<Actions>(
-    () => ({ pending, toast, ask, change, toggleDone }),
-    [pending, toast, ask, change, toggleDone],
+    () => ({ pending, toast, ask, change, toggleDone, create, remove, move }),
+    [pending, toast, ask, change, toggleDone, create, remove, move],
   )
 
   return (

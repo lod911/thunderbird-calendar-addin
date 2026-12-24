@@ -149,6 +149,16 @@ export class ViewCache {
     return [...found.values()]
   }
 
+  /** Der Eintrag mit dieser Kennung, wo immer er im Vorrat liegt */
+  find(ref: ItemRef): Item | undefined {
+    const key = itemKey(ref)
+    for (const stored of this.weeks.values()) {
+      const found = stored.get(ref.calendarId)?.find((item) => itemKey(item) === key)
+      if (found) return found
+    }
+    return undefined
+  }
+
   /** Kalender, die sich zuletzt nicht lesen liessen, mit Thunderbirds Meldung */
   errors(): Map<string, string> {
     return new Map(this.failed)

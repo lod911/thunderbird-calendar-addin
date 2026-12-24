@@ -161,6 +161,20 @@ export function draftOf(item: Item): Draft {
   }
 }
 
+/**
+ * Der Eintrag hat sich geändert, während das Feld offen ist (gezogen, abgehakt, Abgleich): Was
+ * der User im Feld nicht angefasst hat, folgt dem neuen Stand; was er geändert hat, bleibt.
+ */
+export function rebased(draft: Draft, fresh: Item): Draft {
+  if (!draft.item) return draft
+  const [was, now] = [draftOf(draft.item), draftOf(fresh)]
+  const merged: Record<string, unknown> = { ...draft, item: fresh }
+  for (const key of Object.keys(now) as (keyof Draft)[]) {
+    if (key !== 'item' && draft[key] === was[key]) merged[key] = now[key]
+  }
+  return merged as unknown as Draft
+}
+
 /** Der Entwurf als Eintrag, damit Raster und Overlay «Wann?» ihn zeigen können */
 export const draftAsItem = (draft: Draft): Item => ({
   ...(draft.item ?? EMPTY_ITEM),
@@ -254,9 +268,22 @@ export function withPick(draft: Draft, target: PickTarget, { settings }: DraftCo
   return withTaskEnd({ ...draft, startMs, endMs, isAllDay })
 }
 
-/** Aufgabe und Termin ineinander umwandeln (E11) */
-export function withType(draft: Draft, type: ItemType, context: DraftContext): Draft {
+/**
+ * Aufgabe und Termin ineinander umwandeln (E11).
+ * @param isStandard Ein neuer Entwurf, dessen Zeit der User noch nicht angefasst hat: Er bekommt
+ *   den Standard der anderen Art
+ */
+export function withType(
+  draft: Draft,
+  type: ItemType,
+  context: DraftContext,
+  isStandard = false,
+): Draft {
   if (draft.type === type) return draft
+  if (!draft.item && isStandard) {
+    const { calendarId, startMs, endMs, isAllDay } = newDraft(type, context)
+    return { ...draft, type, calendarId, startMs, endMs, isAllDay }
+  }
   const fits = writableCalendars(context.calendars, type).some(
     (candidate) => candidate.id === draft.calendarId,
   )
@@ -294,8 +321,28 @@ export const parseAttendees = (text: string): string[] => [
   ),
 ]
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Was im Feld «Teilnehmer» steht und keine vollständige Adresse ist */
+export const invalidAttendees = (text: string): string[] =>
+  parseAttendees(text).filter((email) => !EMAIL.test(email))
+
 /** Räumt vor dem Speichern auf: Titel ohne Rand, Ende nach dem Beginn, ein Termin hat einen Tag */
 export function normalized(draft: Draft, context: DraftContext): Draft {
+  return withTidyRepeat(withTidyTimes(draft, context))
+}
+
+/** Ohne Datum gibt es keine Wiederholung; «bis» liegt nie vor dem Beginn */
+function withTidyRepeat(draft: Draft): Draft {
+  if (draft.repeat === 'custom') return draft
+  if (draft.startMs === null) return { ...draft, repeat: 'none', repeatUntilMs: null }
+  if (draft.repeat === 'none' || draft.repeatUntilMs === null) {
+    return { ...draft, repeatUntilMs: null }
+  }
+  return { ...draft, repeatUntilMs: Math.max(draft.repeatUntilMs, startOfDay(draft.startMs)) }
+}
+
+function withTidyTimes(draft: Draft, context: DraftContext): Draft {
   const tidy = { ...draft, title: draft.title.trim() }
   if (tidy.startMs === null || tidy.endMs === null) {
     return tidy.type === 'task'

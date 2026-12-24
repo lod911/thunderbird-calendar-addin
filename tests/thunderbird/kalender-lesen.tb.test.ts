@@ -172,6 +172,8 @@ describe('calendarData: Einträge eines Zeitraums', () => {
       percentComplete: 0,
       recurrenceId: null,
       isSeries: false,
+      repeat: 'none',
+      repeatUntilMs: null,
       location: 'Zimmer 3',
       descriptionText: 'Traktanden besprechen',
       descriptionHtml: expect.stringContaining('Traktanden besprechen'),

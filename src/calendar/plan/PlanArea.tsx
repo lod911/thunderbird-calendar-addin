@@ -24,6 +24,8 @@ import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
+import { ItemPanel } from '../panel/ItemPanel'
+import { usePanel } from '../panel/panel-context'
 import { WhenPicker } from '../pick/WhenPicker'
 import { Sidebar } from '../side/Sidebar'
 import { DayColumnsView } from './DayColumnsView'
@@ -61,6 +63,7 @@ export function PlanArea({ area, onArea }: Props) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   const actions = useActions()
+  const panel = usePanel()
   const wheelRest = useRef(0)
 
   const { view, firstDayMs } = position
@@ -115,7 +118,10 @@ export function PlanArea({ area, onArea }: Props) {
       items.find((item) => itemKey(item) === key) ??
       store.openTasks().find((task) => itemKey(task) === key),
     itemsOn: (dayMs) => filter(store.itemsIn(dayMs, addDays(dayMs, 1))),
-    onOpen: (item) => setSelectedKey(itemKey(item)),
+    onOpen: (item) => {
+      setSelectedKey(itemKey(item))
+      panel.openItem(item)
+    },
     onDrop: (item, target, grabDays) => {
       const result = applyDrop(item, target, defaults, grabDays)
       if (!result) return
@@ -176,10 +182,11 @@ export function PlanArea({ area, onArea }: Props) {
               type="button"
               data-view={candidate}
               aria-pressed={candidate === view}
+              title={t(VIEW_LABELS[candidate].label)}
               onClick={() => move((current) => switched(current, candidate, now()))}
             >
               <Icon name={VIEW_LABELS[candidate].icon} />
-              {t(VIEW_LABELS[candidate].label)}
+              <span class="lbl">{t(VIEW_LABELS[candidate].label)}</span>
             </button>
           ))}
         </div>
@@ -224,6 +231,7 @@ export function PlanArea({ area, onArea }: Props) {
             onShowWeek={(dayMs) => setPosition(positionAt('week', dayMs))}
           />
         )}
+        <ItemPanel filter={filter} />
       </div>
       {picking && (
         <WhenPicker

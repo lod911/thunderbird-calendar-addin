@@ -9,9 +9,11 @@ import {
   draftItem,
   draftOf,
   draftOverlaps,
+  invalidAttendees,
   newDraft,
   normalized,
   parseAttendees,
+  rebased,
   shifted,
   withAllDay,
   withDate,
@@ -248,6 +250,30 @@ describe('Art wechseln (E11)', () => {
       calendarId: 'work',
     })
   })
+
+  it('nimmt bei einem neuen, unberührten Entwurf den Standard der anderen Art', () => {
+    const fresh = { ...newDraft('event', context()), title: 'Offerte' }
+
+    expect(withType(fresh, 'task', context(), true)).toMatchObject({
+      type: 'task',
+      title: 'Offerte',
+      startMs: at(13, 8),
+      endMs: at(13, 8, 30),
+      isAllDay: false,
+    })
+    // Hat der User die Zeit schon gesetzt, bleibt sie
+    expect(withType(fresh, 'task', context())).toMatchObject({ startMs: at(13), isAllDay: true })
+  })
+})
+
+describe('Adressen prüfen', () => {
+  it('nennt, was keine vollständige Adresse ist', () => {
+    expect(invalidAttendees('anna@example.org, beat, cara@example, dora@example.org')).toEqual([
+      'beat',
+      'cara@example',
+    ])
+    expect(invalidAttendees('')).toEqual([])
+  })
 })
 
 describe('Warnung bei Überschneidung (E5)', () => {
@@ -385,5 +411,47 @@ describe('Speichern aus dem Feld', () => {
       repeat: 'weekly',
       repeatUntilMs: at(31),
     })
+  })
+
+  it('lässt eine Wiederholung nie vor dem Beginn enden', () => {
+    const draft = draftOf(item({ startMs: at(14, 10), endMs: at(14, 11) }))
+
+    expect(
+      normalized({ ...draft, repeat: 'daily', repeatUntilMs: at(12) }, context()),
+    ).toMatchObject({ repeatUntilMs: at(14) })
+    expect(
+      normalized({ ...draft, repeat: 'none', repeatUntilMs: at(20) }, context()),
+    ).toMatchObject({ repeatUntilMs: null })
+    expect(
+      normalized(withoutDate({ ...draft, type: 'task', repeat: 'daily' }), context()),
+    ).toMatchObject({ repeat: 'none' })
+  })
+})
+
+describe('Der Eintrag ändert sich, während das Feld offen ist', () => {
+  const before = item({ title: 'Sitzung', startMs: at(14, 10), endMs: at(14, 11), location: 'A' })
+  const moved = { ...before, startMs: at(15, 10), endMs: at(15, 11), lastModifiedMs: 5 }
+
+  it('übernimmt, was der User im Feld nicht angefasst hat', () => {
+    const draft = { ...draftOf(before), title: 'Sitzung, neu' }
+
+    const fresh = rebased(draft, moved)
+
+    expect(fresh).toMatchObject({ item: moved, title: 'Sitzung, neu', startMs: at(15, 10) })
+    expect(draftChanges(fresh).changes).toEqual({ title: 'Sitzung, neu' })
+  })
+
+  it('behält, was der User im Feld geändert hat', () => {
+    const draft = withStartDay(draftOf(before), at(20))
+
+    const fresh = rebased(draft, { ...moved, location: 'B' })
+
+    expect(fresh).toMatchObject({ startMs: at(20, 10), endMs: at(20, 11), location: 'B' })
+  })
+
+  it('lässt einen neuen Entwurf, wie er ist', () => {
+    const draft = newDraft('event', context())
+
+    expect(rebased(draft, moved)).toBe(draft)
   })
 })

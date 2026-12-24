@@ -5,6 +5,8 @@ import type { CalendarStore } from '../core/store/calendar-store'
 import { ActionsProvider } from './actions'
 import { AppContext, type AppServices, t, useApp, useStoreVersion } from './app-context'
 import { Icon } from './icons'
+import { ItemPanel } from './panel/ItemPanel'
+import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import './calendar.css'
 
@@ -30,6 +32,7 @@ export interface ToolbarProps {
 
 export function Toolbar({ area, onArea, children }: ToolbarProps) {
   const { settings, updateSettings } = useApp()
+  const panel = usePanel()
   return (
     <header class="tb">
       <button
@@ -42,6 +45,26 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
         onClick={() => updateSettings({ sidebarShown: !settings.sidebarShown })}
       >
         <Icon name="side" />
+      </button>
+      <button
+        type="button"
+        class="btn pri"
+        data-act="new-event"
+        title={t('toolbarNewEventHint')}
+        onClick={() => panel.openNew('event')}
+      >
+        <Icon name="plus" />
+        {t('toolbarNewEvent')}
+      </button>
+      <button
+        type="button"
+        class="btn"
+        data-act="new-task"
+        title={t('toolbarNewTaskHint')}
+        onClick={() => panel.openNew('task')}
+      >
+        <Icon name="task" />
+        {t('toolbarNewTask')}
       </button>
       {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
       <div class="seg" role="group" aria-label={t('areaGroupLabel')}>
@@ -78,18 +101,21 @@ export function CalendarApp({ store, settings, onSettingsChange, now = Date.now 
   return (
     <AppContext.Provider value={services}>
       <ActionsProvider>
-        <main class="area" data-area={area}>
-          {area === 'plan' ? (
-            <PlanArea area={area} onArea={setArea} />
-          ) : (
-            <>
-              <Toolbar area={area} onArea={setArea} />
-              <div class="body">
-                <p class="emp">{t('areaEmpty')}</p>
-              </div>
-            </>
-          )}
-        </main>
+        <PanelProvider>
+          <main class="area" data-area={area}>
+            {area === 'plan' ? (
+              <PlanArea area={area} onArea={setArea} />
+            ) : (
+              <>
+                <Toolbar area={area} onArea={setArea} />
+                <div class="body">
+                  <p class="emp">{t('areaEmpty')}</p>
+                  <ItemPanel filter={(items) => items} />
+                </div>
+              </>
+            )}
+          </main>
+        </PanelProvider>
       </ActionsProvider>
     </AppContext.Provider>
   )

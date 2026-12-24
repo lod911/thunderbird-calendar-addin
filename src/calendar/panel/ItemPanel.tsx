@@ -1,0 +1,589 @@
+// Das seitliche Feld: ein neuer oder bestehender Eintrag wird bearbeitet (E4). Gespeichert wird
+// erst mit «Speichern»; bis dahin lebt alles im Entwurf (core/panel/draft).
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { writableCalendars } from '../../core/calendar/choice'
+import type { Item, ItemType, Repeat } from '../../core/calendar/types'
+import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
+import {
+  type Draft,
+  draftAsItem,
+  draftChanges,
+  draftItem,
+  draftOverlaps,
+  invalidAttendees,
+  normalized,
+  rebased,
+  shifted,
+  withAllDay,
+  withDate,
+  withEndDay,
+  withEndMinute,
+  withEstimate,
+  withoutDate,
+  withPick,
+  withStartMinute,
+  withType,
+} from '../../core/panel/draft'
+import {
+  calendarLabel,
+  estimateChoices,
+  reminderChoices,
+  reminderLabel,
+  repeatChoices,
+  repeatLabel,
+} from '../../core/panel/options'
+import type { PickTarget } from '../../core/pick/pick'
+import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
+import { startOfDay } from '../../core/time/days'
+import { addDays } from '../../core/time/week'
+import { useActions } from '../actions'
+import { DEFAULT_COLOR, t, useApp } from '../app-context'
+import { Icon } from '../icons'
+import { WhenPicker } from '../pick/WhenPicker'
+import { type PanelState, useDraftContext, usePanel } from './panel-context'
+
+interface Props {
+  /** Nur die Einträge der eingeblendeten Kalender */
+  filter(items: Item[]): Item[]
+}
+
+type DateField = 'start' | 'end' | 'until'
+interface FieldError {
+  field: 'title' | 'attendees'
+  text: string
+}
+
+const TYPES: { type: ItemType; label: string; icon: 'cal' | 'task' }[] = [
+  { type: 'event', label: 'typeEvent', icon: 'cal' },
+  { type: 'task', label: 'typeTask', icon: 'task' },
+]
+
+/** «09:30» als Minuten seit Mitternacht; `null`, solange das Feld nicht fertig ausgefüllt ist */
+function minutesOf(value: string): number | null {
+  const parts = /^(\d{2}):(\d{2})$/.exec(value)
+  return parts ? Number(parts[1]) * 60 + Number(parts[2]) : null
+}
+
+const inputValue = (event: Event): string =>
+  (event.currentTarget as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value
+
+export function ItemPanel({ filter }: Props) {
+  const { state } = usePanel()
+  return state && <OpenPanel state={state} filter={filter} />
+}
+
+function OpenPanel({ state, filter }: Props & { state: PanelState }) {
+  const { draft, isStandard } = state
+  const { store } = useApp()
+  const panel = usePanel()
+  const actions = useActions()
+  const context = useDraftContext()
+  const [error, setError] = useState<FieldError | null>(null)
+  const [picking, setPicking] = useState<DateField | null>(null)
+  const root = useRef<HTMLElement>(null)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const attendeesInput = useRef<HTMLInputElement>(null)
+
+  const { item } = draft
+  const isTask = draft.type === 'task'
+  const isLocked = item?.isReadOnly ?? false
+  const hasDate = draft.startMs !== null && draft.endMs !== null
+  const isTimed = hasDate && !draft.isAllDay
+  const set = (change: (current: Draft) => Draft, keepsStandard = false) =>
+    panel.update(change, keepsStandard)
+  /** Felder, die mit Datum und Zeit nichts zu tun haben */
+  const setField = (fields: Partial<Draft>) => set((current) => ({ ...current, ...fields }), true)
+
+  // Fokus ins Feld, sobald es einen anderen Eintrag zeigt; nach dem Schliessen zurück
+  useEffect(() => {
+    const before = document.activeElement
+    ;(isLocked ? root.current : titleInput.current)?.focus()
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus()
+    }
+  }, [item?.id, item?.recurrenceId, item === null])
+
+  // Der Eintrag wurde bei offenem Feld gezogen, abgehakt oder anderswo geändert
+  const fresh = item ? store.find(item) : undefined
+  useEffect(() => {
+    if (fresh && fresh !== item) panel.update((current) => rebased(current, fresh), true)
+  }, [fresh, item, panel.update])
+
+  // Für die Warnung bei Überschneidung muss der Tag des Entwurfs gelesen sein
+  const dayMs = draft.startMs === null ? null : startOfDay(draft.startMs)
+  useEffect(() => {
+    if (dayMs !== null) store.preload(dayMs, addDays(dayMs, 1)).catch(() => {})
+  }, [store, dayMs])
+  const overlaps =
+    dayMs === null ? [] : draftOverlaps(draft, filter(store.itemsIn(dayMs, addDays(dayMs, 2))))
+
+  const calendars = writableCalendars(store.calendars, draft.type)
+  const ownCalendar = store.calendar(draft.calendarId)
+  const listed =
+    ownCalendar && !calendars.includes(ownCalendar) ? [ownCalendar, ...calendars] : calendars
+  const canBeTask = writableCalendars(store.calendars, 'task').length > 0
+
+  async function save() {
+    const tidy = normalized(draft, context)
+    if (!tidy.title) {
+      setError({ field: 'title', text: t('panelTitleMissing') })
+      return titleInput.current?.focus()
+    }
+    const incomplete = tidy.type === 'event' ? invalidAttendees(tidy.attendees) : []
+    if (incomplete.length > 0) {
+      setError({ field: 'attendees', text: t('panelAttendeesInvalid', incomplete.join(', ')) })
+      return attendeesInput.current?.focus()
+    }
+    setError(null)
+    const calendarName = store.calendar(tidy.calendarId)?.name ?? ''
+    const saved = (entry: Item) =>
+      t(
+        entry.type === 'task' ? 'toastSavedTask' : 'toastSavedEvent',
+        calendarName,
+        describeWhen(entry, t),
+      )
+    let isDone: boolean
+    if (!tidy.item) {
+      const entry = draftItem(tidy)
+      const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
+      isDone = await actions.create(entry, preview, saved)
+    } else {
+      const { changes, calendarId, type } = draftChanges(tidy)
+      if (calendarId || type) {
+        const converted = (entry: Item) =>
+          t(type === 'task' ? 'toastToTask' : 'toastToEvent', entry.title, describeWhen(entry, t))
+        isDone = await actions.move(
+          tidy.item,
+          { ...(calendarId && { calendarId }), ...(type && { type }) },
+          changes,
+          type ? converted : saved,
+        )
+      } else if (Object.keys(changes).length === 0) isDone = true
+      else isDone = await actions.change(tidy.item, changes, saved({ ...tidy.item, ...changes }))
+    }
+    if (isDone) panel.close()
+  }
+
+  async function finish(run: (entry: Item) => Promise<boolean>) {
+    if (item && (await run(item))) panel.close()
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      panel.close()
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !isLocked) {
+      event.preventDefault()
+      void save()
+    }
+  }
+
+  const onPick = (target: PickTarget) => {
+    const field = picking
+    setPicking(null)
+    if (field === 'start') return set((current) => withPick(current, target, context))
+    if (!('dayMs' in target) || target.dayMs === null) return
+    const day = startOfDay(target.dayMs)
+    if (field === 'end') set((current) => withEndDay(current, day))
+    else setField({ repeatUntilMs: day })
+  }
+
+  const dateButton = (field: DateField, ms: number | null, empty: string) => (
+    <button
+      type="button"
+      class="btn datebtn"
+      data-f={field}
+      title={t('panelPickHint')}
+      disabled={isLocked}
+      onClick={() => setPicking(field)}
+    >
+      <Icon name="cal" />
+      {ms === null ? empty : formatDateLong(ms)}
+    </button>
+  )
+  const startButton = dateButton('start', draft.startMs, t('panelPickDate'))
+  const check = (name: string, label: string, isChecked: boolean, isDisabled: boolean) => (
+    <label class="frow chk">
+      <input
+        type="checkbox"
+        data-f={name}
+        checked={isChecked}
+        disabled={isLocked || isDisabled}
+        onChange={(event) => {
+          const isOn = (event.currentTarget as HTMLInputElement).checked
+          if (name === 'allDay') set((current) => withAllDay(current, isOn, context))
+          else set((current) => (isOn ? withoutDate(current) : withDate(current, context)))
+        }}
+      />{' '}
+      {label}
+    </label>
+  )
+  const timeInput = (name: string, label: string, ms: number, apply: typeof withStartMinute) => (
+    <input
+      type="time"
+      data-f={name}
+      aria-label={label}
+      value={formatTime(ms)}
+      disabled={isLocked}
+      onInput={(event) => {
+        const minute = minutesOf(inputValue(event))
+        if (minute !== null) set((current) => apply(current, minute))
+      }}
+    />
+  )
+  const field = (id: string, label: string, children: ComponentChildren) => (
+    <div class="fld">
+      <label for={`lk-${id}`}>{label}</label>
+      {children}
+    </div>
+  )
+
+  const isSimpleRepeat = draft.repeat !== 'none' && draft.repeat !== 'custom'
+  const isRepeatChanged =
+    item?.recurrenceId != null &&
+    (draft.repeat !== item.repeat || draft.repeatUntilMs !== item.repeatUntilMs)
+
+  return (
+    <>
+      <aside
+        ref={root}
+        class="panel"
+        tabIndex={-1}
+        aria-label={t(isTask ? 'panelEditTask' : 'panelEditEvent')}
+        onKeyDown={onKeyDown}
+      >
+        <div class="ph">
+          {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
+          <div class="seg" role="group" aria-label={t('panelTypeLabel')}>
+            {TYPES.map(({ type, label, icon }) => (
+              <button
+                key={type}
+                type="button"
+                data-type={type}
+                aria-pressed={draft.type === type}
+                disabled={isLocked || (type === 'task' && !canBeTask)}
+                onClick={() => set((current) => withType(current, type, context, isStandard), true)}
+              >
+                <Icon name={icon} />
+                {t(label)}
+              </button>
+            ))}
+          </div>
+          <span class="sp" />
+          <button
+            type="button"
+            class="ib"
+            data-act="close"
+            aria-label={t('buttonClose')}
+            title={t('buttonClose')}
+            onClick={panel.close}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+
+        <div class="pc">
+          {isLocked && (
+            <div class="dayp">
+              <Icon name="lock" />
+              {t('panelReadOnly')}
+            </div>
+          )}
+          <div class="fld">
+            <input
+              ref={titleInput}
+              class="ttl"
+              type="text"
+              data-f="title"
+              aria-label={t('panelTitleLabel')}
+              aria-invalid={error?.field === 'title'}
+              placeholder={t(isTask ? 'panelTitleTask' : 'panelTitleEvent')}
+              value={draft.title}
+              disabled={isLocked}
+              onInput={(event) => setField({ title: inputValue(event) })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void save()
+              }}
+            />
+            {error?.field === 'title' && <span class="err">{error.text}</span>}
+          </div>
+
+          {field(
+            'calendar',
+            t('panelCalendar'),
+            <div class="calsel" style={{ '--c': ownCalendar?.color ?? DEFAULT_COLOR }}>
+              <span class="dot" />
+              <select
+                id="lk-calendar"
+                data-f="calendar"
+                value={draft.calendarId}
+                disabled={isLocked}
+                onChange={(event) => setField({ calendarId: inputValue(event) })}
+              >
+                {listed.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {calendarLabel(candidate, t)}
+                  </option>
+                ))}
+              </select>
+            </div>,
+          )}
+
+          {isTask ? (
+            <div class="fld">
+              <span class="lb">{t('panelDue')}</span>
+              <div class="frow">
+                {startButton}
+                {isTimed && draft.startMs !== null && (
+                  <>
+                    {timeInput('startTime', t('panelTime'), draft.startMs, withStartMinute)}
+                    <select
+                      data-f="estimate"
+                      aria-label={t('panelEstimate')}
+                      value={draft.estimateMinutes}
+                      disabled={isLocked}
+                      onChange={(event) => {
+                        const minutes = Number(inputValue(event))
+                        set((current) => withEstimate(current, minutes))
+                      }}
+                    >
+                      {estimateChoices(draft.estimateMinutes).map((minutes) => (
+                        <option key={minutes} value={minutes}>
+                          {formatDuration(minutes)}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+              </div>
+              <div class="frow wide">
+                {check('allDay', t('panelAllDay'), draft.isAllDay, !hasDate)}
+                {check('noDate', t('panelNoDate'), !hasDate, false)}
+              </div>
+            </div>
+          ) : (
+            <div class="fld">
+              <span class="lb">{t('panelTime')}</span>
+              <div class="frow">
+                {startButton}
+                {draft.startMs !== null &&
+                  draft.endMs !== null &&
+                  (draft.isAllDay ? (
+                    <>
+                      <span class="muted">{t('panelUntil')}</span>
+                      {dateButton('end', Math.max(draft.startMs, draft.endMs - 1), '')}
+                    </>
+                  ) : (
+                    <>
+                      {timeInput('startTime', t('panelFrom'), draft.startMs, withStartMinute)}
+                      <span class="muted">{t('panelUntil')}</span>
+                      {timeInput('endTime', t('panelTo'), draft.endMs, withEndMinute)}
+                    </>
+                  ))}
+              </div>
+              {check('allDay', t('panelAllDay'), draft.isAllDay, !hasDate)}
+            </div>
+          )}
+
+          {hasDate && !isLocked && (
+            <div class="fld">
+              <span class="lb">{t('panelShift')}</span>
+              <div class="frow">
+                {SHIFT_KEYS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    class="btn sm"
+                    data-shift={key}
+                    onClick={() => set((current) => shifted(current, key, context.nowMs))}
+                  >
+                    {shiftLabel(key, null, t)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {overlaps.length > 0 && (
+            <div class="dayp warn" role="status">
+              {t(
+                'panelOverlap',
+                overlaps
+                  .map(
+                    ({ title, startMs, endMs }) =>
+                      `${title} (${formatTime(startMs ?? 0)}–${formatTime(endMs ?? 0)})`,
+                  )
+                  .join(', '),
+              )}
+            </div>
+          )}
+
+          {field(
+            'reminder',
+            t('panelReminder'),
+            <select
+              id="lk-reminder"
+              data-f="reminder"
+              value={draft.reminderMinutes ?? ''}
+              disabled={isLocked || !hasDate}
+              onChange={(event) => {
+                const value = inputValue(event)
+                setField({ reminderMinutes: value === '' ? null : Number(value) })
+              }}
+            >
+              <option value="">{t('reminderNone')}</option>
+              {reminderChoices(draft.reminderMinutes).map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {reminderLabel(minutes, t)}
+                </option>
+              ))}
+            </select>,
+          )}
+
+          {field(
+            'repeat',
+            t('panelRepeat'),
+            <>
+              <div class="frow">
+                <select
+                  id="lk-repeat"
+                  data-f="repeat"
+                  value={draft.repeat}
+                  disabled={isLocked || !hasDate}
+                  onChange={(event) => setField({ repeat: inputValue(event) as Repeat })}
+                >
+                  {repeatChoices(item?.repeat ?? 'none').map((repeat) => (
+                    <option key={repeat} value={repeat} disabled={repeat === 'custom'}>
+                      {repeatLabel(repeat, t)}
+                    </option>
+                  ))}
+                </select>
+                {isSimpleRepeat && hasDate && (
+                  <>
+                    <span class="muted">{t('panelUntil')}</span>
+                    {dateButton('until', draft.repeatUntilMs, t('panelRepeatEndless'))}
+                    {draft.repeatUntilMs !== null && !isLocked && (
+                      <button
+                        type="button"
+                        class="ib"
+                        data-act="no-until"
+                        aria-label={t('panelRepeatNoEnd')}
+                        title={t('panelRepeatNoEnd')}
+                        onClick={() => setField({ repeatUntilMs: null })}
+                      >
+                        <Icon name="x" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {isRepeatChanged && <span class="muted small">{t('panelRepeatSeries')}</span>}
+            </>,
+          )}
+
+          {!isTask && (
+            <>
+              {field(
+                'location',
+                t('panelLocation'),
+                <input
+                  id="lk-location"
+                  type="text"
+                  data-f="location"
+                  value={draft.location}
+                  disabled={isLocked}
+                  onInput={(event) => setField({ location: inputValue(event) })}
+                />,
+              )}
+              {field(
+                'attendees',
+                t('panelAttendees'),
+                <>
+                  <input
+                    ref={attendeesInput}
+                    id="lk-attendees"
+                    type="text"
+                    data-f="attendees"
+                    aria-invalid={error?.field === 'attendees'}
+                    placeholder={t('panelAttendeesNone')}
+                    value={draft.attendees}
+                    disabled={isLocked || item?.isInvitation}
+                    onInput={(event) => setField({ attendees: inputValue(event) })}
+                  />
+                  {error?.field === 'attendees' && <span class="err">{error.text}</span>}
+                </>,
+              )}
+            </>
+          )}
+
+          {field(
+            'description',
+            t('panelDescription'),
+            <textarea
+              id="lk-description"
+              class="note"
+              data-f="description"
+              placeholder={t('panelDescriptionPlaceholder')}
+              value={draft.descriptionText}
+              disabled={isLocked}
+              onInput={(event) => setField({ descriptionText: inputValue(event) })}
+            />,
+          )}
+        </div>
+
+        <div class="pf">
+          {isLocked ? (
+            <button type="button" class="btn" data-act="close-foot" onClick={panel.close}>
+              {t('buttonClose')}
+            </button>
+          ) : (
+            <>
+              <button type="button" class="btn pri" data-act="save" onClick={() => void save()}>
+                {t('buttonSave')}
+              </button>
+              <button type="button" class="btn" data-act="cancel" onClick={panel.close}>
+                {t('buttonCancel')}
+              </button>
+              <span class="sp" />
+              {item?.type === 'task' && (
+                <button
+                  type="button"
+                  class="btn"
+                  data-act="done"
+                  onClick={() => void finish(actions.toggleDone)}
+                >
+                  <Icon name="check" />
+                  {t(item.isCompleted ? 'taskReopen' : 'taskDone')}
+                </button>
+              )}
+              {item && (
+                <button
+                  type="button"
+                  class="btn dng"
+                  data-act="delete"
+                  onClick={() => void finish(actions.remove)}
+                >
+                  {t('buttonDelete')}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+      {picking && (
+        <WhenPicker
+          item={draftAsItem(draft)}
+          mode={picking === 'start' ? 'choose' : 'end'}
+          initialView={picking === 'start' ? panel.pickView : 'month'}
+          initialDayMs={
+            (picking === 'until' ? draft.repeatUntilMs : null) ?? draft.startMs ?? context.nowMs
+          }
+          filter={filter}
+          onClose={() => setPicking(null)}
+          onPick={onPick}
+          {...(picking === 'start' && { onViewChange: panel.setPickView })}
+        />
+      )}
+    </>
+  )
+}
