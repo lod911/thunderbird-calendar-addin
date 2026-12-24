@@ -776,6 +776,23 @@ export class CalendarClient {
     )
   }
 
+  /** Der Text jedes offenen Fensters zum Verfassen, als HTML */
+  composeBodies(): Promise<string[]> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator('msgcompose')].map((win) =>
+        win.document.getElementById('messageEditor')?.contentDocument?.body?.innerHTML ?? '');`,
+    )
+  }
+
+  /** Legt im Speicher des Add-ins einen Wunsch an den Kalender-Tab ab, wie es der Hintergrund tut */
+  storeRequest(key: string, request: object): Promise<void> {
+    return this.page(
+      `const page = content.wrappedJSObject;
+       const values = page.JSON.parse(${JSON.stringify(JSON.stringify({ [key]: request }))});
+       await page.messenger.storage.local.set(values);`,
+    )
+  }
+
   /**
    * Richtet ein erfundenes Standardkonto mit Identität ein; verbunden wird es nie.
    * Ohne Identität öffnet Thunderbird kein Fenster für eine Weiterleitung im Text.

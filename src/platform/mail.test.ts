@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { composeTable, forwardMail, openMail, replyToMail, replyWithTable } from './mail'
+import {
+  composeTable,
+  forwardMail,
+  onFindRequest,
+  openMail,
+  replyToMail,
+  replyWithTable,
+  requestFind,
+} from './mail'
 
 const HTML_BODY = '<html><body><p><br></p><blockquote type="cite">Hallo</blockquote></body></html>'
 const api = {
@@ -95,6 +103,80 @@ describe('«Antworten» und «Weiterleiten» (V142)', () => {
       status: 'failed',
       reason: 'Fenster gestört',
     })
+  })
+})
+
+describe('Wunsch «Andere Zeit vorschlagen» an den Kalender-Tab (V155)', () => {
+  const wish = {
+    startMs: new Date(2027, 0, 14, 13).getTime(),
+    durationMinutes: 60,
+    reply: { messageId: 'einladung@example.com', sender: 'Rita Beispiel', subject: 'Workshop' },
+  }
+  type Changed = (changes: Record<string, { newValue?: unknown }>, area: string) => void
+  let stored: Record<string, unknown>
+  let listeners: Changed[]
+  const withStorage = () => {
+    stored = {}
+    listeners = []
+    const storage = {
+      local: {
+        set: vi.fn(async (values: Record<string, unknown>) => {
+          Object.assign(stored, values)
+          for (const listener of listeners) {
+            listener(
+              Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { newValue: v }])),
+              'local',
+            )
+          }
+        }),
+        get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
+      },
+      onChanged: {
+        addListener: (listener: Changed) => void listeners.push(listener),
+        removeListener: (listener: Changed) => {
+          listeners = listeners.filter((candidate) => candidate !== listener)
+        },
+      },
+    }
+    const windows = {
+      getAll: vi.fn(async () => [{ id: 3, focused: true }]),
+      update: vi.fn(async () => ({})),
+    }
+    const spaces = { query: vi.fn(async () => [{ id: 9 }]), open: vi.fn(async () => ({})) }
+    vi.stubGlobal('messenger', { ...api, storage, windows, spaces })
+    return { windows, spaces }
+  }
+
+  it('legt den Wunsch ab und holt den Kalender-Tab nach vorn', async () => {
+    const { spaces, windows } = withStorage()
+
+    await requestFind(wish)
+
+    expect(stored.findRequest).toMatchObject(wish)
+    expect(spaces.open).toHaveBeenCalledExactlyOnceWith(9, 3)
+    expect(windows.update).toHaveBeenCalledExactlyOnceWith(3, { focused: true })
+  })
+
+  it('meldet dem Kalender-Tab jeden neuen Wunsch, bis er sich abmeldet', async () => {
+    withStorage()
+    const seen: unknown[] = []
+    const stop = onFindRequest((request) => seen.push(request.reply.subject))
+    await Promise.resolve()
+
+    await requestFind(wish)
+    stop()
+    await requestFind({ ...wish, reply: { ...wish.reply, subject: 'Später' } })
+
+    expect(seen).toEqual(['Workshop'])
+  })
+
+  it('meldet auch einen Wunsch, der kurz vor dem Öffnen des Tabs kam', async () => {
+    withStorage()
+    await requestFind(wish)
+    const seen: unknown[] = []
+
+    onFindRequest((request) => seen.push(request.startMs))
+    await vi.waitFor(() => expect(seen).toEqual([wish.startMs]))
   })
 })
 

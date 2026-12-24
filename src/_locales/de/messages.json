@@ -430,8 +430,11 @@
   "findInsertNew": { "message": "Als Tabelle in eine neue Mail einfügen" },
   "findInsertReply": { "message": "Als Tabelle in die Antwort einfügen" },
   "findPreviewNew": { "message": "Neue Mail (Vorschau)" },
-  "findPreviewReply": { "message": "Antwort an $1 · Re: $2 (Vorschau)" },
-  "findReplyTo": { "message": "Antwort an $1 · Re: $2" },
+  "findPreviewReply": { "message": "Antwort an $1 · $2 (Vorschau)" },
+  "findReplyTo": { "message": "Antwort an $1 · $2" },
+  "findFormatHint": {
+    "message": "Das Datumsformat wählst du in den Einstellungen unter «Allgemein»."
+  },
   "findReplyDrop": { "message": "Bezug zur Einladung lösen" },
   "mailComposeFailed": { "message": "Die neue Mail liess sich nicht öffnen. ($1)" },
   "mailNoSenderCompose": {

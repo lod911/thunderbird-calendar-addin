@@ -1,6 +1,7 @@
 // Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
 import { CALENDAR_SPACE } from '../background/calendar-space'
 import type { Item } from '../core/calendar/types'
+import { type FindRequest, parseFindRequest } from '../core/find-time/request'
 import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
 import type { MailSource } from '../core/mail/excerpt'
 import {
@@ -132,17 +133,11 @@ export const replyWithTable = (headerMessageId: string, table: MailTable): Promi
   })
 
 const SHOW_KEY = 'showItem'
+const FIND_KEY = 'findRequest'
 
-/** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
-export async function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<void> {
-  const { calendarId, id, recurrenceId, startMs } = item
-  const request: ShowRequest = {
-    ref: { calendarId, id, recurrenceId },
-    startMs,
-    at: Date.now(),
-    area,
-  }
-  await messenger.storage.local.set({ [SHOW_KEY]: request })
+/** Legt einen Wunsch an den Kalender-Tab ab und holt den Tab nach vorn */
+async function askCalendarTab(key: string, request: unknown): Promise<void> {
+  await messenger.storage.local.set({ [key]: request })
   const windows = await messenger.windows.getAll({ windowTypes: ['normal'] })
   const target = windows.find((candidate) => candidate.focused) ?? windows[0]
   const [space] = await api().spaces.query({ name: CALENDAR_SPACE, isSelfOwned: true })
@@ -152,24 +147,52 @@ export async function showInCalendar(item: Item, area: ShowArea = 'plan'): Promi
 }
 
 /**
- * Im Kalender-Tab: meldet jeden Wunsch «Im Kalender zeigen», auch einen, der kurz vor dem Öffnen
- * des Tabs kam. Liefert die Funktion, die den Zuhörer wieder abmeldet.
+ * Im Kalender-Tab: meldet jeden Wunsch unter `key`, auch einen, der kurz vor dem Öffnen des
+ * Tabs kam. Liefert die Funktion, die den Zuhörer wieder abmeldet.
  */
-export function onShowRequest(listener: (request: ShowRequest) => void): () => void {
+function onRequest<T>(
+  key: string,
+  parse: (value: unknown, nowMs: number) => T | null,
+  listener: (request: T) => void,
+): () => void {
   const take = (value: unknown) => {
-    const request = parseShowRequest(value, Date.now())
+    const request = parse(value, Date.now())
     if (request) listener(request)
   }
   const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
-    if (area === 'local' && changes[SHOW_KEY]) take(changes[SHOW_KEY].newValue)
+    if (area === 'local' && changes[key]) take(changes[key].newValue)
   }
   messenger.storage.onChanged.addListener(onChanged)
   messenger.storage.local
-    .get(SHOW_KEY)
-    .then((stored) => take(stored[SHOW_KEY]))
+    .get(key)
+    .then((stored) => take(stored[key]))
     .catch(() => {})
   return () => messenger.storage.onChanged.removeListener(onChanged)
 }
+
+/** Aus der Einladung in der Mail: «Zeit finden» im Kalender-Tab öffnen, mit Bezug zur Mail */
+export const requestFind = (wish: Omit<FindRequest, 'at'>): Promise<void> =>
+  askCalendarTab(FIND_KEY, { ...wish, at: Date.now() } satisfies FindRequest)
+
+/** Im Kalender-Tab: meldet jeden Wunsch «Andere Zeit vorschlagen» (V155) */
+export const onFindRequest = (listener: (request: FindRequest) => void): (() => void) =>
+  onRequest(FIND_KEY, parseFindRequest, listener)
+
+/** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
+export function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<void> {
+  const { calendarId, id, recurrenceId, startMs } = item
+  const request: ShowRequest = {
+    ref: { calendarId, id, recurrenceId },
+    startMs,
+    at: Date.now(),
+    area,
+  }
+  return askCalendarTab(SHOW_KEY, request)
+}
+
+/** Im Kalender-Tab: meldet jeden Wunsch «Im Kalender zeigen» */
+export const onShowRequest = (listener: (request: ShowRequest) => void): (() => void) =>
+  onRequest(SHOW_KEY, parseShowRequest, listener)
 
 /** Das Fenster bei der Mail: breiter fürs Overlay «Wann?», danach wieder schmal */
 export async function resizeWindow(width: number): Promise<void> {

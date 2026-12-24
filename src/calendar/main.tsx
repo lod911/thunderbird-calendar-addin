@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { MAIL_WINDOW } from '../background/mail-action'
 import { inheritedHiddenIds } from '../core/calendar/choice'
 import type { Item } from '../core/calendar/types'
+import type { FindRequest } from '../core/find-time/request'
 import { parseMailRequest, type ShowRequest } from '../core/mail/request'
 import { isReminderRequest } from '../core/reminder/reminder'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
@@ -10,11 +11,14 @@ import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
   closeWindow,
+  composeTable,
   forwardMail,
+  onFindRequest,
   onShowRequest,
   openMail,
   readMail,
   replyToMail,
+  replyWithTable,
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
@@ -66,7 +70,13 @@ if (root) {
     openLink: (url) => void openLink(url).catch(failed('Link nicht geöffnet')),
     loadPublishedChangelog,
   }
-  const mail: MailServices = { open: openMail, reply: replyToMail, forward: forwardMail }
+  const mail: MailServices = {
+    open: openMail,
+    reply: replyToMail,
+    forward: forwardMail,
+    composeTable,
+    replyWithTable,
+  }
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
 
   let draw: () => void
@@ -124,12 +134,17 @@ if (root) {
     draw()
   } else {
     let shown: ShowRequest | null = null
-    draw = () => render(<CalendarApp {...shared()} shown={shown} />, root)
+    let findRequest: FindRequest | null = null
+    draw = () => render(<CalendarApp {...shared()} shown={shown} findRequest={findRequest} />, root)
     draw()
     // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
     performance.mark('linus-kalender-sichtbar')
     onShowRequest((request) => {
       shown = request
+      draw()
+    })
+    onFindRequest((request) => {
+      findRequest = request
       draw()
     })
     store

@@ -2,6 +2,7 @@
 // Tag vergangen ist. Alles erfunden.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findTitle, slotLabel } from '../../src/core/find-time/slots'
+import { tableDate } from '../../src/core/find-time/table'
 import { atMinutes, isoDate } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
 import { ics, icsEvent } from '../support/ics'
@@ -24,11 +25,19 @@ const at = (hour: number, minute = 0) => ({ x: 30, y: ((hour * 60 + minute - 480
 const slot = (dayMs: number, from: number, to: number) =>
   slotLabel({ startMs: atMinutes(dayMs, from), endMs: atMinutes(dayMs, to) })
 const proposals = () => client.texts('.zs ol li .what')
+const INVITATION = {
+  messageId: 'workshop@example.com',
+  date: new Date(Date.now() - 3_600_000),
+  from: 'Rita Beispiel <rita@example.com>',
+  subject: 'Workshop',
+  body: 'Hallo Ben\n\nPasst dir der Donnerstag für den Workshop?\n\nGruss, Rita',
+}
 
 beforeAll(async () => {
   thunderbird = await startThunderbird()
   client = new CalendarClient(thunderbird)
   const calendarId = await client.createCalendar('Arbeit', '#1f6feb')
+  await client.addMail(INVITATION)
   await client.addIcs(
     calendarId,
     ics(
@@ -138,5 +147,91 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await client.values('.tb select[data-act="duration"]')).toEqual(['90'])
     expect(await client.texts('.panel')).toEqual([])
     expect(await proposals()).toHaveLength(4)
+  })
+})
+
+describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
+  const INTRO = 'Folgende Zeiten wären bei mir möglich:'
+  const composed = (label: string) =>
+    client.waitFor(label, async () => {
+      const [body] = await client.composeBodies()
+      return body?.includes(INTRO) ? body : null
+    })
+  const closeCompose = async () => {
+    await client.closeComposeWindows()
+    await client.waitFor('Fenster zu', async () => (await client.composeWindows()).length === 0)
+  }
+
+  it('zeigt die Vorschau mit Satz und Tabelle', async () => {
+    expect(await client.texts('.zs [data-act="insert"]')).toEqual([
+      'Als Tabelle in eine neue Mail einfügen',
+    ])
+    expect(await client.texts('.zs .draft p')).toEqual([INTRO])
+    const cells = await client.texts('.zs .draft td')
+    expect(cells).toHaveLength(8)
+    expect(cells.slice(0, 2)).toEqual([tableDate(tuesday, 'shortMonth'), '09:00–10:00 Uhr'])
+    await client.screenshot('zeit-finden-tabelle.png')
+  })
+
+  it('ohne Mailkonto mit Absenderadresse steht da, warum nichts aufgeht (V142)', async () => {
+    await client.click('.zs [data-act="insert"]')
+
+    await client.waitForElements('.zs [data-note="mail-problem"]')
+    expect(await client.texts('.zs [data-note="mail-problem"]')).toEqual([
+      'Für eine neue Mail braucht es ein Mailkonto mit Absenderadresse.',
+    ])
+    expect(await client.composeWindows()).toEqual([])
+  })
+
+  it('öffnet eine neue Mail ohne Empfänger und Betreff mit der Tabelle', async () => {
+    await client.addMailAccount()
+
+    await client.click('.zs [data-act="insert"]')
+
+    const body = await composed('neue Mail offen')
+    expect(await client.composeWindows()).toEqual([{ subject: '', to: '' }])
+    expect(body).toContain('<table')
+    expect(body).toContain(`${tableDate(tuesday, 'shortMonth')}</td>`)
+    expect(body).toContain('09:00–10:00 Uhr</td>')
+    expect(body).not.toContain('Guten Tag')
+    await closeCompose()
+    expect(await proposals()).toHaveLength(4)
+    expect(await client.texts('.zs [data-note="mail-problem"]')).toEqual([])
+  })
+
+  it('setzt die Tabelle in die Antwort auf die Einladung, über das Zitat (V154, V155)', async () => {
+    await client.storeRequest('findRequest', {
+      startMs: atMinutes(thursday, 14 * 60),
+      durationMinutes: 45,
+      reply: { messageId: INVITATION.messageId, sender: 'Rita Beispiel', subject: 'Workshop' },
+      at: Date.now(),
+    })
+    await client.waitForElements('.zs .ctx')
+    expect(await client.texts('.zs .ctx .what')).toEqual([
+      'Antwort an Rita Beispiel · Re: Workshop',
+    ])
+    expect(await client.values('.tb select[data-act="duration"]')).toEqual(['45'])
+    expect(await client.texts('.zs [data-act="insert"]')).toEqual([
+      'Als Tabelle in die Antwort einfügen',
+    ])
+
+    await client.click('.zs [data-act="insert"]')
+
+    const body = await composed('Antwort offen')
+    const [reply] = await client.composeWindows()
+    expect(reply?.subject).toBe('Re: Workshop')
+    expect(reply?.to).toContain('rita@example.com')
+    expect(body.indexOf('<table')).toBeGreaterThan(-1)
+    expect(body.indexOf('Passt dir der Donnerstag')).toBeGreaterThan(body.indexOf('</table>'))
+    await closeCompose()
+  })
+
+  it('löst den Bezug mit dem Kreuz', async () => {
+    await client.click('.zs .ctx [aria-label="Bezug zur Einladung lösen"]')
+
+    await client.waitFor('Bezug gelöst', async () => (await client.texts('.zs .ctx')).length === 0)
+    expect(await client.texts('.zs [data-act="insert"]')).toEqual([
+      'Als Tabelle in eine neue Mail einfügen',
+    ])
   })
 })

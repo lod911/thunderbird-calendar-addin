@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
 import { freeGaps } from '../../core/find-time/gaps'
+import { type ReplyTarget, replySubject } from '../../core/find-time/request'
 import {
   addSlot,
   busyBlocks,
@@ -19,8 +20,10 @@ import {
   slotTime,
   wholeDaySlot,
 } from '../../core/find-time/slots'
+import { tableHtml, tableRows, tableText } from '../../core/find-time/table'
 import { formatDuration, formatMinutes, weekdayShort } from '../../core/format/format'
 import { isBar, isScheduled } from '../../core/layout/day-grid'
+import { mailProblem } from '../../core/mail/outcome'
 import { type Area, FIND_TIME_DURATIONS } from '../../core/settings/settings'
 import {
   DAY_MS,
@@ -45,6 +48,8 @@ export interface FindState {
   weekMs: number
   durationMinutes: number
   slots: Slot[]
+  /** Die Einladung, auf welche die Tabelle antwortet (V155); sonst geht sie in eine neue Mail */
+  reply: ReplyTarget | null
 }
 
 interface Props {
@@ -75,10 +80,12 @@ const MIN_SLOT_PX = 17
 const failed = (error: unknown) => console.error('[Linus-Kalender] Lesen fehlgeschlagen', error)
 
 export function FindArea({ area, onArea, state, onState }: Props) {
-  const { store, settings, now } = useApp()
+  const { store, settings, now, mail } = useApp()
   const actions = useActions()
   const nowMs = useNow(now)
-  const { weekMs, durationMinutes, slots } = state
+  const { weekMs, durationMinutes, slots, reply } = state
+  const dateFormat = settings.findTimeDateFormat
+  const [problem, setProblem] = useState<{ text: string; isGone: boolean } | null>(null)
   const weekEndMs = addDays(weekMs, 7)
   const window: DayWindow = { fromMinute: settings.findTimeFrom, toMinute: settings.findTimeTo }
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -102,6 +109,16 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     else actions.toast(t('findDuplicate'))
   }
   const remove = (slot: Slot) => onState({ ...state, slots: removeSlot(slots, slot.startMs) })
+  // Öffnet Thunderbirds Fenster zum Verfassen; gesendet wird nur, was der User dort abschickt
+  const insert = () => {
+    const table = { html: tableHtml(slots, dateFormat, t), text: tableText(slots, dateFormat, t) }
+    const kind = reply ? 'reply' : 'compose'
+    const going = reply ? mail.replyWithTable(reply.messageId, table) : mail.composeTable(table)
+    void going.then((outcome) => {
+      const text = mailProblem(kind, outcome, t)
+      setProblem(text === null ? null : { text, isGone: outcome.status === 'gone' })
+    })
+  }
   const show = (slot: Slot) =>
     setPreview(isPast(slot, nowMs) ? null : { slot, conflicts: slotConflicts(items, slot) })
   const minuteAt = (column: HTMLElement, clientY: number) =>
@@ -371,6 +388,22 @@ export function FindArea({ area, onArea, state, onState }: Props) {
               <h2>{t('findProposals')}</h2>
               <p class="muted how">{t('findHow', ...range)}</p>
             </div>
+            {reply && (
+              <div class="ctx">
+                <span class="what">
+                  {t('findReplyTo', reply.sender, replySubject(reply.subject))}
+                </span>
+                <button
+                  type="button"
+                  class="ib"
+                  aria-label={t('findReplyDrop')}
+                  title={t('findReplyDrop')}
+                  onClick={() => onState({ ...state, reply: null })}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            )}
             {slots.length > 0 ? (
               <ol>
                 {slots.map((slot) => {
@@ -398,6 +431,44 @@ export function FindArea({ area, onArea, state, onState }: Props) {
               </ol>
             ) : (
               <div class="dayp">{t('findEmpty')}</div>
+            )}
+            {slots.length > 0 && (
+              <>
+                <button type="button" class="btn pri" data-act="insert" onClick={insert}>
+                  <Icon name="table" />
+                  {t(reply ? 'findInsertReply' : 'findInsertNew')}
+                </button>
+                {problem && (
+                  <span class="muted" data-note={problem.isGone ? 'mail-gone' : 'mail-problem'}>
+                    {problem.text}
+                  </span>
+                )}
+                <div class="draft">
+                  <div class="muted">
+                    {reply
+                      ? t('findPreviewReply', reply.sender, replySubject(reply.subject))
+                      : t('findPreviewNew')}
+                  </div>
+                  <p>{t('findTableIntro')}</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{t('findTableDate')}</th>
+                        <th>{t('findTableTime')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tableRows(slots, dateFormat, t).map((row) => (
+                        <tr key={`${row.date} ${row.time}`}>
+                          <td>{row.date}</td>
+                          <td>{row.time}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p class="muted fmt">{t('findFormatHint')}</p>
+              </>
             )}
           </div>
         </div>

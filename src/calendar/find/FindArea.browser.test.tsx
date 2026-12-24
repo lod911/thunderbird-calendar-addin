@@ -405,6 +405,151 @@ describe('Bereich Zeit finden: ohne Maus (V153)', () => {
   })
 })
 
+describe('Tabelle für die Mail (V45, V154 bis V156)', () => {
+  const cells = () => texts('.zs .draft table th, .zs .draft table td')
+
+  it('bietet nichts an, solange kein Vorschlag steht', async () => {
+    app = await find()
+
+    expect(app.$('.zs [data-act="insert"]')).toBeNull()
+    expect(app.$('.zs .draft')).toBeNull()
+  })
+
+  it('zeigt schon vor dem Klick die Vorschau: nur Satz und Tabelle, nach Zeit sortiert', async () => {
+    app = await find()
+    await clickAt('2027-01-14', 13 * 60)
+    await clickAt(TUESDAY, 10 * 60)
+
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in eine neue Mail einfügen')
+    expect(app.text('.zs .draft .muted')).toBe('Neue Mail (Vorschau)')
+    expect(texts('.zs .draft p')).toEqual(['Folgende Zeiten wären bei mir möglich:'])
+    expect(cells()).toEqual([
+      'Datum',
+      'Zeit',
+      'Di. 12. Januar 2027',
+      '10:00–11:00 Uhr',
+      'Do. 14. Januar 2027',
+      '13:00–14:00 Uhr',
+    ])
+  })
+
+  it('folgt dem Datumsformat der Einstellungen (V156)', async () => {
+    app = await find([], { settings: { findTimeDateFormat: 'numeric' } })
+    await clickAt(TUESDAY, 10 * 60)
+
+    expect(cells().slice(2)).toEqual(['12.01.2027', '10:00–11:00 Uhr'])
+  })
+
+  it('öffnet eine neue Mail mit der Tabelle; die Liste bleibt stehen', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.mail.composed).toHaveLength(1)
+    expect(app.mail.composed[0]?.text).toBe(
+      'Folgende Zeiten wären bei mir möglich:\n\nDi. 12. Januar 2027, 10:00–11:00 Uhr',
+    )
+    expect(app.mail.composed[0]?.html).toContain('<td')
+    expect(app.mail.tableReplies).toEqual([])
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:00–11:00'])
+    expect(app.$('.zs [data-note="mail-problem"]')).toBeNull()
+  })
+
+  it('sagt, warum sich die neue Mail nicht öffnen liess (V142)', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+    app.mail.outcome = { status: 'noSender' }
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.text('.zs [data-note="mail-problem"]')).toBe(
+      'Für eine neue Mail braucht es ein Mailkonto mit Absenderadresse.',
+    )
+
+    app.mail.outcome = { status: 'failed', reason: 'Fenster gesperrt' }
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.text('.zs [data-note="mail-problem"]')).toBe(
+      'Die neue Mail liess sich nicht öffnen. (Fenster gesperrt)',
+    )
+  })
+})
+
+describe('«Andere Zeit vorschlagen» aus einer Einladung (V155)', () => {
+  const invitation = {
+    startMs: at(21, 13),
+    durationMinutes: 90,
+    reply: { messageId: 'einladung@example.com', sender: 'Rita Beispiel', subject: 'Workshop' },
+  }
+  const fromInvitation = async () => {
+    app = await renderApp()
+    await app.findFor(invitation)
+  }
+
+  it('öffnet «Zeit finden» in der Woche der Einladung mit ihrer Dauer und nennt den Bezug', async () => {
+    await fromInvitation()
+
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+    expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('90')
+    expect(app.text('.zs .ctx .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
+  })
+
+  it('fügt die Tabelle in die Antwort an den Absender ein', async () => {
+    await fromInvitation()
+    await clickAt('2027-01-19', 10 * 60)
+
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in die Antwort einfügen')
+    expect(app.text('.zs .draft .muted')).toBe('Antwort an Rita Beispiel · Re: Workshop (Vorschau)')
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.mail.composed).toEqual([])
+    expect(app.mail.tableReplies.map((reply) => reply.messageId)).toEqual(['einladung@example.com'])
+    expect(app.mail.tableReplies[0]?.table.text).toContain('Di. 19. Januar 2027, 10:00–11:30 Uhr')
+  })
+
+  it('sagt, wenn die Mail der Einladung nicht mehr vorhanden ist', async () => {
+    await fromInvitation()
+    await clickAt('2027-01-19', 10 * 60)
+    app.mail.isGone = true
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.text('.zs [data-note="mail-gone"]')).toBe('Mail nicht mehr vorhanden')
+  })
+
+  it('löst den Bezug mit dem Kreuz; dann geht die Tabelle in eine neue Mail', async () => {
+    await fromInvitation()
+    await clickAt('2027-01-19', 10 * 60)
+
+    await app.click('.zs .ctx [aria-label="Bezug zur Einladung lösen"]')
+
+    expect(app.$('.zs .ctx')).toBeNull()
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in eine neue Mail einfügen')
+    expect(app.text('.zs .draft .muted')).toBe('Neue Mail (Vorschau)')
+  })
+
+  it('behält die Vorschläge, die schon standen', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await app.findFor(invitation)
+
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+    await app.click('.tb [aria-label="Vorige Woche"]')
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:00–11:00'])
+  })
+
+  it('verdoppelt ein «Re:» im Betreff nicht', async () => {
+    app = await renderApp()
+    await app.findFor({ ...invitation, reply: { ...invitation.reply, subject: 'Re: Workshop' } })
+
+    expect(app.text('.zs .ctx .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
+  })
+})
+
 describe('Knopf «Zeit finden» im seitlichen Feld (V33, V153)', () => {
   const long = () =>
     item({ id: 'workshop', title: 'Workshop', startMs: at(20, 13), endMs: at(20, 14, 40) })

@@ -13,6 +13,8 @@ import { MailWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
+import type { FindRequest } from '../../src/core/find-time/request'
+import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
@@ -36,6 +38,8 @@ export interface RenderedApp {
   reminders: FakeReminders
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
   show(item: Item, area?: ShowArea): Promise<void>
+  /** «Andere Zeit vorschlagen» aus einer Einladung kommt im Kalender-Tab an */
+  findFor(request: Omit<FindRequest, 'at'>): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -78,6 +82,9 @@ export interface FakeMail extends MailServices {
   /** Die Kennungen der Mails, auf die geantwortet bzw. die weitergeleitet worden wäre */
   replied: string[]
   forwarded: string[]
+  /** Die Tabellen, die in eine neue Mail bzw. in eine Antwort gekommen wären */
+  composed: MailTable[]
+  tableReplies: { messageId: string; table: MailTable }[]
   /** Die Mail ist nirgends mehr vorhanden */
   isGone: boolean
   /** So geht jeder Aufruf aus; `null`: Es geht, ausser die Mail ist weg */
@@ -149,6 +156,19 @@ export async function renderApp({
       mail.forwarded.push(messageId)
       return mailOutcome()
     },
+    composed: [],
+    tableReplies: [],
+    composeTable: async (table) => {
+      // Eine neue Mail hängt an keiner alten: «nicht mehr vorhanden» gibt es hier nicht
+      const outcome = mail.outcome ?? MAIL_DONE
+      if (outcome.status === 'done') mail.composed.push(table)
+      return outcome
+    },
+    replyWithTable: async (messageId, table) => {
+      const outcome = mailOutcome()
+      if (outcome.status === 'done') mail.tableReplies.push({ messageId, table })
+      return outcome
+    },
   }
   function mailOutcome(): MailOutcome {
     return mail.outcome ?? (mail.isGone ? MAIL_GONE : MAIL_DONE)
@@ -185,6 +205,7 @@ export async function renderApp({
   let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
   const now = () => NOW
   let shown: ShowRequest | null = null
+  let findRequest: FindRequest | null = null
   function draw() {
     const shared = {
       store,
@@ -203,7 +224,7 @@ export async function renderApp({
       ) : fromMail ? (
         <MailWindow {...shared} window={win} source={fromMail.source} type={fromMail.type} />
       ) : (
-        <CalendarApp {...shared} shown={shown} />
+        <CalendarApp {...shared} shown={shown} findRequest={findRequest} />
       ),
       root,
     )
@@ -234,6 +255,12 @@ export async function renderApp({
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area }
       draw()
       // Zwei Runden: Erst wechselt der Bereich, dann liest der neue Bereich in seinem Effekt
+      await settled()
+      await settled()
+    },
+    findFor: async (request) => {
+      findRequest = { ...request, at: Date.now() }
+      draw()
       await settled()
       await settled()
     },

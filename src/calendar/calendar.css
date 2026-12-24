@@ -1954,8 +1954,10 @@ body.dragging * {
 }
 
 /* Die freie Lücke ist für die Tastatur ein Knopf; mit der Maus gilt der Klick ins Raster */
+/* Ein Knopf setzt seinen Text in die Mitte; die Lücke nennt ihre Zeit oben wie im Entwurf */
 button.gap {
-  display: block;
+  display: flex;
+  align-items: flex-start;
   border: 0;
   font-family: inherit;
   text-align: left;
@@ -2072,6 +2074,57 @@ button.gap:focus-visible {
   color: var(--danger);
   font-size: 12px;
   display: block;
+}
+
+/* Die Einladung, auf welche die Tabelle antwortet */
+.zs .ctx {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 4px 4px 4px 8px;
+  background: var(--accent-soft);
+}
+
+.zs .btn.pri {
+  align-self: flex-start;
+}
+
+/* Vorschau der Tabelle für die Mail */
+.draft {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.zs .draft p {
+  margin: 8px 0 0;
+}
+
+.draft table {
+  border-collapse: collapse;
+  margin: 8px 0 0;
+  background: var(--surface);
+}
+
+.draft td,
+.draft th {
+  border: 1px solid var(--line);
+  padding: 3px 9px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.draft th {
+  background: var(--panel);
+}
+
+.zs .fmt {
+  font-size: 12px;
+  margin: 0;
 }
 
 /* Schwebendes: Meldung, Menüs, Dialoge */

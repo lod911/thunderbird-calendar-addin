@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import type { FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
 import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
@@ -45,6 +46,8 @@ export interface ShellProps {
 interface Props extends ShellProps {
   /** Ein Eintrag, den das Fenster bei der Mail im Kalender zeigen will */
   shown?: ShowRequest | null
+  /** «Andere Zeit vorschlagen» aus einer Einladung (V155) */
+  findRequest?: FindRequest | null
 }
 
 export interface ToolbarProps {
@@ -164,7 +167,7 @@ export function AppShell({
   )
 }
 
-export function CalendarApp({ shown = null, ...shell }: Props) {
+export function CalendarApp({ shown = null, findRequest = null, ...shell }: Props) {
   const [area, setArea] = useState(shell.settings.startArea)
   // Zeichnet alles neu, sobald sich im Speicher etwas ändert
   useStoreVersion(shell.store)
@@ -177,6 +180,7 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
     weekMs: startOfWeek((shell.now ?? Date.now)()),
     durationMinutes: shell.settings.findTimeDuration,
     slots: [],
+    reply: null,
   }))
   useEffect(() => {
     if (!shown) return
@@ -189,19 +193,30 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
     setStartDayMs(null)
     setArea(next)
   }
+  // Die Vorschläge bleiben; Woche, Dauer und Bezug richten sich nach dem, was hergeführt hat
+  const openFind = (
+    startMs: number | null,
+    durationMinutes: number | null,
+    reply: ReplyTarget | null,
+  ) => {
+    setFind((current) => ({
+      ...current,
+      weekMs: startOfWeek(startMs ?? (shell.now ?? Date.now)()),
+      durationMinutes: nearestDuration(
+        durationMinutes,
+        FIND_TIME_DURATIONS,
+        shell.settings.findTimeDuration,
+      ),
+      reply,
+    }))
+    changeArea('findTime')
+  }
+  // Nur ein neuer Wunsch führt hin
+  useEffect(() => {
+    if (findRequest) openFind(findRequest.startMs, findRequest.durationMinutes, findRequest.reply)
+  }, [findRequest])
   const areas: AreaServices = {
-    findTime: (startMs, durationMinutes) => {
-      setFind((current) => ({
-        ...current,
-        weekMs: startOfWeek(startMs ?? (shell.now ?? Date.now)()),
-        durationMinutes: nearestDuration(
-          durationMinutes,
-          FIND_TIME_DURATIONS,
-          shell.settings.findTimeDuration,
-        ),
-      }))
-      changeArea('findTime')
-    },
+    findTime: (startMs, durationMinutes) => openFind(startMs, durationMinutes, null),
   }
   return (
     <AreaContext.Provider value={areas}>

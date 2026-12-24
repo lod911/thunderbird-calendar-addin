@@ -3,6 +3,7 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
+import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
 import type { Settings } from '../core/settings/settings'
@@ -28,6 +29,10 @@ export interface MailServices {
   reply(messageId: string): Promise<MailOutcome>
   /** Öffnet das Weiterleiten der Mail in Thunderbirds Verfassen-Fenster */
   forward(messageId: string): Promise<MailOutcome>
+  /** Öffnet eine neue Mail ohne Empfänger und Betreff, mit der Tabelle der Vorschläge (V155) */
+  composeTable(table: MailTable): Promise<MailOutcome>
+  /** Öffnet die Antwort an den Absender, mit der Tabelle über dem Zitat (V154) */
+  replyWithTable(messageId: string, table: MailTable): Promise<MailOutcome>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */
