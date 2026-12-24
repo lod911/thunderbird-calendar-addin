@@ -164,6 +164,31 @@ export class CalendarClient {
   }
 
   /**
+   * Zieht mit der Maus: vom ersten Element auf `from` zu einem Punkt im ersten Element auf `to`,
+   * `at` Pixel von dessen linker oberer Ecke. Ohne `release` bleibt die Maus gedrückt.
+   */
+  drag(from: string, to: string, at: { x: number; y: number }, release = true): Promise<void> {
+    return this.page(`
+      const [from, to, at, release] = ${JSON.stringify([from, to, at, release])};
+      const doc = content.document;
+      const source = doc.querySelector(from);
+      const zone = doc.querySelector(to);
+      if (!source || !zone) throw new Error('Nicht gefunden: ' + (source ? to : from));
+      const fire = (type, point, target) => target.dispatchEvent(new content.PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX: point.x, clientY: point.y,
+        button: 0, pointerId: 1, isPrimary: true,
+      }));
+      const [a, b] = [source.getBoundingClientRect(), zone.getBoundingClientRect()];
+      const start = { x: a.left + 8, y: a.top + 6 };
+      const end = { x: b.left + at.x, y: b.top + at.y };
+      fire('pointerdown', start, source);
+      fire('pointermove', { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }, doc.body);
+      fire('pointermove', end, doc.body);
+      if (release) fire('pointerup', end, doc.body);
+    `)
+  }
+
+  /**
    * Ruft `messenger.calendarData.<call>` in der Seite des Kalender-Tabs auf, z. B.
    * `api('getItems(0, 1)')`. Der Tab muss offen sein.
    */

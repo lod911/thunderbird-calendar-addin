@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { AREAS, type Area, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
+import { ActionsProvider } from './actions'
 import { AppContext, type AppServices, t, useApp, useStoreVersion } from './app-context'
 import { Icon } from './icons'
 import { PlanArea } from './plan/PlanArea'
@@ -74,18 +75,20 @@ export function CalendarApp({ store, settings, onSettingsChange, now = Date.now 
   )
   return (
     <AppContext.Provider value={services}>
-      <main class="area" data-area={area}>
-        {area === 'plan' ? (
-          <PlanArea area={area} onArea={setArea} />
-        ) : (
-          <>
-            <Toolbar area={area} onArea={setArea} />
-            <div class="body">
-              <p class="emp">{t('areaEmpty')}</p>
-            </div>
-          </>
-        )}
-      </main>
+      <ActionsProvider>
+        <main class="area" data-area={area}>
+          {area === 'plan' ? (
+            <PlanArea area={area} onArea={setArea} />
+          ) : (
+            <>
+              <Toolbar area={area} onArea={setArea} />
+              <div class="body">
+                <p class="emp">{t('areaEmpty')}</p>
+              </div>
+            </>
+          )}
+        </main>
+      </ActionsProvider>
     </AppContext.Provider>
   )
 }

@@ -96,6 +96,8 @@ export default defineConfig({
             enabled: true,
             provider: playwright(),
             headless: true,
+            // Gross genug für den ganzen Kalender-Tab: Ziele unter dem Zeiger müssen sichtbar sein
+            viewport: { width: 1400, height: 900 },
             instances: [{ browser: 'firefox' }],
           },
         },

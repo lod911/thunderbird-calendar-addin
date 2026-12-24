@@ -4,6 +4,7 @@ import { describeWhen, formatTime } from '../../core/format/format'
 import type { BarSegment } from '../../core/layout/bars'
 import { isBar, type TimedBlock } from '../../core/layout/day-grid'
 import { itemKey } from '../../core/view-cache/view-cache'
+import { usePendingKey } from '../actions'
 import { colorOf, t, useApp } from '../app-context'
 import { Icon } from '../icons'
 
@@ -35,6 +36,12 @@ export function itemClasses(item: Item, selectedKey: string | null): string {
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+/** Wie `itemClasses`, dazu gestrichelt, solange zu diesem Eintrag noch eine Frage offen ist */
+export function useItemClasses(item: Item, selectedKey: string | null): string {
+  const isPending = usePendingKey() === itemKey(item)
+  return `${itemClasses(item, selectedKey)}${isPending ? ' pend' : ''}`
 }
 
 export const itemTitle = (item: Item) => item.title || t('itemUntitled')
@@ -85,12 +92,13 @@ interface Shared {
 export function ItemBlock({ block, selectedKey }: Shared & { block: TimedBlock }) {
   const { store } = useApp()
   const { item, column, columnCount } = block
+  const classes = useItemClasses(item, selectedKey)
   const height = Math.max(minutesToPx(block.endMinute - block.startMinute), MIN_BLOCK_PX)
   const size = height < 34 ? 'sh' : height < 62 ? 'md' : ''
   const edges = `${block.continuesBefore ? ' cb4' : ''}${block.continuesAfter ? ' ca' : ''}`
   return (
     <div
-      class={`blk ${size} ${itemClasses(item, selectedKey)}${edges}`}
+      class={`blk ${size} ${classes}${edges}`}
       style={{
         '--c': colorOf(store.calendars, item),
         top: `${minutesToPx(block.startMinute)}px`,
@@ -121,12 +129,13 @@ export function ItemBlock({ block, selectedKey }: Shared & { block: TimedBlock }
 export function ItemBar({ segment, selectedKey }: Shared & { segment: BarSegment }) {
   const { store } = useApp()
   const { item } = segment
+  const classes = useItemClasses(item, selectedKey)
   const edges = `${segment.continuesBefore ? ' cl' : ''}${segment.continuesAfter ? ' cr' : ''}`
   const canResize =
     item.isAllDay && item.type === 'event' && !item.isReadOnly && !segment.continuesAfter
   return (
     <div
-      class={`bar ${itemClasses(item, selectedKey)}${edges}`}
+      class={`bar ${classes}${edges}`}
       style={{
         '--c': colorOf(store.calendars, item),
         gridColumn: `${segment.firstColumn + 1} / span ${segment.lastColumn - segment.firstColumn + 1}`,

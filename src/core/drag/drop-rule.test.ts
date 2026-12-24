@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest'
+import { item } from '../../../tests/support/items'
+import {
+  applyDrop,
+  type DropDefaults,
+  describeChange,
+  dropDuration,
+  dropLabel,
+  overlapping,
+  snapMinutes,
+} from './drop-rule'
+
+const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
+const defaults: DropDefaults = { eventStart: 'allDay', taskStart: 480 }
+
+const meeting = item({ title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10, 30) })
+const fair = item({ title: 'Messe', startMs: at(13), endMs: at(16), isAllDay: true })
+const call = item({ type: 'task', title: 'Rückruf', startMs: at(12, 11), endMs: at(12, 11, 15) })
+const loose = item({ type: 'task', title: 'Belege', startMs: null, endMs: null })
+
+describe('Raster beim Ziehen', () => {
+  it('rastet auf Viertelstunden', () => {
+    expect([0, 7, 8, 22, 23, 601].map(snapMinutes)).toEqual([0, 0, 15, 15, 30, 600])
+  })
+
+  it('nimmt die Dauer des Eintrags, sonst eine Stunde beim Termin und 30 Minuten bei der Aufgabe', () => {
+    expect(dropDuration(meeting)).toBe(90)
+    expect(dropDuration(call)).toBe(15)
+    expect(dropDuration(fair)).toBe(60)
+    expect(dropDuration(loose)).toBe(30)
+    expect(dropDuration({ ...call, endMs: call.startMs })).toBe(30)
+  })
+})
+
+describe('Loslass-Regel «Wo man loslässt, entscheidet»', () => {
+  it('setzt auf einer Uhrzeit genau diese Uhrzeit und behält die Dauer', () => {
+    expect(applyDrop(meeting, { kind: 'time', dayMs: at(14), minute: 615 }, defaults)).toEqual({
+      changes: { isAllDay: false, startMs: at(14, 10, 15), endMs: at(14, 11, 45) },
+    })
+  })
+
+  it('macht einen ganztägigen Termin auf einer Uhrzeit zu einem Termin von einer Stunde', () => {
+    expect(applyDrop(fair, { kind: 'time', dayMs: at(14), minute: 480 }, defaults)).toEqual({
+      changes: { isAllDay: false, startMs: at(14, 8), endMs: at(14, 9) },
+    })
+  })
+
+  it('macht in der Zeile «ganztägig» ganztägig, einen Tag lang', () => {
+    expect(applyDrop(meeting, { kind: 'allday', dayMs: at(14) }, defaults)).toEqual({
+      changes: { isAllDay: true, startMs: at(14), endMs: at(15) },
+    })
+  })
+
+  it('verschiebt Mehrtägiges um die Tage, an denen es gegriffen wurde', () => {
+    // Gegriffen am zweiten Tag (14.), losgelassen auf dem 20.: Beginn am 19.
+    expect(applyDrop(fair, { kind: 'allday', dayMs: at(20) }, defaults, 1)).toEqual({
+      changes: { isAllDay: true, startMs: at(19), endMs: at(22) },
+    })
+    expect(applyDrop(fair, { kind: 'day', dayMs: at(20) }, defaults, 1)).toEqual({
+      changes: { startMs: at(19), endMs: at(22) },
+    })
+  })
+
+  it('behält auf einem Tag die Uhrzeit', () => {
+    expect(applyDrop(meeting, { kind: 'day', dayMs: at(20) }, defaults)).toEqual({
+      changes: { startMs: at(20, 9), endMs: at(20, 10, 30) },
+    })
+    expect(applyDrop(call, { kind: 'daycol', dayMs: at(20) }, defaults)).toEqual({
+      changes: { startMs: at(20, 11), endMs: at(20, 11, 15) },
+    })
+  })
+
+  it('gibt einer ungeplanten Aufgabe auf einem Tag den Standard ihrer Art', () => {
+    expect(applyDrop(loose, { kind: 'day', dayMs: at(20) }, defaults)).toEqual({
+      changes: { isAllDay: false, startMs: at(20, 8), endMs: at(20, 8, 30) },
+    })
+    expect(
+      applyDrop(loose, { kind: 'day', dayMs: at(20) }, { ...defaults, taskStart: 'allDay' }),
+    ).toEqual({ changes: { isAllDay: true, startMs: at(20), endMs: at(21) } })
+  })
+
+  it('fragt bei einer ungeplanten Aufgabe in einer Tagesspalte nach der Zeit', () => {
+    expect(applyDrop(loose, { kind: 'daycol', dayMs: at(20) }, defaults)).toEqual({
+      pick: 'day',
+      dayMs: at(20),
+    })
+  })
+
+  it('fragt auf der Monatsleiste nach Tag und Zeit', () => {
+    expect(applyDrop(meeting, { kind: 'mini' }, defaults)).toEqual({ pick: 'months', dayMs: null })
+    expect(applyDrop(meeting, { kind: 'miniday', dayMs: at(20) }, defaults)).toEqual({
+      pick: 'day',
+      dayMs: at(20),
+    })
+  })
+
+  it('macht eine Aufgabe auf der Aufgabenliste wieder ungeplant, einen Termin nicht', () => {
+    expect(applyDrop(call, { kind: 'backlog' }, defaults)).toEqual({
+      changes: { isAllDay: false, startMs: null, endMs: null },
+    })
+    expect(applyDrop(meeting, { kind: 'backlog' }, defaults)).toBeNull()
+  })
+
+  it('ändert nichts, wenn der Eintrag schon dort liegt', () => {
+    expect(applyDrop(meeting, { kind: 'day', dayMs: at(12) }, defaults)).toBeNull()
+    expect(applyDrop(meeting, { kind: 'time', dayMs: at(12), minute: 540 }, defaults)).toBeNull()
+    expect(applyDrop(loose, { kind: 'backlog' }, defaults)).toBeNull()
+  })
+})
+
+describe('Etikett am Mauszeiger', () => {
+  it('sagt vor dem Loslassen, was passiert', () => {
+    expect(dropLabel(meeting, { kind: 'allday', dayMs: at(14) }, defaults)).toBe(' · ganztägig')
+    expect(dropLabel(meeting, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · 09:00')
+    expect(dropLabel(fair, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · ganztägig')
+    expect(dropLabel(loose, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · 08:00')
+    expect(dropLabel(loose, { kind: 'daycol', dayMs: at(14) }, defaults)).toBe(' · Zeit wählen')
+    expect(dropLabel(meeting, { kind: 'mini' }, defaults)).toBe(' · Tag wählen')
+    expect(dropLabel(meeting, { kind: 'miniday', dayMs: at(14) }, defaults)).toBe(' · Zeit wählen')
+    expect(dropLabel(meeting, { kind: 'time', dayMs: at(14), minute: 600 }, defaults)).toBe('')
+    expect(dropLabel(call, { kind: 'backlog' }, defaults)).toBe(' · ungeplant')
+    expect(dropLabel(meeting, null, defaults)).toBe('')
+  })
+})
+
+describe('Überschneidung am Ziel', () => {
+  const others = [
+    item({ id: 'a', title: 'Zahnarzt', startMs: at(14, 10), endMs: at(14, 11) }),
+    item({ id: 'b', title: 'Turnen', startMs: at(14, 12), endMs: at(14, 13) }),
+    item({ id: 'c', type: 'task', title: 'Aufgabe', startMs: at(14, 10), endMs: at(14, 11) }),
+    item({ id: 'd', title: 'Feiertag', startMs: at(14), endMs: at(15), isAllDay: true }),
+    meeting,
+  ]
+
+  it('nennt die Termine, die in der Zeit liegen; Aufgaben und Ganztägiges zählen nicht', () => {
+    expect(
+      overlapping(others, meeting, at(14, 10, 30), at(14, 12, 30)).map((i) => i.title),
+    ).toEqual(['Zahnarzt', 'Turnen'])
+    expect(overlapping(others, meeting, at(14, 11), at(14, 12))).toEqual([])
+  })
+
+  it('zählt den gezogenen Eintrag selbst nicht', () => {
+    expect(overlapping(others, meeting, at(12, 9), at(12, 10))).toEqual([])
+  })
+})
+
+describe('Meldung nach dem Loslassen', () => {
+  it('nennt den neuen Ort', () => {
+    expect(describeChange(meeting, { startMs: at(20, 9), endMs: at(20, 10, 30) })).toBe(
+      'Verschoben auf Mi. 20. Januar, 09:00–10:30',
+    )
+    expect(
+      describeChange(loose, { isAllDay: false, startMs: at(20, 8), endMs: at(20, 8, 30) }),
+    ).toBe('Geplant auf Mi. 20. Januar, 08:00')
+    expect(describeChange(call, { isAllDay: false, startMs: null, endMs: null })).toBe(
+      'Wieder ungeplant: Rückruf',
+    )
+  })
+})

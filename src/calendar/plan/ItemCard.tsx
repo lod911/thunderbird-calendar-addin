@@ -6,7 +6,15 @@ import { isOverdue } from '../../core/layout/day-list'
 import { MINUTE_MS } from '../../core/time/days'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { colorOf, t, useApp } from '../app-context'
-import { Checkbox, FOCUSABLE, itemClasses, itemTitle, itemTooltip, Marks, timeRange } from './items'
+import {
+  Checkbox,
+  FOCUSABLE,
+  itemTitle,
+  itemTooltip,
+  Marks,
+  timeRange,
+  useItemClasses,
+} from './items'
 
 /** Was unter dem Titel steht: «ganztägig», «16:00–17:00», bei Aufgaben «11:00 · 15 Min» */
 export function cardTime(item: Item): string {
@@ -28,12 +36,13 @@ interface Props {
 
 export function ItemCard({ item, selectedKey, nowMs, showDate = false }: Props) {
   const { store } = useApp()
+  const classes = useItemClasses(item, selectedKey)
   const color = colorOf(store.calendars, item)
   const late = isOverdue(item, nowMs)
   const time = cardTime(item)
   return (
     <div
-      class={`card ${itemClasses(item, selectedKey)}`}
+      class={`card ${classes}`}
       style={{ '--c': color }}
       data-item={item.id}
       data-key={itemKey(item)}

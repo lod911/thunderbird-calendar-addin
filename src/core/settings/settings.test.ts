@@ -43,6 +43,18 @@ describe('Einstellungen', () => {
     expect(parseSettings({ sidebarShown: 'nein' }).sidebarShown).toBe(true)
   })
 
+  it('lässt neue Termine ganztägig und neue Aufgaben um 08:00 beginnen', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ newEventStart: 'allDay', newTaskStart: 480 })
+    expect(parseSettings({ newEventStart: 540, newTaskStart: 'allDay' })).toMatchObject({
+      newEventStart: 540,
+      newTaskStart: 'allDay',
+    })
+    expect(parseSettings({ newEventStart: 'mittags', newTaskStart: 5000 })).toMatchObject({
+      newEventStart: 'allDay',
+      newTaskStart: 480,
+    })
+  })
+
   it('merkt sich ausgeblendete Kalender und den Kalender für neue Einträge', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({ hiddenCalendarIds: [], defaultCalendarId: null })
     expect(

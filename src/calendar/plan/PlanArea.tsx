@@ -1,13 +1,17 @@
 // Bereich «Planen»: Kopfzeile mit Blättern und Ansicht, darunter die gewählte Ansicht.
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
+import { applyDrop, type DropDefaults, describeChange } from '../../core/drag/drop-rule'
 import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
 import { monthWeeks } from '../../core/layout/bars'
 import { type Area, VIEWS, type View } from '../../core/settings/settings'
 import { addMonths, startOfMonth } from '../../core/time/days'
 import { addDays, startOfWeek } from '../../core/time/week'
+import { itemKey } from '../../core/view-cache/view-cache'
+import { useActions } from '../actions'
 import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
+import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
 import { Sidebar } from '../side/Sidebar'
 import { DayColumnsView } from './DayColumnsView'
@@ -35,7 +39,8 @@ export function PlanArea({ area, onArea }: Props) {
   const [view, setView] = useState<View>(settings.startView)
   /** Woche und Tagesspalten: erster gezeigter Tag. Monat: der Erste des Monats. */
   const [cursor, setCursor] = useState(() => alignTo(settings.startView, now()))
-  const [selectedKey] = useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const actions = useActions()
 
   const weeks = view === 'month' ? monthWeeks(cursor) : []
   const startMs = view === 'month' ? (weeks[0] ?? cursor) : cursor
@@ -78,7 +83,31 @@ export function PlanArea({ area, onArea }: Props) {
   const failed = store
     .failedCalendars()
     .map((calendarId) => store.calendar(calendarId)?.name ?? calendarId)
+  const { pending } = actions
+  const pendingKey = pending && itemKey(pending)
+  // Solange noch gefragt wird, steht der Eintrag schon am neuen Ort
   const items = filter(store.itemsIn(startMs, endMs))
+    .filter((item) => itemKey(item) !== pendingKey)
+    .concat(pending ? [pending] : [])
+
+  const defaults = useMemo<DropDefaults>(
+    () => ({ eventStart: settings.newEventStart, taskStart: settings.newTaskStart }),
+    [settings.newEventStart, settings.newTaskStart],
+  )
+  useDrag({
+    defaults,
+    findItem: (key) =>
+      items.find((item) => itemKey(item) === key) ??
+      store.openTasks().find((task) => itemKey(task) === key),
+    itemsOn: (dayMs) => filter(store.itemsIn(dayMs, addDays(dayMs, 1))),
+    onOpen: (item) => setSelectedKey(itemKey(item)),
+    onDrop: (item, target, grabDays) => {
+      const result = applyDrop(item, target, defaults, grabDays)
+      if (!result || 'pick' in result) return
+      setSelectedKey(itemKey(item))
+      void actions.change(item, result.changes, describeChange(item, result.changes))
+    },
+  })
 
   return (
     <>

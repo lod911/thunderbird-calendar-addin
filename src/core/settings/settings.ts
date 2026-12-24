@@ -19,7 +19,19 @@ export interface Settings {
   hiddenCalendarIds: string[]
   /** Wo neue Einträge landen; `null` heisst: im ersten beschreibbaren Kalender */
   defaultCalendarId: string | null
+  /** Beginn eines neuen Termins und eines Eintrags, der ohne Uhrzeit auf einen Tag gezogen wird */
+  newEventStart: DefaultStart
+  newTaskStart: DefaultStart
 }
+
+/** Minuten ab Mitternacht oder ganztägig */
+export type DefaultStart = number | 'allDay'
+
+const defaultStart = (value: unknown, fallback: DefaultStart): DefaultStart =>
+  value === 'allDay' ||
+  (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 24 * 60)
+    ? value
+    : fallback
 
 export const DEFAULT_SETTINGS: Settings = {
   startArea: 'plan',
@@ -28,6 +40,8 @@ export const DEFAULT_SETTINGS: Settings = {
   miniMonths: 2,
   hiddenCalendarIds: [],
   defaultCalendarId: null,
+  newEventStart: 'allDay',
+  newTaskStart: 8 * 60,
 }
 
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
@@ -60,5 +74,7 @@ export function parseSettings(value: unknown): Settings {
       : [],
     defaultCalendarId:
       typeof stored.defaultCalendarId === 'string' ? stored.defaultCalendarId : null,
+    newEventStart: defaultStart(stored.newEventStart, DEFAULT_SETTINGS.newEventStart),
+    newTaskStart: defaultStart(stored.newTaskStart, DEFAULT_SETTINGS.newTaskStart),
   }
 }

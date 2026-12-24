@@ -46,7 +46,8 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       .filter((c) => !c.isDisabled && (!ids || ids.includes(c.id)))
       .map((c) => ({
         calendarId: c.id,
-        items: source.items.filter((i) => i.calendarId === c.id && pick(i)),
+        // Abbilder wie beim Experiment: Was die Attrappe später ändert, ändert sie nicht beim Leser
+        items: source.items.filter((i) => i.calendarId === c.id && pick(i)).map((i) => ({ ...i })),
         durationMs: 1,
         error: null,
       }))

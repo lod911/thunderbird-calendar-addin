@@ -37,6 +37,55 @@
     "message": "Alles eingeplant. Zieh eine Aufgabe hierher, um sie wieder ungeplant zu machen."
   },
   "backlogHint": { "message": "In den Kalender ziehen, um zu planen." },
+  "toastUndo": { "message": "Rückgängig" },
+  "toastClose": { "message": "Meldung schliessen" },
+  "toastNotified": { "message": " · Eingeladene benachrichtigt" },
+  "saveFailed": {
+    "message": "«$1» liess sich nicht speichern und steht wieder am alten Ort. ($2)"
+  },
+  "dragOverlaps": { "message": " · überschneidet: $1" },
+  "askNotifyTitle": { "message": "Eingeladene benachrichtigen?" },
+  "askNotifyChange": {
+    "message": "Du hast zu «$1» $2 Personen eingeladen. Sollen sie eine Mail mit der Änderung erhalten?"
+  },
+  "askNotifyChangeOne": {
+    "message": "Du hast zu «$1» eine Person eingeladen. Soll sie eine Mail mit der Änderung erhalten?"
+  },
+  "askNotifyDelete": {
+    "message": "Du hast zu «$1» $2 Personen eingeladen. Sollen sie eine Absage per Mail erhalten?"
+  },
+  "askNotifyDeleteOne": {
+    "message": "Du hast zu «$1» eine Person eingeladen. Soll sie eine Absage per Mail erhalten?"
+  },
+  "askNotifyCreate": {
+    "message": "Sollen die $2 Eingeladenen eine Einladung per Mail erhalten?"
+  },
+  "askNotifyCreateOne": {
+    "message": "Soll die eingeladene Person eine Einladung per Mail erhalten?"
+  },
+  "askDeclineTitle": { "message": "Absage senden?" },
+  "askDeclineText": {
+    "message": "Du bist zu «$1» eingeladen. Soll der Organisator eine Absage per Mail erhalten?"
+  },
+  "askServerTitle": { "message": "Eingeladene werden benachrichtigt" },
+  "askServerText": {
+    "message": "Der Server von «$1» verschickt $3 selbst an die $2 Eingeladenen. Das lässt sich hier nicht abwählen."
+  },
+  "askServerTextOne": {
+    "message": "Der Server von «$1» verschickt $3 selbst an die eingeladene Person. Das lässt sich hier nicht abwählen."
+  },
+  "askWhatChange": { "message": "die Änderung" },
+  "askWhatDelete": { "message": "die Absage" },
+  "askWhatCreate": { "message": "die Einladung" },
+  "askSeriesTitle": { "message": "Dieser Eintrag wiederholt sich" },
+  "askSeriesChange": { "message": "Was soll geändert werden?" },
+  "askSeriesDelete": { "message": "Was soll gelöscht werden?" },
+  "scopeThis": { "message": "Nur dieses Vorkommen" },
+  "scopeAll": { "message": "Alle Vorkommen" },
+  "buttonNotify": { "message": "Benachrichtigen" },
+  "buttonSilent": { "message": "Nicht benachrichtigen" },
+  "buttonCancel": { "message": "Abbrechen" },
+  "buttonSave": { "message": "Speichern" },
   "monthMore": { "message": "+$1 weitere" },
   "monthShowWeek": { "message": "Woche dieses Tages öffnen" },
   "calendarsUnreadable": {
