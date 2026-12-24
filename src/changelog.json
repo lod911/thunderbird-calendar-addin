@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-24",
+    "changes": [
+      "Bereich «Planen» mit den Ansichten «Tagesspalten», «Woche» und «Monat». Der Tab zeigt beim Öffnen sofort den Stand vom letzten Mal und gleicht dann ab.",
+      "Seitenleiste mit Monaten, deren Tage nach der Zahl der Termine gefärbt sind, mit überfälligen und ungeplanten Aufgaben und mit den Kalendern zum Ein- und Ausblenden.",
+      "Einträge lassen sich ziehen: auf eine Uhrzeit, in die Zeile «ganztägig», auf einen Tag oder zurück in die Aufgabenliste. Die Dauer lässt sich am Rand ziehen. Jede Änderung lässt sich rückgängig machen.",
+      "Hat ein Termin Eingeladene oder wiederholt er sich, fragt Linus-Kalender vor dem Speichern. Eine Mail geht nur nach «Benachrichtigen» hinaus.",
+      "Shift und Mausrad wandern in der Woche tageweise weiter, im Monat läuft das Mausrad wochenweise. Das Kästchen einer Aufgabe hakt sie ab.",
+      "Die Messung aus der ersten Testfassung ist entfernt."
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-24",
     "changes": [
