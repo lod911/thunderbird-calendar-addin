@@ -57,8 +57,10 @@ export interface Item {
   descriptionHtml: string
   reminders: Reminder[]
   attendees: Attendee[]
-  /** Der User ist eingeladen, nicht Organisator */
+  /** Der User ist eingeladen, nicht Organisator: Löschen kann dem Organisator absagen */
   isInvitation: boolean
+  /** Der User hat andere eingeladen: Ändern und Löschen können die Eingeladenen verständigen */
+  isOrganizer: boolean
   lastModifiedMs: number | null
   /** Kalender nicht beschreibbar oder Eintrag nicht änderbar */
   isReadOnly: boolean
@@ -102,6 +104,20 @@ export type ItemDraft = ItemChanges & Pick<Item, 'calendarId' | 'type' | 'title'
 
 /** Bei einem Vorkommen einer Serie: nur dieses oder alle Vorkommen */
 export type SeriesScope = 'this' | 'all'
+
+/**
+ * `notify`: Der User hat gewählt, dass die Eingeladenen (oder der Organisator) eine Mitteilung
+ * bekommen. Ohne dieses Ja geht nichts hinaus. Die Oberfläche fragt, wenn der Eintrag
+ * `isOrganizer` trägt, und beim Löschen auch bei `isInvitation`.
+ */
+export interface NotifyOption {
+  notify?: boolean
+}
+
+export interface WriteOptions extends NotifyOption {
+  /** Bei einem Vorkommen einer Serie; ohne Angabe `all` */
+  scope?: SeriesScope
+}
 
 export interface Change {
   what: 'added' | 'modified' | 'deleted'

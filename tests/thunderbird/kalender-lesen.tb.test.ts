@@ -177,6 +177,7 @@ describe('calendarData: Einträge eines Zeitraums', () => {
       reminders: [{ minutesBefore: 30 }],
       attendees: [],
       isInvitation: false,
+      isOrganizer: false,
       lastModifiedMs: utc(2, 1, 12),
       isReadOnly: false,
     })
@@ -233,6 +234,7 @@ describe('calendarData: Einträge eines Zeitraums', () => {
   it('erkennt eine Einladung und nennt die Eingeladenen', () => {
     expect(week.einladung).toMatchObject({
       isInvitation: true,
+      isOrganizer: false,
       attendees: [
         { name: 'Ben Muster', email: 'ben.muster@example.com', status: 'pending' },
         { name: 'Anna Beispiel', email: 'anna@example.com', status: 'accepted' },

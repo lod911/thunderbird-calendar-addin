@@ -8,8 +8,10 @@ import type {
   ItemChanges,
   ItemDraft,
   ItemRef,
+  NotifyOption,
   SeriesScope,
   TaskFilter,
+  WriteOptions,
 } from '../core/calendar/types'
 import { getMessage } from './i18n'
 
@@ -22,9 +24,9 @@ interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
   getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<CalendarItems[]>
   getTasks(filter: TaskFilter): Promise<CalendarItems[]>
-  addItem(draft: ItemDraft): Promise<Item>
-  modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope): Promise<Item>
-  deleteItem(ref: ItemRef, scope: SeriesScope): Promise<void>
+  addItem(draft: ItemDraft, notify: boolean): Promise<Item>
+  modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope, notify: boolean): Promise<Item>
+  deleteItem(ref: ItemRef, scope: SeriesScope, notify: boolean): Promise<void>
   onChange: ApiEvent<Change>
   onCalendarChange: ApiEvent<CalendarChange>
 }
@@ -91,8 +93,12 @@ const writing = <T>(call: Promise<T>): Promise<T> =>
     throw toCalendarDataError(error)
   })
 
-/** Legt einen Eintrag an. Fehler kommen als `CalendarDataError`. */
-export const addItem = (draft: ItemDraft): Promise<Item> => writing(api().addItem(draft))
+/**
+ * Legt einen Eintrag an. Fehler kommen als `CalendarDataError`. Eingeladene bekommen bei allen
+ * drei Schreibfunktionen nur mit `notify` eine Mitteilung.
+ */
+export const addItem = (draft: ItemDraft, { notify = false }: NotifyOption = {}): Promise<Item> =>
+  writing(api().addItem(draft, notify))
 
 /**
  * Ändert nur die genannten Felder. Bei einem Vorkommen einer Serie bestimmt `scope`, ob die
@@ -102,12 +108,14 @@ export const addItem = (draft: ItemDraft): Promise<Item> => writing(api().addIte
 export const modifyItem = (
   ref: ItemRef,
   changes: ItemChanges,
-  scope: SeriesScope = 'all',
-): Promise<Item> => writing(api().modifyItem(toRef(ref), changes, scope))
+  { scope = 'all', notify = false }: WriteOptions = {},
+): Promise<Item> => writing(api().modifyItem(toRef(ref), changes, scope, notify))
 
 /** Löscht den Eintrag, bei einer Serie nur dieses oder alle Vorkommen */
-export const deleteItem = (ref: ItemRef, scope: SeriesScope = 'all'): Promise<void> =>
-  writing(api().deleteItem(toRef(ref), scope))
+export const deleteItem = (
+  ref: ItemRef,
+  { scope = 'all', notify = false }: WriteOptions = {},
+): Promise<void> => writing(api().deleteItem(toRef(ref), scope, notify))
 
 /** Auch ein ganzer Eintrag darf als Kennung dienen; über die Grenze gehen nur die drei Felder */
 const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({

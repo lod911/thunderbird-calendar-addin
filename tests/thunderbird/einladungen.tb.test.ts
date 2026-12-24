@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CalendarItems, Item } from '../../src/core/calendar/types'
 import { ics } from '../support/ics'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
@@ -30,6 +31,8 @@ const ENTRIES = ics(
   event('abgewaehlt', 7, OWN, GUESTS, 'X-MOZ-SEND-INVITATIONS:FALSE'),
   event('fremd', 7, 'ORGANIZER:mailto:fremd@example.com', GUESTS),
   event('allein', 8),
+  event('ohne-ja', 8, OWN, GUESTS),
+  event('nein', 8, OWN, GUESTS),
   event('serie', 12, OWN, GUESTS, 'RRULE:FREQ=DAILY;COUNT=4'),
   event(
     'eingeladen',
@@ -44,11 +47,20 @@ const ENTRIES = ics(
     'ORGANIZER;CN=Olga Organisatorin:mailto:olga@example.com',
     'ATTENDEE;CN=Ben Muster;PARTSTAT=ACCEPTED:mailto:ben.muster@example.com',
   ),
+  event(
+    'eingeladen-ohne-ja',
+    9,
+    'ORGANIZER;CN=Olga Organisatorin:mailto:olga@example.com',
+    'ATTENDEE;CN=Ben Muster;PARTSTAT=ACCEPTED:mailto:ben.muster@example.com',
+  ),
 )
+
+const NOTIFY = true
 
 let thunderbird: RunningThunderbird
 let client: CalendarClient
 let calendarId: string
+let roles: Record<string, Pick<Item, 'isOrganizer' | 'isInvitation'>>
 
 const call = <T>(name: string, ...args: unknown[]) =>
   client.api<T>(`${name}(${args.map((arg) => JSON.stringify(arg)).join(', ')})`)
@@ -62,6 +74,13 @@ beforeAll(async () => {
   await client.catchInvitations()
   calendarId = await client.createCalendar('Einladungen')
   await client.addIcs(calendarId, ENTRIES)
+  const read = await call<CalendarItems[]>('getItems', utc(4, 5), utc(4, 13), [calendarId])
+  roles = Object.fromEntries(
+    (read[0]?.items ?? []).map(({ id, isOrganizer, isInvitation }) => [
+      id,
+      { isOrganizer, isInvitation },
+    ]),
+  )
 })
 afterAll(async () => {
   await thunderbird?.stop()
@@ -70,9 +89,43 @@ beforeEach(async () => {
   await client.sentInvitations()
 })
 
-describe('Mitteilungen an Eingeladene, wenn der Benutzer eingeladen hat', () => {
+describe('Rolle des Benutzers, damit die Oberfläche vor dem Speichern fragen kann', () => {
+  it('kennzeichnet Termine, zu denen der Benutzer eingeladen hat', () => {
+    expect(roles.verschieben).toEqual({ isOrganizer: true, isInvitation: false })
+    expect(roles['ohne-organisator']).toEqual({ isOrganizer: true, isInvitation: false })
+    expect(roles.serie).toEqual({ isOrganizer: true, isInvitation: false })
+  })
+
+  it('kennzeichnet Termine, zu denen der Benutzer eingeladen ist', () => {
+    expect(roles.eingeladen).toEqual({ isOrganizer: false, isInvitation: true })
+  })
+
+  it('kennzeichnet fremde Termine und Termine ohne Eingeladene nicht', () => {
+    expect(roles.fremd).toEqual({ isOrganizer: false, isInvitation: false })
+    expect(roles.allein).toEqual({ isOrganizer: false, isInvitation: false })
+  })
+})
+
+describe('Ohne ausdrückliches Ja geht nichts hinaus', () => {
+  it('wenn der Aufruf nichts zum Verständigen sagt', async () => {
+    await call('modifyItem', ref('ohne-ja'), moveTo(8), 'all')
+    await call('deleteItem', ref('ohne-ja'), 'all')
+    await call('deleteItem', ref('eingeladen-ohne-ja'), 'all')
+
+    expect(await client.sentInvitations()).toEqual([])
+  })
+
+  it('wenn der Benutzer Nein gewählt hat', async () => {
+    await call('modifyItem', ref('nein'), moveTo(8), 'all', false)
+    await call('deleteItem', ref('nein'), 'all', false)
+
+    expect(await client.sentInvitations()).toEqual([])
+  })
+})
+
+describe('Mit Ja, wenn der Benutzer eingeladen hat', () => {
   it('schickt nach dem Verschieben die geänderte Einladung an alle Eingeladenen', async () => {
-    await call('modifyItem', ref('verschieben'), moveTo(5), 'all')
+    await call('modifyItem', ref('verschieben'), moveTo(5), 'all', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'REQUEST', to: BOTH, title: 'verschieben' },
@@ -80,7 +133,7 @@ describe('Mitteilungen an Eingeladene, wenn der Benutzer eingeladen hat', () => 
   })
 
   it('schickt auch eine Änderung des Titels', async () => {
-    await call('modifyItem', ref('umbenennen'), { title: 'Neuer Name' }, 'all')
+    await call('modifyItem', ref('umbenennen'), { title: 'Neuer Name' }, 'all', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'REQUEST', to: BOTH, title: 'Neuer Name' },
@@ -88,7 +141,7 @@ describe('Mitteilungen an Eingeladene, wenn der Benutzer eingeladen hat', () => 
   })
 
   it('sagt nach dem Löschen bei allen Eingeladenen ab', async () => {
-    await call('deleteItem', ref('absagen'), 'all')
+    await call('deleteItem', ref('absagen'), 'all', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'CANCEL', to: BOTH, title: 'absagen' },
@@ -96,13 +149,13 @@ describe('Mitteilungen an Eingeladene, wenn der Benutzer eingeladen hat', () => 
   })
 
   it('behandelt einen Termin ohne Organisator als eigenen', async () => {
-    await call('modifyItem', ref('ohne-organisator'), moveTo(6), 'all')
+    await call('modifyItem', ref('ohne-organisator'), moveTo(6), 'all', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([{ method: 'REQUEST', to: BOTH }])
   })
 
   it('meldet die Änderung eines einzelnen Vorkommens einer Serie', async () => {
-    await call('modifyItem', ref('serie', '20270413T090000Z'), moveTo(13), 'this')
+    await call('modifyItem', ref('serie', '20270413T090000Z'), moveTo(13), 'this', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'REQUEST', to: BOTH, title: 'serie', recurrenceId: '20270413T090000Z' },
@@ -110,47 +163,46 @@ describe('Mitteilungen an Eingeladene, wenn der Benutzer eingeladen hat', () => 
   })
 
   it('sagt ein einzelnes gelöschtes Vorkommen einer Serie ab', async () => {
-    await call('deleteItem', ref('serie', '20270414T090000Z'), 'this')
+    await call('deleteItem', ref('serie', '20270414T090000Z'), 'this', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'CANCEL', to: BOTH, title: 'serie', recurrenceId: '20270414T090000Z' },
     ])
   })
-})
 
-describe('Keine Mitteilung', () => {
-  it('wenn beim Termin «Teilnehmer benachrichtigen» abgewählt ist', async () => {
-    await call('modifyItem', ref('abgewaehlt'), moveTo(7), 'all')
-    await call('deleteItem', ref('abgewaehlt'), 'all')
+  it('schickt auch, wenn beim Termin früher «Teilnehmer benachrichtigen» abgewählt war', async () => {
+    await call('modifyItem', ref('abgewaehlt'), moveTo(7), 'all', NOTIFY)
 
-    expect(await client.sentInvitations()).toEqual([])
-  })
-
-  it('wenn ein anderer eingeladen hat und der Benutzer nicht eingeladen ist', async () => {
-    await call('modifyItem', ref('fremd'), moveTo(7), 'all')
-    await call('deleteItem', ref('fremd'), 'all')
-
-    expect(await client.sentInvitations()).toEqual([])
-  })
-
-  it('wenn der Termin keine Eingeladenen hat', async () => {
-    await call('modifyItem', ref('allein'), moveTo(8), 'all')
-    await call('deleteItem', ref('allein'), 'all')
-    await call('addItem', { calendarId, type: 'event', title: 'Neu', ...moveTo(8) })
-
-    expect(await client.sentInvitations()).toEqual([])
-  })
-
-  it('wenn der Benutzer einen Termin verschiebt, zu dem er nur eingeladen ist', async () => {
-    await call('modifyItem', ref('eingeladen-verschieben'), moveTo(9), 'all')
-
-    expect(await client.sentInvitations()).toEqual([])
+    expect(await client.sentInvitations()).toMatchObject([{ method: 'REQUEST', to: BOTH }])
   })
 })
 
-describe('Mitteilung an den Organisator, wenn der Benutzer eingeladen ist', () => {
+describe('Mit Ja, aber ohne Empfänger', () => {
+  it('schickt nichts, wenn ein anderer eingeladen hat und der Benutzer nicht eingeladen ist', async () => {
+    await call('modifyItem', ref('fremd'), moveTo(7), 'all', NOTIFY)
+    await call('deleteItem', ref('fremd'), 'all', NOTIFY)
+
+    expect(await client.sentInvitations()).toEqual([])
+  })
+
+  it('schickt nichts, wenn der Termin keine Eingeladenen hat', async () => {
+    await call('modifyItem', ref('allein'), moveTo(8), 'all', NOTIFY)
+    await call('deleteItem', ref('allein'), 'all', NOTIFY)
+    await call('addItem', { calendarId, type: 'event', title: 'Neu', ...moveTo(8) }, NOTIFY)
+
+    expect(await client.sentInvitations()).toEqual([])
+  })
+
+  it('schickt nichts, wenn der Benutzer einen Termin verschiebt, zu dem er nur eingeladen ist', async () => {
+    await call('modifyItem', ref('eingeladen-verschieben'), moveTo(9), 'all', NOTIFY)
+
+    expect(await client.sentInvitations()).toEqual([])
+  })
+})
+
+describe('Mit Ja, wenn der Benutzer eingeladen ist', () => {
   it('sagt beim Organisator ab, wenn der Benutzer den Termin löscht', async () => {
-    await call('deleteItem', ref('eingeladen'), 'all')
+    await call('deleteItem', ref('eingeladen'), 'all', NOTIFY)
 
     expect(await client.sentInvitations()).toMatchObject([
       { method: 'REPLY', to: ['mailto:olga@example.com'], statuses: ['DECLINED'] },

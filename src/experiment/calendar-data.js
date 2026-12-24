@@ -2,8 +2,9 @@
 // Läuft im Innern von Thunderbird mit vollen Rechten. Es reicht nur Daten durch und entscheidet
 // nichts; die Form der Objekte steht in src/core/calendar/types.ts.
 //
-// Geschrieben wird direkt in den Kalender. Danach gehen die Mitteilungen an Eingeladene auf
-// demselben Weg hinaus, den Thunderbirds eigener Kalender nimmt (`notifyAttendees`).
+// Geschrieben wird direkt in den Kalender. Mitteilungen an Eingeladene gehen nur hinaus, wenn
+// der Aufruf es verlangt, und dann auf dem Weg von Thunderbirds eigenem Kalender
+// (`notifyAttendees`).
 /* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Ci */
 
 var { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs')
@@ -96,6 +97,7 @@ function describeItem(item) {
       status: ATTENDEE_STATUS[attendee.participationStatus] ?? 'pending',
     })),
     isInvitation: cal.itip.isInvitation(item),
+    isOrganizer: isOrganizer(item),
     lastModifiedMs: toMs(item.lastModifiedTime),
     isReadOnly: !cal.acl.isCalendarWritable(calendar) || !cal.acl.userCanModifyItem(item),
   }
@@ -278,6 +280,11 @@ function isOwnInvitation(item) {
   )
 }
 
+/** Der Benutzer hat andere eingeladen: Ändern und Löschen betreffen die Eingeladenen */
+function isOrganizer(item) {
+  return item.getAttendees().length > 0 && !cal.itip.isInvitation(item) && isOwnInvitation(item)
+}
+
 function withSendFlag(item, value) {
   const [stamp, lastModified] = [item.stampTime, item.lastModifiedTime]
   const copy = item.clone()
@@ -290,28 +297,25 @@ function withSendFlag(item, value) {
 }
 
 /**
- * Verständigt nach dem Speichern die Eingeladenen, auf Thunderbirds eigenem Weg und ohne
- * Rückfrage: Einladung oder Änderung (REQUEST), Absage (CANCEL), und als Eingeladener die
- * Antwort an den Organisator (REPLY). Benachrichtigt der Server selbst, schickt Thunderbird
- * nichts doppelt.
+ * Verständigt nach dem Speichern die Eingeladenen, aber nur mit `notify`: Der User hat in der
+ * Oberfläche Ja gewählt. Ohne dieses Ja geht nichts hinaus.
  *
- * Nichts geht hinaus, wenn ein anderer eingeladen hat und der Benutzer nicht eingeladen ist,
- * oder wenn beim Termin «Teilnehmer benachrichtigen» abgewählt ist. Fehlt diese Angabe, gilt
- * wie in Thunderbirds Dialog die Einstellung `calendar.itip.notify`.
+ * Der Versand nimmt Thunderbirds eigenen Weg: Einladung oder Änderung (REQUEST), Absage
+ * (CANCEL), und als Eingeladener die Antwort an den Organisator (REPLY). Benachrichtigt der
+ * Server selbst, schickt Thunderbird nichts doppelt. Auch mit Ja geht nichts hinaus, wenn ein
+ * anderer eingeladen hat und der Benutzer nicht eingeladen ist.
  */
-function notifyAttendees(operation, item, oldItem) {
+function notifyAttendees(operation, item, oldItem, notify) {
+  if (!notify) return
   try {
     const hasAttendees = [item, oldItem].some((entry) => entry?.getAttendees().length > 0)
     if (!hasAttendees) return
     let [current, original] = [item, oldItem]
     if (!cal.itip.isInvitation(item)) {
       if (!isOwnInvitation(item)) return
-      const isWanted =
-        item.calendar.getProperty('imip.identity') &&
-        Services.prefs.getBoolPref('calendar.itip.notify', true)
-      const flag = item.getProperty(SEND_FLAG) ?? (isWanted ? 'TRUE' : 'FALSE')
-      current = withSendFlag(item, flag)
-      original = oldItem && withSendFlag(oldItem, flag)
+      // Das Ja von eben gilt vor einer früheren Abwahl von «Teilnehmer benachrichtigen»
+      current = withSendFlag(item, 'TRUE')
+      original = oldItem && withSendFlag(oldItem, 'TRUE')
     }
     cal.itip.checkAndSend(Ci.calIOperationListener[operation], current, original, {
       responseMode: Ci.calIItipItem.AUTO,
@@ -322,7 +326,7 @@ function notifyAttendees(operation, item, oldItem) {
   }
 }
 
-async function addItem({ calendarId, type, ...fields }) {
+async function addItem({ calendarId, type, ...fields }, notify) {
   const calendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
   const isTask = type === 'task'
   if (isTask && calendar.getProperty('capabilities.tasks.supported') === false) {
@@ -335,11 +339,11 @@ async function addItem({ calendarId, type, ...fields }) {
   item.id = cal.getUUID()
   applyChanges(item, fields)
   const saved = await store(() => calendar.addItem(item))
-  notifyAttendees('ADD', saved, null)
+  notifyAttendees('ADD', saved, null, notify)
   return describeItem(saved)
 }
 
-async function modifyItem(ref, changes, scope) {
+async function modifyItem(ref, changes, scope, notify) {
   const calendar = findCalendar(ref.calendarId)
   const { parent, occurrence } = await findItem(calendar, ref, scope)
   if (!cal.acl.userCanModifyItem(parent)) throw new DataError('item-read-only')
@@ -354,7 +358,7 @@ async function modifyItem(ref, changes, scope) {
   const saved = await store(() =>
     calendar.modifyItem(cal.itip.prepareSequence(newItem, oldItem), oldItem),
   )
-  notifyAttendees('MODIFY', saved, oldItem)
+  notifyAttendees('MODIFY', saved, oldItem, notify)
   // Thunderbird liefert auch für ein einzelnes Vorkommen die ganze Serie zurück
   const result = onlyThis
     ? saved.parentItem.recurrenceInfo.getOccurrenceFor(occurrence.recurrenceId)
@@ -362,7 +366,7 @@ async function modifyItem(ref, changes, scope) {
   return describeItem(result)
 }
 
-async function deleteItem(ref, scope) {
+async function deleteItem(ref, scope, notify) {
   const calendar = findCalendar(ref.calendarId, cal.acl.userCanDeleteItemsFromCalendar)
   const { parent, occurrence } = await findItem(calendar, ref, scope)
   if (occurrence && scope === 'this') {
@@ -370,10 +374,10 @@ async function deleteItem(ref, scope) {
     series.recurrenceInfo.removeOccurrenceAt(occurrence.recurrenceId)
     const saved = await store(() => calendar.modifyItem(series, parent))
     // Thunderbird erkennt daran, dass nur ein Vorkommen fehlt, und sagt dieses eine ab
-    notifyAttendees('MODIFY', saved, parent)
+    notifyAttendees('MODIFY', saved, parent, notify)
   } else {
     await store(() => calendar.deleteItem(parent))
-    notifyAttendees('DELETE', parent, null)
+    notifyAttendees('DELETE', parent, null, notify)
   }
 }
 

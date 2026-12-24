@@ -64,11 +64,28 @@ describe('Hülle um calendarData', () => {
     const item = { calendarId: 'k1', id: 'a', recurrenceId: null, title: 'Ganzer Eintrag' }
 
     await modifyItem(item, { title: 'Neu' })
-    await deleteItem(item, 'this')
+    await deleteItem(item, { scope: 'this' })
 
     const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
-    expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'all')
-    expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'this')
+    expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'all', false)
+    expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'this', false)
+  })
+
+  it('verständigt Eingeladene nur, wenn der Aufruf es ausdrücklich verlangt', async () => {
+    const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
+    const draft = { calendarId: 'k1', type: 'event', title: 'x', startMs: 0, endMs: 1 } as const
+
+    await addItem(draft)
+    await addItem(draft, { notify: true })
+    await modifyItem(ref, { title: 'Neu' }, { scope: 'this', notify: true })
+    await deleteItem(ref, { notify: true })
+
+    expect(api.addItem.mock.calls).toEqual([
+      [draft, false],
+      [draft, true],
+    ])
+    expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'this', true)
+    expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'all', true)
   })
 
   it('macht aus dem Kennwort des Experiments eine lesbare Meldung', async () => {

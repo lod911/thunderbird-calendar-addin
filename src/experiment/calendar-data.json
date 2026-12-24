@@ -29,7 +29,10 @@
         "name": "addItem",
         "type": "function",
         "async": true,
-        "parameters": [{ "name": "draft", "type": "object", "additionalProperties": true }]
+        "parameters": [
+          { "name": "draft", "type": "object", "additionalProperties": true },
+          { "name": "notify", "type": "boolean", "optional": true }
+        ]
       },
       {
         "name": "modifyItem",
@@ -38,7 +41,8 @@
         "parameters": [
           { "name": "ref", "type": "object", "additionalProperties": true },
           { "name": "changes", "type": "object", "additionalProperties": true },
-          { "name": "scope", "type": "string", "enum": ["this", "all"] }
+          { "name": "scope", "type": "string", "enum": ["this", "all"] },
+          { "name": "notify", "type": "boolean", "optional": true }
         ]
       },
       {
@@ -47,7 +51,8 @@
         "async": true,
         "parameters": [
           { "name": "ref", "type": "object", "additionalProperties": true },
-          { "name": "scope", "type": "string", "enum": ["this", "all"] }
+          { "name": "scope", "type": "string", "enum": ["this", "all"] },
+          { "name": "notify", "type": "boolean", "optional": true }
         ]
       }
     ],
