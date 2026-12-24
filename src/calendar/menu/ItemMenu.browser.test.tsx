@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { item } from '../../../tests/support/items'
+import { calendar, item } from '../../../tests/support/items'
 import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
@@ -118,14 +118,50 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
     expect(lines()[1]).toBe('Wieder offen')
   })
 
-  it('verschiebt auf die nächste Woche; die Uhrzeit bleibt', async () => {
+  it('verschiebt auf die nächste Woche, auf die Zeit aus «Neue Aufgabe beginnt» (V126)', async () => {
     app = await renderApp({ items: [meeting()] })
     await rightClick(entry('sitzung'))
 
-    await choose('Nächste Woche, 09:00')
+    await choose('Nächste Woche, 08:00')
 
-    expect(calls('modifyItem')[0]?.[1]).toEqual({ startMs: at(18, 9), endMs: at(18, 10) })
-    expect(toast()).toBe('Verschoben auf Mo. 18. Januar, 09:00–10:00')
+    expect(calls('modifyItem')[0]?.[1]).toEqual({ startMs: at(18, 8), endMs: at(18, 9) })
+    expect(toast()).toBe('Verschoben auf Mo. 18. Januar, 08:00–09:00')
+  })
+
+  it('sagt beim Umwandeln eines Vorkommens einer Serie, dass es alle trifft (V130)', async () => {
+    app = await renderApp({
+      items: [{ ...meeting(), isSeries: true, recurrenceId: String(at(12, 9)) }],
+    })
+    await rightClick(entry('sitzung'))
+
+    await choose('In Aufgabe umwandeln')
+
+    expect(toast()).toBe('In Aufgabe umgewandelt: Sitzung · Di. 12. Januar, 09:00 · alle Vorkommen')
+  })
+
+  it('fragt beim Umwandeln nach dem Kalender, in dem der Termin liegt (V130)', async () => {
+    // Der Termin liegt in einem Kalender ohne Absenderadresse; die Aufgabe käme nach «Arbeit»
+    app = await renderApp({
+      calendars: [
+        calendar(),
+        calendar({ id: 'events', name: 'Nur Termine', supportsTasks: false, hasSender: false }),
+      ],
+      items: [
+        {
+          ...meeting(),
+          calendarId: 'events',
+          isOrganizer: true,
+          attendees: [{ name: 'Anna Muster', email: 'anna@example.org', status: 'pending' }],
+        },
+      ],
+    })
+    await rightClick(entry('sitzung'))
+
+    await choose('In Aufgabe umwandeln')
+
+    // Ohne Absender kann keine Absage hinaus: also keine Frage
+    expect(app.$('[role="dialog"]')).toBeNull()
+    expect(calls('moveItem')[0]?.[1]).toEqual({ type: 'task', calendarId: 'work' })
   })
 
   it('öffnet mit «Bearbeiten …» das seitliche Feld', async () => {

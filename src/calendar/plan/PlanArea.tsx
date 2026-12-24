@@ -4,7 +4,12 @@ import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
 import { applyDrop, type DropDefaults, describeChange } from '../../core/drag/drop-rule'
 import { describeResize } from '../../core/drag/resize-rule'
-import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
+import {
+  formatMonthTitle,
+  formatMonthTitleShort,
+  formatWeekTitle,
+  formatWeekTitleShort,
+} from '../../core/format/format'
 import {
   anchorMonth,
   miniStepped,
@@ -179,8 +184,16 @@ export function PlanArea({ area, onArea }: Props) {
         >
           <Icon name="right" />
         </button>
-        <span class="ttl">
-          {view === 'month' ? formatMonthTitle(monthMs) : formatWeekTitle(firstDayMs)}
+        {/* Die Kurzform setzt das CSS davor, wenn die Kopfzeile eng wird (V131) */}
+        <span
+          class="ttl"
+          data-short={
+            view === 'month' ? formatMonthTitleShort(monthMs) : formatWeekTitleShort(firstDayMs)
+          }
+        >
+          <span class="long">
+            {view === 'month' ? formatMonthTitle(monthMs) : formatWeekTitle(firstDayMs)}
+          </span>
         </span>
         {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
         <div class="seg" role="group" aria-label={t('viewGroupLabel')}>

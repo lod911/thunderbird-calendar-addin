@@ -132,7 +132,11 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     ownCalendar && !calendars.includes(ownCalendar) ? [ownCalendar, ...calendars] : calendars
   const canBeTask = writableCalendars(store.calendars, 'task').length > 0
 
-  async function save() {
+  /**
+   * @param isToggling «Erledigt» oder «Wieder offen»: Was im Feld geändert wurde, geht im selben
+   *   Auftrag mit, mit einer Meldung und einem «Rückgängig» (V128)
+   */
+  async function save(isToggling = false) {
     const tidy = normalized(draft, context)
     if (!tidy.title) {
       setError({ field: 'title', text: t('panelTitleMissing') })
@@ -157,7 +161,10 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
       isDone = await actions.create(entry, preview, saved)
     } else {
-      const { changes, calendarId, type } = draftChanges(tidy)
+      const { changes: edited, calendarId, type } = draftChanges(tidy)
+      const wasDone = tidy.item.isCompleted
+      const changes = isToggling ? { ...edited, isCompleted: !wasDone } : edited
+      const toggled = () => t(wasDone ? 'toastReopened' : 'toastDone', tidy.title)
       if (calendarId || type) {
         const converted = (entry: Item) =>
           t(type === 'task' ? 'toastToTask' : 'toastToEvent', entry.title, describeWhen(entry, t))
@@ -165,10 +172,13 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           tidy.item,
           { ...(calendarId && { calendarId }), ...(type && { type }) },
           changes,
-          type ? converted : saved,
+          isToggling ? toggled : type ? converted : saved,
         )
       } else if (Object.keys(changes).length === 0) isDone = true
-      else isDone = await actions.change(tidy.item, changes, saved({ ...tidy.item, ...changes }))
+      else {
+        const message = isToggling ? toggled() : saved({ ...tidy.item, ...changes })
+        isDone = await actions.change(tidy.item, changes, message)
+      }
     }
     if (isDone) panel.close()
   }
@@ -591,13 +601,8 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                 {t('buttonCancel')}
               </button>
               <span class="sp" />
-              {item?.type === 'task' && (
-                <button
-                  type="button"
-                  class="btn"
-                  data-act="done"
-                  onClick={() => void finish(actions.toggleDone)}
-                >
+              {item?.type === 'task' && draft.type === 'task' && (
+                <button type="button" class="btn" data-act="done" onClick={() => void save(true)}>
                   <Icon name="check" />
                   {t(item.isCompleted ? 'taskReopen' : 'taskDone')}
                 </button>

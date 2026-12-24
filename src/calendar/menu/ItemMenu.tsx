@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { describeChange } from '../../core/drag/drop-rule'
 import { describeWhen } from '../../core/format/format'
-import { conversionOf, type ItemCommand, itemMenu, shiftOf } from '../../core/menu/item-menu'
+import { conversionOf, type ItemCommand, itemMenu } from '../../core/menu/item-menu'
+import { quickShift } from '../../core/shift/quick-shift'
 import { useActions } from '../actions'
 import { t } from '../app-context'
 import { Icon } from '../icons'
@@ -120,17 +121,23 @@ function ItemMenu({ item, x, y, onClose, onEdit }: Props) {
     if (command.id === 'edit') return onEdit(item)
     if (command.id === 'toggle') return void actions.toggleDone(item)
     if (command.id === 'shift') {
-      const changes = shiftOf(item, command.key, context)
+      const changes = quickShift(item, command.key, context)
       if (Object.keys(changes).length === 0) return
       return void actions.change(item, changes, describeChange(item, changes, t))
     }
     const { target, changes } = conversionOf(item, context)
-    void actions.move(item, target, changes, (entry) =>
-      t(
-        command.type === 'task' ? 'toastToTask' : 'toastToEvent',
-        entry.title,
-        describeWhen(entry, t),
-      ),
+    // Ein Vorkommen lässt sich nicht allein umwandeln: Die Meldung sagt, dass es alle trifft (V130)
+    const scope = item.recurrenceId === null ? '' : t('toastAllOccurrences')
+    void actions.move(
+      item,
+      target,
+      changes,
+      (entry) =>
+        t(
+          command.type === 'task' ? 'toastToTask' : 'toastToEvent',
+          entry.title,
+          describeWhen(entry, t),
+        ) + scope,
     )
   }
 

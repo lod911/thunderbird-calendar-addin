@@ -385,6 +385,36 @@ describe('Bestehenden Eintrag im seitlichen Feld bearbeiten', () => {
     expect(toast()).toBe('Erledigt: Belege')
   })
 
+  it('speichert mit «Erledigt» auch, was im Feld geändert wurde, in einem Auftrag (V128)', async () => {
+    app = await renderApp({ items: [chore()] })
+    await open('belege')
+    await type('title', 'Belege sortieren')
+
+    await act('done')
+
+    expect(calls('modifyItem')).toHaveLength(1)
+    expect(calls('modifyItem')[0]?.[1]).toEqual({ title: 'Belege sortieren', isCompleted: true })
+    expect(app.$('.panel')).toBeNull()
+    expect(toast()).toBe('Erledigt: Belege sortieren')
+
+    // Ein «Rückgängig» nimmt beides zurück
+    await app.click('.toast [data-act="undo"]')
+    expect(calls('modifyItem')).toHaveLength(2)
+    expect(calls('modifyItem')[1]?.[1]).toMatchObject({ title: 'Belege', isCompleted: false })
+  })
+
+  it('hakt ohne Titel nicht ab, sondern zeigt den Hinweis wie beim Speichern (V128)', async () => {
+    app = await renderApp({ items: [chore()] })
+    await open('belege')
+    await type('title', '')
+
+    await act('done')
+
+    expect(calls('modifyItem')).toHaveLength(0)
+    expect(app.$('.panel')).not.toBeNull()
+    expect(app.text('.panel .err')).toBe('Bitte einen Titel eingeben, dann speichern.')
+  })
+
   it('zeigt einen schreibgeschützten Eintrag nur an (V73)', async () => {
     app = await renderApp({ items: [{ ...meeting(), isReadOnly: true }] })
 

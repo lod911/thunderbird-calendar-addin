@@ -67,6 +67,39 @@ export function formatWeekTitle(weekStartMs: number): string {
   return `${first.getDate()}.${firstMonth} – ${last.getDate()}. ${monthName(last.getTime())} ${last.getFullYear()} · KW ${isoWeek(weekStartMs)}`
 }
 
+// Kurzformen für die schmale Kopfzeile (V131)
+const MONTHS_SHORT = [
+  'Jan.',
+  'Feb.',
+  'März',
+  'Apr.',
+  'Mai',
+  'Juni',
+  'Juli',
+  'Aug.',
+  'Sept.',
+  'Okt.',
+  'Nov.',
+  'Dez.',
+] as const
+const numeric = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
+
+export function formatMonthTitleShort(ms: number): string {
+  const date = new Date(ms)
+  return `${MONTHS_SHORT[date.getMonth()] ?? ''} ${date.getFullYear()}`
+}
+
+export function formatWeekTitleShort(weekStartMs: number): string {
+  const [first, last] = [new Date(weekStartMs), new Date(addDays(weekStartMs, 6))]
+  const start = first.getMonth() === last.getMonth() ? `${first.getDate()}.` : numeric(first)
+  return `${start}–${numeric(last)}${last.getFullYear()} · KW ${isoWeek(weekStartMs)}`
+}
+
+export function formatDayTitleShort(ms: number): string {
+  const date = new Date(ms)
+  return `${weekdayShort(ms)}. ${numeric(date)}${date.getFullYear()}`
+}
+
 /**
  * Holt einen Satz der Oberfläche aus `_locales`. Die Logik setzt Sätze zusammen, kennt ihren
  * Wortlaut aber nicht; hier stehen nur Namen von Tagen und Monaten und die Einheiten.

@@ -2,16 +2,9 @@
 import { writableCalendars } from '../calendar/choice'
 import type { Item, ItemChanges, ItemType, MoveTarget } from '../calendar/types'
 import type { Translate } from '../format/format'
-import {
-  type DraftContext,
-  draftChanges,
-  draftOf,
-  normalized,
-  withStartDay,
-  withType,
-} from '../panel/draft'
-import { SHIFT_KEYS, type ShiftKey, shiftDay, shiftLabel } from '../shift/shift'
-import { minutesOfDay } from '../time/days'
+import { type DraftContext, draftChanges, draftOf, normalized, withType } from '../panel/draft'
+import { quickShiftMinute } from '../shift/quick-shift'
+import { SHIFT_KEYS, type ShiftKey, shiftLabel } from '../shift/shift'
 
 export type ItemCommand =
   | { id: 'convert'; type: ItemType }
@@ -36,13 +29,6 @@ export interface ItemMenu {
 }
 
 const otherType = (item: Item): ItemType => (item.type === 'task' ? 'event' : 'task')
-
-/** Die Uhrzeit, die der Eintrag nach dem Verschieben hat; ohne Datum gilt der Standard der Art */
-function shiftMinute(item: Item, { settings }: DraftContext): number | null {
-  if (item.startMs !== null) return item.isAllDay ? null : minutesOfDay(item.startMs)
-  const standard = item.type === 'task' ? settings.newTaskStart : settings.newEventStart
-  return standard === 'allDay' ? null : standard
-}
 
 export function itemMenu(item: Item, context: DraftContext, t: Translate): ItemMenu {
   const isTask = item.type === 'task'
@@ -69,7 +55,7 @@ export function itemMenu(item: Item, context: DraftContext, t: Translate): ItemM
       icon: 'check',
     })
   }
-  const minute = shiftMinute(item, context)
+  const minute = quickShiftMinute(item, context.settings)
   const groups: MenuGroup[] = [
     { entries: first },
     {
@@ -94,10 +80,4 @@ export function conversionOf(
   const draft = normalized(withType(draftOf(item), type, context), context)
   const { changes, calendarId } = draftChanges(draft)
   return { target: { type, ...(calendarId ? { calendarId } : {}) }, changes }
-}
-
-/** «Verschieben auf»: Der Tag ändert sich, Uhrzeit und Dauer bleiben */
-export function shiftOf(item: Item, key: ShiftKey, context: DraftContext): ItemChanges {
-  const day = shiftDay(key, item.startMs, context.nowMs)
-  return draftChanges(normalized(withStartDay(draftOf(item), day, context), context)).changes
 }

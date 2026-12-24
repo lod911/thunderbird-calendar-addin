@@ -200,10 +200,10 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     (item: Item, target: MoveTarget, changes: ItemChanges, message: Describe) => {
       // Eine Aufgabe hat keine Eingeladenen: Für sie ist der Termin abgesagt
       const isCancelled = item.type === 'event' && target.type === 'task'
-      const calendar = store.calendar(target.calendarId ?? item.calendarId)
+      // Die Absage geht aus dem Kalender hinaus, in dem der Termin liegt (V130)
       const question = isCancelled
-        ? questionFor(item, calendar, 'delete')
-        : questionFor(item, calendar, 'change', changes)
+        ? questionFor(item, store.calendar(item.calendarId), 'delete')
+        : questionFor(item, store.calendar(target.calendarId ?? item.calendarId), 'change', changes)
       // Umziehen und Umwandeln betreffen immer die ganze Serie
       const asked = question?.notify ? { ...question, askScope: false } : null
       return write(

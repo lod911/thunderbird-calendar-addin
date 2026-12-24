@@ -97,13 +97,67 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     await expect.poll(viewLabels).toEqual(['Text', 'Text', 'Text'])
   })
 
-  it('bricht auch in einem schmalen Fenster nicht um', async () => {
-    app = await renderApp({ width: 900 })
+  /** Was als Titel zu lesen ist: ausgeschrieben, oder die Kurzform, die das CSS davor setzt */
+  const shownTitle = () => {
+    const title = app.$<HTMLElement>('.tb .ttl') as HTMLElement
+    const long = title.querySelector<HTMLElement>('.long') as HTMLElement
+    const short = getComputedStyle(title, '::before').content.replace(/^"|"$/g, '')
+    return getComputedStyle(long).display === 'none' ? [short] : [long.textContent]
+  }
+  const isCut = () => {
+    const title = app.$<HTMLElement>('.tb .ttl') as HTMLElement
+    return title.scrollWidth > title.clientWidth
+  }
+  const buttonLabel = (act: string) =>
+    getComputedStyle(app.$<HTMLElement>(`.tb [data-act="${act}"] .lbl`) as HTMLElement).display
+
+  it('zeigt den Titel ausgeschrieben, solange er Platz hat', async () => {
+    app = await renderApp({ width: 1600 })
+
+    expect(shownTitle()).toEqual(['11. – 17. Januar 2027 · KW 2'])
+  })
+
+  it('kürzt den Titel auf seine Kurzform, statt ihn abzuschneiden (V131)', async () => {
+    app = await renderApp({ width: 1040 })
 
     expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
+    expect(shownTitle()).toEqual(['11.–17.1.2027 · KW 2'])
+    expect(isCut()).toBe(false)
     expect(isOneRow()).toBe(true)
-    // Zuletzt gibt der Titel nach und wird gekürzt
-    const title = app.$<HTMLElement>('.tb .ttl') as HTMLElement
-    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
+    expect(buttonLabel('new-event')).not.toBe('none')
+  })
+
+  it('zeigt zuletzt auch «Neuer Termin» und «Neue Aufgabe» nur als Symbol (V131)', async () => {
+    // Halber Bildschirm von 1920 px: Fenster 960 px, davon nimmt Thunderbirds Bereichsleiste rund 50.
+    // Daneben muss noch ein Knopf «Befehle» als Symbol Platz haben (rund 40 px).
+    app = await renderApp({ width: 870 })
+
+    const gear = app.$('.tb [data-act="settings"]')?.getBoundingClientRect()
+    expect(gear?.right).toBeLessThanOrEqual(870)
+    expect(buttonLabel('new-event')).toBe('none')
+    expect(buttonLabel('new-task')).toBe('none')
+    expect(app.$('.tb [data-act="new-event"]')?.getAttribute('aria-label')).toBe('Neuer Termin')
+    expect(app.$('.tb [data-act="new-task"]')?.getAttribute('aria-label')).toBe('Neue Aufgabe')
+    // Die Namen der Bereiche bleiben immer ausgeschrieben
+    expect(areaButtons().map((button) => button.textContent)).toEqual([
+      'Planen',
+      'Zeit finden',
+      'Heute',
+    ])
+    expect(isCut()).toBe(false)
+    expect(isOneRow()).toBe(true)
+  })
+
+  it('kehrt zur ausgeschriebenen Kopfzeile zurück, wenn wieder Platz ist', async () => {
+    app = await renderApp({ width: 700 })
+    // Noch schmaler endet der Titel mit «…»; die Kopfzeile bleibt eine Zeile
+    expect(isCut()).toBe(true)
+    expect(isOneRow()).toBe(true)
+
+    await resize(1600)
+
+    await expect.poll(shownTitle).toEqual(['11. – 17. Januar 2027 · KW 2'])
+    expect(buttonLabel('new-event')).not.toBe('none')
+    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
   })
 })

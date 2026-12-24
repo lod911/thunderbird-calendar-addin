@@ -192,23 +192,39 @@ h3 {
   flex: none;
 }
 
-.tb[data-fit="1"] [data-shrink="1"] .lbl,
-.tb[data-fit="2"] [data-shrink] .lbl {
+/* `data-fit` nennt alle erreichten Stufen («1 2 3»), siehe toolbar-fit.ts */
+.tb[data-fit~="1"] [data-shrink="1"] .lbl,
+.tb[data-fit~="2"] [data-shrink="2"] .lbl,
+.tb[data-fit~="4"] [data-shrink="4"] .lbl {
   display: none;
 }
 
-/* In der engsten Stufe rücken die Knöpfe zusammen: Das Regler-Symbol rechts bleibt erreichbar */
-.tb[data-fit="2"] {
+/* Ab Stufe 2 rücken die Knöpfe zusammen: Das Regler-Symbol rechts bleibt erreichbar */
+.tb[data-fit~="2"] {
   gap: 4px;
   padding-inline: 8px;
 }
 
-.tb[data-fit="2"] .tbsep {
+.tb[data-fit~="2"] .tbsep {
   margin-inline: 4px;
 }
 
-.tb[data-fit="2"] .ttl {
+.tb[data-fit~="2"] .ttl {
   margin-inline: 2px;
+}
+
+/* Ab Stufe 3 steht der Titel in Kurzform statt abgeschnitten (V131) */
+.tb[data-fit~="3"] .ttl .long {
+  display: none;
+}
+
+.tb[data-fit~="3"] .ttl[data-short]::before {
+  content: attr(data-short);
+}
+
+/* Stufe 4: «Neuer Termin» und «Neue Aufgabe» nur als Symbol */
+.tb[data-fit~="4"] [data-shrink="4"] {
+  padding-inline: 8px;
 }
 
 .btn {
@@ -1426,6 +1442,22 @@ body.dragging * {
   color: #1f2328;
 }
 
+/* Der Kopf einer Tabelle aus der Leiste trägt im Eintrag ein helles Grau, damit er auch in einer
+   Mail gut aussieht. Im dunkeln Farbschema zeigt ihn das Feld in den Farben des Kalenders (V132);
+   gespeichert bleibt das helle Grau. */
+@media (prefers-color-scheme: dark) {
+  .panel .note.rich :is([style*="rgb(234, 238, 242)"], [style*="#eaeef2" i]) {
+    /* biome-ignore lint/complexity/noImportantStyles: Die Farbe steht im Eintrag als style-Attribut */
+    background-color: var(--panel) !important;
+    color: var(--text);
+  }
+
+  .panel .note.rich :is(td, th) {
+    /* biome-ignore lint/complexity/noImportantStyles: Die Farbe steht im Eintrag als style-Attribut */
+    border-color: var(--line) !important;
+  }
+}
+
 .panel .note.rich a {
   color: var(--accent);
 }
@@ -2113,6 +2145,21 @@ body.dragging * {
   border-collapse: collapse;
   width: 100%;
   font-size: 12px;
+  /* Beide Tabellen der Lasche haben dieselben Spalten */
+  table-layout: fixed;
+}
+
+.setd .libs th:nth-child(1) {
+  width: 46%;
+  overflow-wrap: anywhere;
+}
+
+.setd .libs th:nth-child(2) {
+  width: 12%;
+}
+
+.setd .libs th:nth-child(3) {
+  width: 22%;
 }
 
 .setd .libs th,

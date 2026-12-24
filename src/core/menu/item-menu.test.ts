@@ -3,7 +3,7 @@ import { calendar, item } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
 import type { DraftContext } from '../panel/draft'
 import { DEFAULT_SETTINGS } from '../settings/settings'
-import { conversionOf, itemMenu, shiftOf } from './item-menu'
+import { conversionOf, itemMenu } from './item-menu'
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
 const context = (
@@ -59,10 +59,14 @@ describe('Rechtsklick-Menü am Eintrag (V36)', () => {
     ])
   })
 
-  it('nennt beim Verschieben die Zeit, die der Eintrag danach hat', () => {
+  it('nennt beim Verschieben die Zeit aus «Neue Aufgabe beginnt», auch bei einem Termin (V126)', () => {
     const allDay = meeting({ isAllDay: true, startMs: at(12), endMs: at(13) })
     const loose = chore({ startMs: null, endMs: null })
 
+    // Die Sitzung ist um 09:00; im Knopf steht trotzdem die Standardzeit
+    expect(labels(meeting())[1]?.[1]).toBe('Nächster Tag, 08:00')
+    expect(labels(meeting(), context({ newTaskStart: 7 * 60 }))[1]?.[1]).toBe('Nächster Tag, 07:00')
+    expect(labels(meeting(), context({ newTaskStart: 'allDay' }))[1]?.[1]).toBe('Nächster Tag')
     expect(labels(allDay)[1]).toEqual([
       'Verschieben auf',
       'Nächster Tag',
@@ -107,20 +111,6 @@ describe('Befehle aus dem Menü', () => {
     expect(conversionOf(meeting({ calendarId: 'events' }), context())).toEqual({
       target: { type: 'task', calendarId: 'work' },
       changes: {},
-    })
-  })
-
-  it('verschiebt den Tag; Uhrzeit und Dauer bleiben', () => {
-    expect(shiftOf(meeting(), 'next', context())).toEqual({ startMs: at(13, 9), endMs: at(13, 10) })
-    expect(shiftOf(meeting(), 'week', context())).toEqual({ startMs: at(18, 9), endMs: at(18, 10) })
-  })
-
-  it('plant eine Aufgabe ohne Datum mit der Standardzeit ein', () => {
-    const loose = chore({ startMs: null, endMs: null })
-
-    expect(shiftOf(loose, 'three', context())).toEqual({
-      startMs: at(15, 8),
-      endMs: at(15, 8, 30),
     })
   })
 })

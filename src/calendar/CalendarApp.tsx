@@ -63,21 +63,25 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
           type="button"
           class="btn pri"
           data-act="new-event"
+          data-shrink="4"
+          aria-label={t('toolbarNewEvent')}
           title={t('toolbarNewEventHint')}
           onClick={() => panel.openNew('event')}
         >
           <Icon name="plus" />
-          {t('toolbarNewEvent')}
+          <span class="lbl">{t('toolbarNewEvent')}</span>
         </button>
         <button
           type="button"
           class="btn"
           data-act="new-task"
+          data-shrink="4"
+          aria-label={t('toolbarNewTask')}
           title={t('toolbarNewTaskHint')}
           onClick={() => panel.openNew('task')}
         >
           <Icon name="task" />
-          {t('toolbarNewTask')}
+          <span class="lbl">{t('toolbarNewTask')}</span>
         </button>
         {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
         <div class="seg" role="group" aria-label={t('areaGroupLabel')}>

@@ -5,11 +5,14 @@ import {
   describeWhen,
   formatDateLong,
   formatDateShort,
+  formatDayTitleShort,
   formatDuration,
   formatMinutes,
   formatMonthTitle,
+  formatMonthTitleShort,
   formatTime,
   formatWeekTitle,
+  formatWeekTitleShort,
 } from './format'
 
 const at = (y: number, m: number, d: number, h = 0, min = 0) =>
@@ -38,6 +41,15 @@ describe('Datum und Zeit in der Oberfläche', () => {
 
   it('betitelt den Monat', () => {
     expect(formatMonthTitle(at(2027, 3, 15))).toBe('März 2027')
+  })
+
+  it('kennt für die schmale Kopfzeile eine Kurzform (V131)', () => {
+    expect(formatWeekTitleShort(at(2026, 12, 21))).toBe('21.–27.12.2026 · KW 52')
+    expect(formatWeekTitleShort(at(2026, 12, 28))).toBe('28.12.–3.1.2027 · KW 53')
+    expect(formatMonthTitleShort(at(2026, 12, 15))).toBe('Dez. 2026')
+    expect(formatMonthTitleShort(at(2027, 3, 15))).toBe('März 2027')
+    expect(formatMonthTitleShort(at(2027, 9, 1))).toBe('Sept. 2027')
+    expect(formatDayTitleShort(at(2026, 12, 24))).toBe('Do. 24.12.2026')
   })
 })
 

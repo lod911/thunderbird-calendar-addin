@@ -205,6 +205,7 @@
   "toastDeleted": { "message": "Gelöscht: $1" },
   "toastToEvent": { "message": "In Termin umgewandelt: $1 · $2" },
   "toastToTask": { "message": "In Aufgabe umgewandelt: $1 · $2" },
+  "toastAllOccurrences": { "message": " · alle Vorkommen" },
   "pickLabel": { "message": "Tag und Uhrzeit wählen" },
   "pickTitle": { "message": "Wann?" },
   "pickTitleEnd": { "message": "Bis wann?" },

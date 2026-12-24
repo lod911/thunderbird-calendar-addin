@@ -196,9 +196,9 @@ describe('Seitliches Feld im echten Thunderbird', () => {
 
     expect(await client.waitForElements('.ctx [role="menuitem"]', 5)).toEqual([
       'In Aufgabe umwandeln',
-      'Nächster Tag, 13:00',
-      'In 3 Tagen, 13:00',
-      'Nächste Woche, 13:00',
+      'Nächster Tag, 08:00',
+      'In 3 Tagen, 08:00',
+      'Nächste Woche, 08:00',
       'Bearbeiten …',
     ])
     expect(await client.texts('.ctx .lb')).toEqual(['Termin «Kundentermin»', 'Verschieben auf'])
@@ -209,10 +209,10 @@ describe('Seitliches Feld im echten Thunderbird', () => {
 
     await client.waitFor(
       'verschoben',
-      async () => (await stored('kunde'))?.startMs === atMinutes(tomorrow, 13 * 60),
+      async () => (await stored('kunde'))?.startMs === atMinutes(tomorrow, 8 * 60),
     )
     expect(await client.texts('.ctx')).toEqual([])
-    expect(await toast()).toMatch(/^Verschoben auf .+, 13:00–14:00$/)
+    expect(await toast()).toMatch(/^Verschoben auf .+, 08:00–09:00$/)
   })
 
   it('zeigt das Feld für einen neuen Termin auch im dunkeln Farbschema', async () => {
