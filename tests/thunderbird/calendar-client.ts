@@ -135,6 +135,34 @@ export class CalendarClient {
     return this.chrome(`${PRELUDE} return tabmail().tabInfo.filter(isCalendarTab).length;`)
   }
 
+  async closeCalendarTab(): Promise<void> {
+    await this.chrome(
+      `${PRELUDE} for (const tab of tabmail().tabInfo.filter(isCalendarTab)) tabmail().closeTab(tab);`,
+    )
+  }
+
+  /** Texte aller Elemente der Seite des Tabs, auf die der Selektor passt */
+  texts(selector: string): Promise<string[]> {
+    return this.page(
+      `return [...content.document.querySelectorAll(${JSON.stringify(selector)})].map((e) => e.textContent)`,
+    )
+  }
+
+  /** Wartet, bis in der Seite des Tabs mindestens `count` Elemente auf den Selektor passen */
+  async waitForElements(selector: string, count = 1): Promise<string[]> {
+    return this.waitFor(`${count} × ${selector}`, async () => {
+      const found = await this.texts(selector)
+      return found.length >= count ? found : null
+    })
+  }
+
+  /** Klickt das erste Element der Seite des Tabs, auf das der Selektor passt */
+  click(selector: string): Promise<boolean> {
+    return this.page(
+      `const el = content.document.querySelector(${JSON.stringify(selector)}); el?.click(); return Boolean(el)`,
+    )
+  }
+
   /**
    * Ruft `messenger.calendarData.<call>` in der Seite des Kalender-Tabs auf, z. B.
    * `api('getItems(0, 1)')`. Der Tab muss offen sein.

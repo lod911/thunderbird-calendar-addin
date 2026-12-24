@@ -1,8 +1,10 @@
-import { useState } from 'preact/hooks'
-import type { MeasurementSource } from '../core/measurement/measurement'
-import { AREAS, type Area } from '../core/settings/settings'
-import { getMessage } from '../platform/i18n'
-import { Measurement } from './Measurement'
+import type { ComponentChildren } from 'preact'
+import { useMemo, useState } from 'preact/hooks'
+import { AREAS, type Area, type Settings } from '../core/settings/settings'
+import type { CalendarStore } from '../core/store/calendar-store'
+import { AppContext, type AppServices, t, useStoreVersion } from './app-context'
+import { PlanArea } from './plan/PlanArea'
+import './calendar.css'
 
 const AREA_LABELS: Record<Area, string> = {
   plan: 'areaPlan',
@@ -11,34 +13,66 @@ const AREA_LABELS: Record<Area, string> = {
 }
 
 interface Props {
-  startArea: Area
-  source: MeasurementSource
+  store: CalendarStore
+  settings: Settings
+  onSettingsChange(settings: Settings): void
+  now?: () => number
 }
 
-export function CalendarApp({ startArea, source }: Props) {
-  const [area, setArea] = useState(startArea)
+export interface ToolbarProps {
+  area: Area
+  onArea(area: Area): void
+  /** Das Eigene des Bereichs, zwischen der Wahl des Bereichs und den Knöpfen rechts */
+  children?: ComponentChildren
+}
+
+export function Toolbar({ area, onArea, children }: ToolbarProps) {
   return (
-    <>
-      <header class="toolbar">
-        {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
-        <div class="segmented" role="group" aria-label={getMessage('areaGroupLabel')}>
-          {AREAS.map((candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              aria-pressed={candidate === area}
-              onClick={() => setArea(candidate)}
-            >
-              {getMessage(AREA_LABELS[candidate])}
-            </button>
-          ))}
-        </div>
-      </header>
+    <header class="tb">
+      {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
+      <div class="seg" role="group" aria-label={t('areaGroupLabel')}>
+        {AREAS.map((candidate) => (
+          <button
+            key={candidate}
+            type="button"
+            aria-pressed={candidate === area}
+            onClick={() => onArea(candidate)}
+          >
+            {t(AREA_LABELS[candidate])}
+          </button>
+        ))}
+      </div>
+      {children}
+    </header>
+  )
+}
+
+export function CalendarApp({ store, settings, onSettingsChange, now = Date.now }: Props) {
+  const [area, setArea] = useState(settings.startArea)
+  useStoreVersion(store)
+  const services = useMemo<AppServices>(
+    () => ({
+      store,
+      settings,
+      updateSettings: (changes) => onSettingsChange({ ...settings, ...changes }),
+      now,
+    }),
+    [store, settings, onSettingsChange, now],
+  )
+  return (
+    <AppContext.Provider value={services}>
       <main class="area" data-area={area}>
-        <h1>{getMessage(AREA_LABELS[area])}</h1>
-        <p class="muted">{getMessage('areaEmpty')}</p>
-        <Measurement source={source} />
+        {area === 'plan' ? (
+          <PlanArea area={area} onArea={setArea} />
+        ) : (
+          <>
+            <Toolbar area={area} onArea={setArea} />
+            <div class="body">
+              <p class="emp">{t('areaEmpty')}</p>
+            </div>
+          </>
+        )}
       </main>
-    </>
+    </AppContext.Provider>
   )
 }

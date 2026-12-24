@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../core/settings/settings'
-import { loadSettings, saveSettings } from './storage'
+import { loadSettings, loadStartSnapshot, saveSettings, saveStartSnapshot } from './storage'
 
 let data: Map<string, unknown>
 
@@ -28,6 +28,15 @@ describe('Speicher', () => {
     await saveSettings({ startArea: 'today', startView: 'month' })
 
     expect(await loadSettings()).toEqual({ startArea: 'today', startView: 'month' })
+  })
+
+  it('legt den Stand für den nächsten Start ab und liefert ihn wieder', async () => {
+    const snapshot = { calendars: [], tasks: [], cache: { weeks: [] } }
+
+    expect(await loadStartSnapshot()).toBeNull()
+    await saveStartSnapshot(snapshot)
+
+    expect(await loadStartSnapshot()).toEqual(snapshot)
   })
 
   it('übersteht unlesbare gespeicherte Werte', async () => {

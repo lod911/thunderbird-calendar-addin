@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { atMinutes } from '../../src/core/time/days'
+import { addDays, startOfWeek } from '../../src/core/time/week'
+import { ics, icsEvent, icsTask } from '../support/ics'
+import { CalendarClient } from './calendar-client'
+import { type RunningThunderbird, startThunderbird } from './thunderbird'
+
+let thunderbird: RunningThunderbird
+let client: CalendarClient
+let workId: string
+let privateId: string
+
+const monday = startOfWeek(Date.now())
+const day = (offset: number, hour = 0, minute = 0) =>
+  atMinutes(addDays(monday, offset), hour * 60 + minute)
+
+beforeAll(async () => {
+  thunderbird = await startThunderbird()
+  client = new CalendarClient(thunderbird)
+  workId = await client.createCalendar('Arbeit', '#1f6feb')
+  privateId = await client.createCalendar('Privat', '#1a7f37')
+  await client.addIcs(
+    workId,
+    ics(
+      icsEvent({
+        uid: 'offerte',
+        title: 'Offerte besprechen',
+        startMs: day(1, 8, 30),
+        endMs: day(1, 9, 30),
+      }),
+      icsEvent({
+        uid: 'messe',
+        title: 'Messe Luzern',
+        startMs: day(3),
+        endMs: day(5),
+        isAllDay: true,
+      }),
+      icsEvent({
+        uid: 'serie',
+        title: 'Stand-up',
+        startMs: day(0, 9),
+        endMs: day(0, 9, 15),
+        extra: ['RRULE:FREQ=DAILY;COUNT=3'],
+      }),
+      icsTask({
+        uid: 'rueckruf',
+        title: 'Rückruf Herr Aebi',
+        startMs: day(1, 11),
+        endMs: day(1, 11, 15),
+      }),
+    ),
+  )
+  await client.addIcs(
+    privateId,
+    ics(icsEvent({ uid: 'zahnarzt', title: 'Zahnarzt', startMs: day(1, 16), endMs: day(1, 17) })),
+  )
+  await client.openCalendarTab()
+})
+afterAll(async () => {
+  await thunderbird?.stop()
+})
+
+const block = (title: string) =>
+  client.page<{ top: string; color: string; time: string; classes: string } | null>(`
+    const el = [...content.document.querySelectorAll('.blk')]
+      .find((b) => b.querySelector('.bt').textContent === ${JSON.stringify(title)});
+    return el && {
+      top: el.style.top,
+      color: el.style.getPropertyValue('--c'),
+      time: el.querySelector('.tm').textContent,
+      classes: el.className,
+    };
+  `)
+
+describe('Woche im echten Thunderbird', () => {
+  it('zeigt Termine, Aufgaben und Vorkommen einer Serie aus Thunderbirds Kalendern', async () => {
+    await client.waitForElements('.blk', 6)
+
+    expect((await client.texts('.blk .bt')).sort()).toEqual([
+      'Offerte besprechen',
+      'Rückruf Herr Aebi',
+      'Stand-up',
+      'Stand-up',
+      'Stand-up',
+      'Zahnarzt',
+    ])
+    expect(await block('Offerte besprechen')).toMatchObject({
+      top: '374px',
+      color: '#1f6feb',
+      time: '08:30–09:30',
+    })
+    expect((await block('Zahnarzt'))?.color).toBe('#1a7f37')
+    expect((await block('Rückruf Herr Aebi'))?.classes).toContain('tk')
+    await client.screenshot('woche.png')
+  })
+
+  it('zieht den mehrtägigen Termin als einen Balken durch', async () => {
+    const bar = await client.page<string>(
+      'return content.document.querySelector(".wka .bar").style.gridColumn',
+    )
+
+    expect(bar).toBe('4 / span 2')
+  })
+
+  it('zeigt eine Änderung aus Thunderbird, ohne dass der Tab neu geladen wird', async () => {
+    await client.addIcs(
+      privateId,
+      ics(icsEvent({ uid: 'turnen', title: 'Turnen', startMs: day(3, 19), endMs: day(3, 20, 30) })),
+    )
+
+    await client.waitFor('neuer Termin im Tab', async () => (await block('Turnen')) !== null)
+    expect((await block('Turnen'))?.time).toBe('19:00–20:30')
+  })
+
+  it('zeigt nach dem erneuten Öffnen sofort den Stand vom letzten Mal', async () => {
+    await client.closeCalendarTab()
+    await client.openCalendarTab()
+    await client.waitForElements('.blk', 7)
+
+    const snapshot = await client.page<{ weeks: number; calendars: number }>(`
+      const stored = await content.wrappedJSObject.messenger.storage.local.get('startSnapshot');
+      const value = JSON.parse(JSON.stringify(stored.startSnapshot));
+      return { weeks: value.cache.weeks.length, calendars: value.calendars.length };
+    `)
+
+    expect(snapshot.weeks).toBe(1)
+    expect(snapshot.calendars).toBeGreaterThanOrEqual(2)
+  })
+
+  it('blättert zur nächsten Woche und zurück zu heute', async () => {
+    const title = () => client.texts('.tb .ttl').then(([text]) => text)
+    const current = await title()
+
+    await client.click('.tb [aria-label="Weiter"]')
+    await client.waitFor('andere Woche', async () => (await title()) !== current)
+    expect(await client.texts('.blk')).toEqual([])
+
+    await client.click('.tb .nav-today')
+    await client.waitForElements('.blk', 7)
+    expect(await title()).toBe(current)
+  })
+})

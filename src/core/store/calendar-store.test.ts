@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest'
+import { fakeSource } from '../../../tests/support/fake-source'
+import { calendar, item } from '../../../tests/support/items'
+import { addDays } from '../time/week'
+import { CalendarStore, type StartSnapshot } from './calendar-store'
+
+const at = (d: number, h = 0, min = 0) => new Date(2027, 0, d, h, min).getTime()
+const WEEK = at(11)
+const NEXT = at(18)
+const titles = (store: CalendarStore, from = WEEK, to = NEXT) =>
+  store
+    .itemsIn(from, to)
+    .map((i) => i.title)
+    .sort()
+/** Wartet, bis angestossene Arbeit im Hintergrund fertig ist */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 5))
+
+async function started(
+  source = fakeSource(),
+  persistence?: ConstructorParameters<typeof CalendarStore>[1],
+) {
+  const store = new CalendarStore(source, { reloadDelayMs: 0, ...persistence })
+  await store.start()
+  return store
+}
+
+describe('Speicher des Kalender-Tabs', () => {
+  it('liest beim Start die Kalender und die offenen Aufgaben', async () => {
+    const source = fakeSource(
+      [
+        item({ title: 'Ungeplant', type: 'task', startMs: null, endMs: null }),
+        item({ title: 'Erledigt', type: 'task', startMs: null, endMs: null, isCompleted: true }),
+      ],
+      [calendar(), calendar({ id: 'private', name: 'Privat' })],
+    )
+
+    const store = await started(source)
+
+    expect(store.calendars.map((c) => c.name)).toEqual(['Arbeit', 'Privat'])
+    expect(store.openTasks().map((t) => t.title)).toEqual(['Ungeplant'])
+  })
+
+  it('zeigt den Zeitraum und holt danach die Nachbarn in den Vorrat', async () => {
+    const source = fakeSource([
+      item({ title: 'Jetzt' }),
+      item({ title: 'Später', startMs: at(19, 9), endMs: at(19, 10) }),
+    ])
+    const store = await started(source)
+    let notified = 0
+    store.subscribe(() => {
+      notified += 1
+    })
+
+    await store.show(WEEK, NEXT)
+
+    expect(titles(store)).toEqual(['Jetzt'])
+    expect(notified).toBeGreaterThan(0)
+    await settled()
+    expect(source.callsOf('getItems')).toEqual([
+      [WEEK, NEXT],
+      [addDays(WEEK, -7), WEEK],
+      [NEXT, addDays(NEXT, 7)],
+    ])
+    expect(titles(store, NEXT, addDays(NEXT, 7))).toEqual(['Später'])
+  })
+
+  it('liest nach einer Meldung von Thunderbird nur den betroffenen Kalender neu', async () => {
+    const source = fakeSource([], [calendar(), calendar({ id: 'private' })])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    await settled()
+    source.calls.length = 0
+    const added = item({ title: 'Vom Handy', calendarId: 'private' })
+    source.items.push(added)
+
+    source.emit({ what: 'added', item: added })
+    await settled()
+
+    expect(titles(store)).toEqual(['Vom Handy'])
+    expect(source.callsOf('getItems')[0]).toEqual([WEEK, NEXT, ['private']])
+  })
+
+  it('fasst viele Meldungen kurz nacheinander zu einem Lesen zusammen', async () => {
+    const source = fakeSource()
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    await settled()
+    source.calls.length = 0
+
+    for (let n = 0; n < 20; n += 1) source.emit({ what: 'added', item: item() })
+    await settled()
+
+    expect(source.callsOf('getItems').filter(([start]) => start === WEEK)).toHaveLength(1)
+  })
+
+  it('verschiebt sofort und speichert im Hintergrund', async () => {
+    const meeting = item({ title: 'Sitzung' })
+    const source = fakeSource([meeting])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+
+    const saving = store.modify(
+      meeting,
+      { startMs: at(13, 14), endMs: at(13, 15) },
+      { notify: true },
+    )
+
+    expect(store.itemsIn(WEEK, NEXT)[0]?.startMs).toBe(at(13, 14))
+    await saving
+    expect(source.callsOf('modifyItem')).toEqual([
+      [
+        { calendarId: 'work', id: meeting.id, recurrenceId: null },
+        { startMs: at(13, 14), endMs: at(13, 15) },
+        { notify: true },
+      ],
+    ])
+  })
+
+  it('springt zurück, wenn das Speichern scheitert', async () => {
+    const meeting = item({ title: 'Sitzung' })
+    const source = fakeSource([meeting])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    source.failNextWrite('Dieser Kalender ist schreibgeschützt.')
+
+    const saving = store.modify(meeting, { startMs: at(13, 14), endMs: at(13, 15) })
+
+    await expect(saving).rejects.toThrow('schreibgeschützt')
+    expect(store.itemsIn(WEEK, NEXT)[0]?.startMs).toBe(at(12, 9))
+  })
+
+  it('nimmt eine eingeplante Aufgabe sofort aus den ungeplanten', async () => {
+    const task = item({ title: 'Budget', type: 'task', startMs: null, endMs: null })
+    const source = fakeSource([task])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+
+    const saving = store.modify(task, { startMs: at(13, 8), endMs: at(13, 9), isAllDay: false })
+
+    expect(store.openTasks()[0]?.startMs).toBe(at(13, 8))
+    expect(titles(store)).toEqual(['Budget'])
+    await saving
+  })
+
+  it('führt abgehakte Aufgaben nicht mehr als offen', async () => {
+    const task = item({ title: 'Budget', type: 'task', startMs: null, endMs: null })
+    const source = fakeSource([task])
+    const store = await started(source)
+
+    await store.modify(task, { isCompleted: true })
+
+    expect(store.openTasks()).toEqual([])
+  })
+
+  it('legt an und löscht über die Quelle', async () => {
+    const source = fakeSource()
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+
+    const added = await store.add({
+      calendarId: 'work',
+      type: 'event',
+      title: 'Neu',
+      startMs: at(12, 9),
+      endMs: at(12, 10),
+    })
+    expect(titles(store)).toEqual(['Neu'])
+    await store.remove(added, { scope: 'this' })
+
+    expect(titles(store)).toEqual([])
+    expect(source.callsOf('deleteItem')[0]?.[1]).toEqual({ scope: 'this' })
+  })
+
+  it('nimmt neue Kalender auf und vergisst entfernte', async () => {
+    const source = fakeSource([item({ title: 'Alt' })])
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    await settled()
+
+    source.calendars = [calendar({ id: 'neu', name: 'Neu' })]
+    source.items = [item({ title: 'Frisch', calendarId: 'neu' })]
+    source.emitCalendar({ what: 'removed', calendarId: 'work' })
+    source.emitCalendar({ what: 'added', calendarId: 'neu' })
+    await settled()
+
+    expect(store.calendars.map((c) => c.name)).toEqual(['Neu'])
+    expect(titles(store)).toEqual(['Frisch'])
+  })
+
+  it('zeigt beim Start den Stand vom letzten Mal, bevor Thunderbird antwortet', async () => {
+    const source = fakeSource([
+      item({ title: 'Sitzung' }),
+      item({ title: 'Offen', type: 'task', startMs: null, endMs: null }),
+    ])
+    let saved: StartSnapshot | undefined
+    const first = await started(source, {
+      now: () => at(12, 9),
+      save: async (snapshot) => {
+        saved = snapshot
+      },
+    })
+    await first.show(WEEK, NEXT)
+    await settled()
+    expect(saved).toBeDefined()
+
+    const release = source.hold()
+    const second = new CalendarStore(source, { reloadDelayMs: 0, now: () => at(12, 9) })
+    second.restore(saved)
+
+    expect(titles(second)).toEqual(['Sitzung'])
+    expect(second.calendars.map((c) => c.name)).toEqual(['Arbeit'])
+    expect(second.openTasks().map((t) => t.title)).toEqual(['Offen'])
+    release()
+  })
+
+  it('meldet Kalender, die sich nicht lesen liessen', async () => {
+    const source = fakeSource()
+    source.getItems = async () => [
+      { calendarId: 'work', items: [], durationMs: 1, error: 'offline' },
+    ]
+    const store = await started(source)
+
+    await store.show(WEEK, NEXT)
+
+    expect(store.failedCalendars()).toEqual(['work'])
+  })
+
+  it('hört nach dem Schliessen nicht mehr auf Meldungen', async () => {
+    const source = fakeSource()
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    await settled()
+    store.stop()
+    source.calls.length = 0
+
+    source.emit({ what: 'added', item: item() })
+    await settled()
+
+    expect(source.calls).toEqual([])
+  })
+})

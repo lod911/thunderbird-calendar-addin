@@ -1,0 +1,147 @@
+// Ein Eintrag als Block im Stundenraster und als Balken über den Tagen.
+import type { Item } from '../../core/calendar/types'
+import { describeWhen, formatTime } from '../../core/format/format'
+import type { BarSegment } from '../../core/layout/bars'
+import { isBar, type TimedBlock } from '../../core/layout/day-grid'
+import { itemKey } from '../../core/view-cache/view-cache'
+import { colorOf, t, useApp } from '../app-context'
+import { Icon } from '../icons'
+
+/** Höhe einer Stunde im Raster, wie `--hh` im Stylesheet */
+export const HOUR_PX = 44
+const MIN_BLOCK_PX = 20
+
+/**
+ * Ein Eintrag ist mit der Tastatur erreichbar und öffnet sich wie ein Knopf. Ein echtes
+ * `<button>` geht nicht, weil er selbst Knöpfe enthält (Kästchen, Griff für die Dauer).
+ */
+export const FOCUSABLE = { role: 'button', tabIndex: 0 } as const
+
+export const minutesToPx = (minutes: number) => (minutes / 60) * HOUR_PX
+
+/** Die Zeitspanne eines Eintrags mit Uhrzeit: «08:30–09:30», ohne Dauer nur «08:30» */
+export function timeRange(item: Item): string {
+  if (item.startMs === null || item.endMs === null) return ''
+  const start = formatTime(item.startMs)
+  return item.endMs > item.startMs ? `${start}–${formatTime(item.endMs)}` : start
+}
+
+export function itemClasses(item: Item, selectedKey: string | null): string {
+  return [
+    item.type === 'task' ? 'tk' : '',
+    item.isCompleted ? 'done' : '',
+    item.isReadOnly ? 'ro' : '',
+    itemKey(item) === selectedKey ? 'sel' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+export const itemTitle = (item: Item) => item.title || t('itemUntitled')
+
+/** Hinweis beim Überfahren: Titel, Zeit und ob der Eintrag geschützt ist */
+export const itemTooltip = (item: Item) =>
+  [itemTitle(item), describeWhen(item), item.isReadOnly ? t('itemReadOnly') : '']
+    .filter(Boolean)
+    .join(' · ')
+
+export function Checkbox({ item }: { item: Item }) {
+  if (item.type !== 'task') return null
+  return (
+    <button
+      type="button"
+      class={`cb${item.isCompleted ? ' on' : ''}`}
+      data-act="toggle"
+      disabled={item.isReadOnly}
+      aria-label={t(item.isCompleted ? 'taskMarkOpen' : 'taskMarkDone')}
+      title={t('taskDone')}
+    >
+      <Icon name="check" />
+    </button>
+  )
+}
+
+export function Marks({ item }: { item: Item }) {
+  return (
+    <>
+      {item.isReadOnly && (
+        <span class="lnk" title={t('itemReadOnly')}>
+          <Icon name="lock" />
+        </span>
+      )}
+      {item.isSeries && (
+        <span class="lnk" title={t('itemRepeats')}>
+          <Icon name="repeat" />
+        </span>
+      )}
+    </>
+  )
+}
+
+interface Shared {
+  selectedKey: string | null
+}
+
+export function ItemBlock({ block, selectedKey }: Shared & { block: TimedBlock }) {
+  const { store } = useApp()
+  const { item, column, columnCount } = block
+  const height = Math.max(minutesToPx(block.endMinute - block.startMinute), MIN_BLOCK_PX)
+  const size = height < 34 ? 'sh' : height < 62 ? 'md' : ''
+  const edges = `${block.continuesBefore ? ' cb4' : ''}${block.continuesAfter ? ' ca' : ''}`
+  return (
+    <div
+      class={`blk ${size} ${itemClasses(item, selectedKey)}${edges}`}
+      style={{
+        '--c': colorOf(store.calendars, item),
+        top: `${minutesToPx(block.startMinute)}px`,
+        height: `${height - 1}px`,
+        left: `calc(${(column / columnCount) * 100}% + 2px)`,
+        width: `calc(${100 / columnCount}% - 4px)`,
+      }}
+      data-item={item.id}
+      data-key={itemKey(item)}
+      data-start={block.startMinute}
+      data-end={block.endMinute}
+      title={itemTooltip(item)}
+      {...FOCUSABLE}
+    >
+      <Checkbox item={item} />
+      <div class="bx">
+        <span class="bt">{itemTitle(item)}</span>
+        <span class="tm">{timeRange(item)}</span>
+      </div>
+      <Marks item={item} />
+      {!item.isReadOnly && !block.continuesAfter && (
+        <span class="rz" data-resize="time" title={t('resizeDuration')} />
+      )}
+    </div>
+  )
+}
+
+export function ItemBar({ segment, selectedKey }: Shared & { segment: BarSegment }) {
+  const { store } = useApp()
+  const { item } = segment
+  const edges = `${segment.continuesBefore ? ' cl' : ''}${segment.continuesAfter ? ' cr' : ''}`
+  const canResize =
+    item.isAllDay && item.type === 'event' && !item.isReadOnly && !segment.continuesAfter
+  return (
+    <div
+      class={`bar ${itemClasses(item, selectedKey)}${edges}`}
+      style={{
+        '--c': colorOf(store.calendars, item),
+        gridColumn: `${segment.firstColumn + 1} / span ${segment.lastColumn - segment.firstColumn + 1}`,
+        gridRow: `${segment.lane + 1}`,
+      }}
+      data-item={item.id}
+      data-key={itemKey(item)}
+      title={itemTooltip(item)}
+      {...FOCUSABLE}
+    >
+      <Checkbox item={item} />
+      {!isBar(item) && item.startMs !== null && <span class="tm">{formatTime(item.startMs)}</span>}
+      <span class="bt">{itemTitle(item)}</span>
+      <Marks item={item} />
+      {canResize && <span class="rz rzd" data-resize="days" title={t('resizeDays')} />}
+    </div>
+  )
+}

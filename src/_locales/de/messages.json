@@ -1,80 +1,44 @@
 {
-  "extensionName": {
-    "message": "Linus-Kalender"
-  },
+  "extensionName": { "message": "Linus-Kalender" },
   "extensionDescription": {
     "message": "Termine und Aufgaben in einem Tab, zum Planen durch Ziehen. Thunderbird hält die Daten und gleicht sie ab."
   },
-  "areaGroupLabel": {
-    "message": "Bereich"
+
+  "areaGroupLabel": { "message": "Bereich" },
+  "areaPlan": { "message": "Planen" },
+  "areaFindTime": { "message": "Zeit finden" },
+  "areaToday": { "message": "Heute" },
+  "areaEmpty": { "message": "Dieser Bereich ist in dieser Testfassung noch leer." },
+
+  "navToday": { "message": "Heute" },
+  "navBack": { "message": "Zurück" },
+  "navForward": { "message": "Weiter" },
+  "viewGroupLabel": { "message": "Ansicht" },
+  "viewDayColumns": { "message": "Tagesspalten" },
+  "viewWeek": { "message": "Woche" },
+  "viewMonth": { "message": "Monat" },
+  "allDay": { "message": "ganztägig" },
+  "calendarsUnreadable": {
+    "message": "Nicht lesbar: $1. Zu sehen ist der Stand vom letzten Mal."
   },
-  "areaPlan": {
-    "message": "Planen"
-  },
-  "areaFindTime": {
-    "message": "Zeit finden"
-  },
-  "areaToday": {
-    "message": "Heute"
-  },
-  "areaEmpty": {
-    "message": "Dieser Bereich ist in dieser Testfassung noch leer."
-  },
-  "measurementTitle": {
-    "message": "Messung"
-  },
-  "measurementHint": {
-    "message": "Liest die laufende Woche aus jedem Kalender einzeln und zeigt, wie lange Thunderbird dafür braucht. Die Messung gehört nur zur Testfassung."
-  },
-  "measurementRun": {
-    "message": "Messen"
-  },
-  "measurementRunning": {
-    "message": "Messung läuft …"
-  },
-  "measurementFailed": {
-    "message": "Die Messung ist fehlgeschlagen:"
-  },
-  "measurementCalendar": {
-    "message": "Kalender"
-  },
-  "measurementType": {
-    "message": "Art"
-  },
-  "measurementItems": {
-    "message": "Einträge in der Woche"
-  },
-  "measurementOccurrences": {
-    "message": "davon aus Serien"
-  },
-  "measurementOpenTasks": {
-    "message": "Offene Aufgaben"
-  },
-  "measurementDuration": {
-    "message": "Lesezeit"
-  },
-  "errorCalendarReadOnly": {
-    "message": "Dieser Kalender ist schreibgeschützt."
-  },
-  "errorItemReadOnly": {
-    "message": "Dieser Eintrag lässt sich nicht ändern."
-  },
+
+  "itemUntitled": { "message": "(ohne Titel)" },
+  "itemReadOnly": { "message": "Schreibgeschützt" },
+  "itemRepeats": { "message": "Wiederholt sich" },
+  "taskDone": { "message": "Erledigt" },
+  "taskMarkDone": { "message": "Als erledigt markieren" },
+  "taskMarkOpen": { "message": "Als offen markieren" },
+  "resizeDuration": { "message": "Dauer ziehen" },
+  "resizeDays": { "message": "Dauer über Tage ziehen" },
+
+  "errorCalendarReadOnly": { "message": "Dieser Kalender ist schreibgeschützt." },
+  "errorItemReadOnly": { "message": "Dieser Eintrag lässt sich nicht ändern." },
   "errorOffline": {
     "message": "Thunderbird ist offline. Dieser Kalender lässt sich erst mit einer Verbindung wieder ändern."
   },
-  "errorConflict": {
-    "message": "Der Eintrag wurde inzwischen an anderer Stelle geändert."
-  },
-  "errorItemNotFound": {
-    "message": "Den Eintrag gibt es nicht mehr."
-  },
-  "errorCalendarNotFound": {
-    "message": "Den Kalender gibt es nicht mehr."
-  },
-  "errorInvalidItem": {
-    "message": "Diese Angaben lassen sich nicht speichern."
-  },
-  "errorFailed": {
-    "message": "Thunderbird konnte die Änderung nicht speichern."
-  }
+  "errorConflict": { "message": "Der Eintrag wurde inzwischen an anderer Stelle geändert." },
+  "errorItemNotFound": { "message": "Den Eintrag gibt es nicht mehr." },
+  "errorCalendarNotFound": { "message": "Den Kalender gibt es nicht mehr." },
+  "errorInvalidItem": { "message": "Diese Angaben lassen sich nicht speichern." },
+  "errorFailed": { "message": "Thunderbird konnte die Änderung nicht speichern." }
 }

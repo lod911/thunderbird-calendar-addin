@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { item } from '../../../tests/support/items'
+import {
+  describeWhen,
+  formatDateLong,
+  formatDateShort,
+  formatDuration,
+  formatMinutes,
+  formatMonthTitle,
+  formatTime,
+  formatWeekTitle,
+} from './format'
+
+const at = (y: number, m: number, d: number, h = 0, min = 0) =>
+  new Date(y, m - 1, d, h, min).getTime()
+
+describe('Datum und Zeit in der Oberfläche', () => {
+  it('schreibt die Zeit mit 24 Stunden', () => {
+    expect(formatTime(at(2027, 1, 12, 8, 5))).toBe('08:05')
+    expect(formatMinutes(17 * 60 + 30)).toBe('17:30')
+    expect(formatMinutes(1440)).toBe('24:00')
+  })
+
+  it('schreibt das Datum als «Mo. 28. Dezember 2027»', () => {
+    expect(formatDateLong(at(2027, 12, 28))).toBe('Di. 28. Dezember 2027')
+    expect(formatDateShort(at(2027, 1, 12))).toBe('Di. 12. Januar')
+  })
+
+  it('schreibt die Dauer kurz', () => {
+    expect([15, 60, 90, 120].map(formatDuration)).toEqual(['15 Min', '1 h', '1 h 30', '2 h'])
+  })
+
+  it('betitelt die Woche mit Kalenderwoche', () => {
+    expect(formatWeekTitle(at(2027, 1, 11))).toBe('11. – 17. Januar 2027 · KW 2')
+    expect(formatWeekTitle(at(2026, 12, 28))).toBe('28. Dezember – 3. Januar 2027 · KW 53')
+  })
+
+  it('betitelt den Monat', () => {
+    expect(formatMonthTitle(at(2027, 3, 15))).toBe('März 2027')
+  })
+})
+
+describe('Wann ein Eintrag stattfindet', () => {
+  it('nennt bei einem Termin Tag und Zeitspanne', () => {
+    expect(describeWhen(item({ startMs: at(2027, 1, 12, 9), endMs: at(2027, 1, 12, 10) }))).toBe(
+      'Di. 12. Januar, 09:00–10:00',
+    )
+  })
+
+  it('nennt bei einer Aufgabe nur den Beginn', () => {
+    const task = item({ type: 'task', startMs: at(2027, 1, 12, 8), endMs: at(2027, 1, 12, 8, 30) })
+
+    expect(describeWhen(task)).toBe('Di. 12. Januar, 08:00')
+  })
+
+  it('nennt bei Ganztägigem den Tag oder die Tage', () => {
+    const one = item({ startMs: at(2027, 1, 14), endMs: at(2027, 1, 15), isAllDay: true })
+    const three = item({ startMs: at(2027, 1, 16), endMs: at(2027, 1, 19), isAllDay: true })
+
+    expect(describeWhen(one)).toBe('Do. 14. Januar')
+    expect(describeWhen(three)).toBe('Sa. 16. Januar – Mo. 18. Januar')
+  })
+
+  it('nennt bei einem Termin über Mitternacht beide Tage', () => {
+    expect(describeWhen(item({ startMs: at(2027, 1, 12, 22), endMs: at(2027, 1, 13, 2) }))).toBe(
+      'Di. 12. Januar, 22:00 – Mi. 13. Januar, 02:00',
+    )
+  })
+
+  it('sagt «ungeplant» bei einer Aufgabe ohne Datum', () => {
+    expect(describeWhen(item({ type: 'task', startMs: null, endMs: null }))).toBe('ungeplant')
+  })
+})

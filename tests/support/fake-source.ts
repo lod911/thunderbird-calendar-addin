@@ -1,0 +1,143 @@
+// Attrappe von calendarData im Speicher: liest, schreibt und meldet Änderungen wie das Experiment.
+import type {
+  Calendar,
+  CalendarChange,
+  CalendarItems,
+  Change,
+  Item,
+  ItemChanges,
+  ItemDraft,
+  ItemRef,
+  TaskFilter,
+  WriteOptions,
+} from '../../src/core/calendar/types'
+import type { CalendarSource } from '../../src/core/store/calendar-store'
+import { itemKey } from '../../src/core/view-cache/view-cache'
+import { calendar, item } from './items'
+
+export interface FakeCall {
+  name: string
+  args: unknown[]
+}
+
+export interface FakeSource extends CalendarSource {
+  calendars: Calendar[]
+  items: Item[]
+  calls: FakeCall[]
+  /** Der nächste Schreibversuch scheitert mit dieser Meldung */
+  failNextWrite(message: string): void
+  /** Hält Lesen an, bis `release` aufgerufen wird */
+  hold(): () => void
+  /** Thunderbird ändert etwas von sich aus (Abgleich, alter Kalender) */
+  emit(change: Change): void
+  emitCalendar(change: CalendarChange): void
+  callsOf(name: string): unknown[][]
+}
+
+export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar()]): FakeSource {
+  const changeListeners = new Set<(change: Change) => void>()
+  const calendarListeners = new Set<(change: CalendarChange) => void>()
+  let failure: string | null = null
+  let gate: Promise<void> = Promise.resolve()
+  let sequence = 0
+
+  const perCalendar = (ids: string[] | undefined, pick: (i: Item) => boolean): CalendarItems[] =>
+    source.calendars
+      .filter((c) => !c.isDisabled && (!ids || ids.includes(c.id)))
+      .map((c) => ({
+        calendarId: c.id,
+        items: source.items.filter((i) => i.calendarId === c.id && pick(i)),
+        durationMs: 1,
+        error: null,
+      }))
+  const record = (name: string, args: unknown[]) => source.calls.push({ name, args })
+  const write = () => {
+    if (failure === null) return
+    const message = failure
+    failure = null
+    throw new Error(message)
+  }
+  const find = (ref: ItemRef) => {
+    const found = source.items.find((i) => itemKey(i) === itemKey(ref))
+    if (!found) throw new Error('Der Eintrag wurde nicht gefunden.')
+    return found
+  }
+
+  const source: FakeSource = {
+    calendars,
+    items,
+    calls: [],
+    failNextWrite: (message) => {
+      failure = message
+    },
+    hold: () => {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      gate = promise
+      return resolve
+    },
+    emit: (change) => {
+      for (const listener of changeListeners) listener(change)
+    },
+    emitCalendar: (change) => {
+      for (const listener of calendarListeners) listener(change)
+    },
+    callsOf: (name) => source.calls.filter((call) => call.name === name).map((call) => call.args),
+
+    listCalendars: async () => {
+      record('listCalendars', [])
+      return source.calendars
+    },
+    getItems: async (startMs, endMs, calendarIds) => {
+      record('getItems', calendarIds ? [startMs, endMs, calendarIds] : [startMs, endMs])
+      await gate
+      return perCalendar(
+        calendarIds,
+        (i) =>
+          i.startMs !== null &&
+          i.startMs < endMs &&
+          ((i.endMs ?? i.startMs) > startMs || i.startMs >= startMs),
+      )
+    },
+    getTasks: async (filter: TaskFilter) => {
+      record('getTasks', [filter])
+      await gate
+      return perCalendar(
+        undefined,
+        (i) => i.type === 'task' && (filter === 'all' || !i.isCompleted),
+      )
+    },
+    addItem: async (draft: ItemDraft, options: WriteOptions = {}) => {
+      record('addItem', [draft, options])
+      write()
+      sequence += 1
+      const added = item({ startMs: null, endMs: null, ...draft, id: `neu-${sequence}` })
+      source.items.push(added)
+      source.emit({ what: 'added', item: added })
+      return added
+    },
+    modifyItem: async (ref: ItemRef, changes: ItemChanges, options: WriteOptions = {}) => {
+      record('modifyItem', [ref, changes, options])
+      write()
+      const found = find(ref)
+      Object.assign(found, changes)
+      source.emit({ what: 'modified', item: found })
+      return { ...found }
+    },
+    deleteItem: async (ref: ItemRef, options: WriteOptions = {}) => {
+      record('deleteItem', [ref, options])
+      write()
+      const found = find(ref)
+      source.items = source.items.filter((i) => i !== found)
+      source.emit({ what: 'deleted', item: found })
+    },
+    onChange: (listener) => {
+      changeListeners.add(listener)
+      return () => changeListeners.delete(listener)
+    },
+    onCalendarChange: (listener) => {
+      calendarListeners.add(listener)
+      return () => calendarListeners.delete(listener)
+    },
+  }
+  return source
+}

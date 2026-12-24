@@ -1,0 +1,151 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { calendar, item } from '../../../tests/support/items'
+import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+
+let app: RenderedApp
+afterEach(() => app?.unmount())
+
+const HOUR_PX = 44
+const px = (value: string) => Math.round(Number.parseFloat(value))
+
+describe('Woche im Bereich Planen', () => {
+  it('zeigt die laufende Woche mit Kalenderwoche und markiert heute', async () => {
+    app = await renderApp()
+
+    expect(app.text('.tb .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
+    expect(app.$$('.wkh .dh').map((day) => day.textContent)).toEqual([
+      'Mo11',
+      'Di12',
+      'Mi13',
+      'Do14',
+      'Fr15',
+      'Sa16',
+      'So17',
+    ])
+    expect(app.text('.wkh .dh.today')).toBe('Di12')
+    expect(app.$('.tgc.today .now')).not.toBeNull()
+  })
+
+  it('setzt einen Termin an seine Uhrzeit, mit Titel und Zeit', async () => {
+    app = await renderApp({
+      items: [
+        item({
+          id: 'a',
+          title: 'Offerte besprechen',
+          startMs: at(12, 8, 30),
+          endMs: at(12, 9, 30),
+        }),
+      ],
+    })
+
+    const block = app.$('.blk[data-item="a"]')
+    expect(block?.closest<HTMLElement>('.tgc')?.dataset.date).toBe('2027-01-12')
+    expect(px(block?.style.top ?? '')).toBe(8.5 * HOUR_PX)
+    expect(px(block?.style.height ?? '')).toBe(HOUR_PX - 1)
+    expect(block?.querySelector('.bt')?.textContent).toBe('Offerte besprechen')
+    expect(block?.querySelector('.tm')?.textContent).toBe('08:30–09:30')
+  })
+
+  it('zeigt alle 24 Stunden und beginnt den Blick am Morgen', async () => {
+    app = await renderApp()
+
+    const scroller = app.$('.tgs')
+    expect(app.$$('.tgh span').length).toBe(23)
+    expect(px(app.$('.tgc')?.style.height ?? '')).toBe(24 * HOUR_PX)
+    expect(scroller?.scrollTop).toBe(7 * HOUR_PX)
+  })
+
+  it('stellt Termine, die sich überschneiden, nebeneinander', async () => {
+    app = await renderApp({
+      items: [
+        item({ id: 'a', startMs: at(14, 13), endMs: at(14, 14) }),
+        item({ id: 'b', startMs: at(14, 13, 30), endMs: at(14, 14, 30) }),
+      ],
+    })
+
+    const [a, b] = [app.$('.blk[data-item="a"]'), app.$('.blk[data-item="b"]')]
+    const [ra, rb] = [a?.getBoundingClientRect(), b?.getBoundingClientRect()]
+    expect(ra && rb && ra.right <= rb.left + 1).toBe(true)
+    expect(Math.round(ra?.width ?? 0)).toBe(Math.round(rb?.width ?? -1))
+  })
+
+  it('zieht Ganztägiges als durchgehenden Balken über die Tage', async () => {
+    app = await renderApp({
+      items: [
+        item({ id: 'ski', title: 'Skiweekend', startMs: at(16), endMs: at(18), isAllDay: true }),
+      ],
+    })
+
+    const bar = app.$('.wka .bar[data-item="ski"]')
+    expect(bar?.style.gridColumn).toBe('6 / span 2')
+    expect(bar?.textContent).toBe('Skiweekend')
+    expect(app.$('.tg .blk')).toBeNull()
+  })
+
+  it('zeigt Aufgaben mit Kästchen und Termine ohne', async () => {
+    app = await renderApp({
+      items: [
+        item({ id: 't', type: 'task', startMs: at(12, 11), endMs: at(12, 11, 15) }),
+        item({ id: 'e', startMs: at(12, 14), endMs: at(12, 15) }),
+        item({ id: 'd', type: 'task', isCompleted: true, startMs: at(13, 11), endMs: at(13, 12) }),
+      ],
+    })
+
+    expect(app.$('.blk[data-item="t"] .cb')).not.toBeNull()
+    expect(app.$('.blk[data-item="t"]')?.classList.contains('tk')).toBe(true)
+    expect(app.$('.blk[data-item="e"] .cb')).toBeNull()
+    expect(app.$('.blk[data-item="d"]')?.classList.contains('done')).toBe(true)
+  })
+
+  it('färbt jeden Eintrag in der Farbe seines Kalenders', async () => {
+    app = await renderApp({
+      items: [item({ id: 'p', calendarId: 'private' })],
+      calendars: [calendar(), calendar({ id: 'private', color: '#1a7f37' })],
+    })
+
+    expect(app.$('.blk[data-item="p"]')?.style.getPropertyValue('--c')).toBe('#1a7f37')
+  })
+
+  it('kennzeichnet schreibgeschützte Einträge', async () => {
+    app = await renderApp({ items: [item({ id: 'r', isReadOnly: true })] })
+
+    const block = app.$('.blk[data-item="r"]')
+    expect(block?.classList.contains('ro')).toBe(true)
+    expect(block?.getAttribute('title')).toContain('Schreibgeschützt')
+  })
+
+  it('blättert wochenweise und kehrt mit «Heute» zurück', async () => {
+    app = await renderApp({ items: [item({ id: 'n', startMs: at(19, 9), endMs: at(19, 10) })] })
+
+    await app.click('.tb [aria-label="Weiter"]')
+    expect(app.text('.tb .ttl')).toBe('18. – 24. Januar 2027 · KW 3')
+    expect(app.$('.blk[data-item="n"]')).not.toBeNull()
+
+    await app.click('.tb [aria-label="Zurück"]')
+    await app.click('.tb [aria-label="Zurück"]')
+    expect(app.text('.tb .ttl')).toBe('4. – 10. Januar 2027 · KW 1')
+
+    await app.click('.tb .nav-today')
+    expect(app.text('.tb .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
+  })
+
+  it('zeigt eine Änderung aus Thunderbird ohne Zutun', async () => {
+    app = await renderApp()
+    const added = item({ id: 'neu', startMs: at(13, 9), endMs: at(13, 10) })
+    app.source.items.push(added)
+
+    app.source.emit({ what: 'added', item: added })
+    await app.settled()
+
+    expect(app.$('.blk[data-item="neu"]')).not.toBeNull()
+  })
+
+  it('sagt, wenn sich ein Kalender nicht lesen liess', async () => {
+    app = await renderApp({ calendars: [calendar({ name: 'Nextcloud' })] })
+    app.source.getItems = async () => [{ calendarId: 'work', items: [], durationMs: 1, error: 'x' }]
+
+    await app.click('.tb [aria-label="Weiter"]')
+
+    expect(app.text('.notice')).toContain('Nextcloud')
+  })
+})
