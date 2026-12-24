@@ -168,6 +168,40 @@ export function MailSection({ draft, source, level, isLocked, onChange }: Sectio
   )
 }
 
+/** Die Mail eines Eintrags nur zum Lesen: in der Erinnerung und im Bereich Heute */
+export function MailQuote({ link }: { link: MailLink }) {
+  const { mail } = useApp()
+  const [isGone, setGone] = useState(false)
+  const { excerpt } = link
+  return (
+    <div class="mq" data-part="mail">
+      {excerpt && (
+        <div class="xh" title={excerpt.from}>
+          <b>{excerpt.subject}</b>
+          {` · ${senderName(excerpt.from)} · ${formatDateLong(excerpt.sentMs)}, ${formatTime(excerpt.sentMs)}`}
+        </div>
+      )}
+      {excerpt?.text && <div class="xq">{excerpt.text}</div>}
+      <div class="frow">
+        <button
+          type="button"
+          class="btn sm"
+          data-act="mail-open"
+          onClick={() => void mail.open(link.messageId).then((isFound) => setGone(!isFound))}
+        >
+          <Icon name="mail" />
+          {t('mailOpen')}
+        </button>
+        {isGone && (
+          <span class="muted" data-note="mail-gone">
+            {t('mailGone')}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 interface DialogProps {
   calendarName: string
   /** `null`: abgebrochen, es wird nichts gespeichert */

@@ -35,6 +35,11 @@ export interface Settings {
   findTimeDuration: number
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
+  /**
+   * Die Übernahme: Linus-Kalender tritt an die Stelle von Thunderbirds eigenem Kalender. Nur
+   * dann erscheint das Fenster der Erinnerungen; sonst meldet Thunderbird selbst (V77).
+   */
+  takeover: boolean
 }
 
 /** Die Dauern zur Wahl für einen Vorschlag bei «Zeit finden» */
@@ -67,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
   excerptLevels: {},
+  takeover: false,
 }
 
 function excerptLevels(value: unknown): ExcerptLevels {
@@ -125,5 +131,6 @@ export function parseSettings(value: unknown): Settings {
       ? (stored.findTimeDuration as number)
       : DEFAULT_SETTINGS.findTimeDuration,
     excerptLevels: excerptLevels(stored.excerptLevels),
+    takeover: stored.takeover === true,
   }
 }

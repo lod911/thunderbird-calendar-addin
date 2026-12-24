@@ -17,10 +17,17 @@ export async function saveSettings(settings: Settings): Promise<void> {
  * Die Einstellungen wurden gespeichert, auch von einem anderen Fenster des Add-ins (etwa dem
  * Fenster bei der Mail). Liefert die Funktion, die den Zuhörer wieder abmeldet.
  */
-export function onSettingsChange(listener: (settings: Settings) => void): () => void {
-  const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+export function onSettingsChange(
+  listener: (settings: Settings, before: Settings) => void,
+): () => void {
+  const onChanged = (
+    changes: Record<string, { newValue?: unknown; oldValue?: unknown }>,
+    area: string,
+  ) => {
     const change = changes[SETTINGS_KEY]
-    if (area === 'local' && change) listener(parseSettings(change.newValue))
+    if (area === 'local' && change) {
+      listener(parseSettings(change.newValue), parseSettings(change.oldValue))
+    }
   }
   messenger.storage.onChanged.addListener(onChanged)
   return () => messenger.storage.onChanged.removeListener(onChanged)

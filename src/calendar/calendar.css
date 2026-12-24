@@ -1583,6 +1583,88 @@ body.dragging * {
   flex-wrap: wrap;
 }
 
+/* Das Fenster der Erinnerungen (V77): eine Karte je fällige Erinnerung, die neueste zuoberst */
+.remwin {
+  height: 100%;
+}
+
+.remwin .body {
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+.rem {
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.rem .rh {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.rem .rh .grow {
+  flex: 1;
+}
+
+.rem .rt {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.rem .rn {
+  margin-top: 6px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 96px;
+  overflow: auto;
+}
+
+.rem .acts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.remwin ~ .toast {
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}
+
+/* Die Mail eines Eintrags nur zum Lesen: in der Erinnerung und im Bereich Heute */
+.mq {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.mq .xq {
+  color: var(--muted);
+  white-space: pre-line;
+  max-height: 96px;
+  overflow: auto;
+  margin: 4px 0 0;
+}
+
+.mq .frow {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
 .badge {
   font-size: 11px;
   border: 1px solid var(--warn-line);

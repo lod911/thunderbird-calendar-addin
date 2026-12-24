@@ -5,7 +5,7 @@
 // Geschrieben wird direkt in den Kalender. Mitteilungen an Eingeladene gehen nur hinaus, wenn
 // der Aufruf es verlangt, und dann auf dem Weg von Thunderbirds eigenem Kalender
 // (`notifyAttendees`).
-/* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Ci */
+/* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Cc, Ci */
 
 var { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs')
 var { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs')
@@ -720,10 +720,106 @@ function readAllCalendars(read, calendarIds = null) {
   )
 }
 
-this.calendarData = class extends ExtensionCommon.ExtensionAPI {
+const alarmService = () =>
+  Cc['@mozilla.org/calendar/alarm-service;1'].getService(Ci.calIAlarmService)
+
+/** Was Thunderbirds eigenes Fenster der Erinnerungen schon als fällig führt */
+function alarmsShownByThunderbird() {
+  try {
+    const monitor = Cc['@mozilla.org/calendar/alarm-monitor;1'].getService(
+      Ci.calIAlarmServiceObserver,
+    ).wrappedJSObject
+    return monitor?.mAlarms ?? []
+  } catch {
+    return []
+  }
+}
+
+/** Dasselbe Vorkommen, oder ein Vorkommen der Serie, wenn die ganze Serie gemeint ist */
+const isAlarmOf = (item, due) =>
+  item.hashId === due.hashId ||
+  (item.parentItem === item && item.id === due.id && item.calendar?.id === due.calendar?.id)
+
+this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
   changeListeners = new Set()
   calendarListeners = new Set()
   isObserving = false
+
+  /**
+   * Fällige Erinnerungen, wie Thunderbird sie meldet (V139): Kennung → Eintrag, die neueste
+   * zuletzt. Kein eigener Zeitgeber und nichts Gespeichertes; die Liste lebt mit Thunderbird.
+   */
+  reminders = new Map()
+  /** Zu jeder fälligen Erinnerung ihr Alarm; Thunderbird verlangt ihn beim Verwerfen */
+  reminderAlarms = new Map()
+  reminderListeners = new Set()
+  isWatchingAlarms = false
+
+  alarmObserver = {
+    QueryInterface: ChromeUtils.generateQI(['calIAlarmServiceObserver']),
+    onAlarm: (item, alarm) => {
+      if (alarm.action !== 'DISPLAY') return
+      this.reminders.delete(item.hashId)
+      this.reminders.set(item.hashId, item)
+      this.reminderAlarms.set(item.hashId, alarm)
+      this.remindersChanged()
+    },
+    onNotification() {},
+    onRemoveAlarmsByItem: (item) => this.dropReminders((due) => isAlarmOf(item, due)),
+    onRemoveAlarmsByCalendar: (calendar) =>
+      this.dropReminders((due) => due.calendar.id === calendar.id),
+    onAlarmsLoaded() {},
+  }
+
+  dropReminders(isGone) {
+    let hasChanged = false
+    for (const [key, due] of this.reminders) {
+      if (!isGone(due)) continue
+      this.reminders.delete(key)
+      this.reminderAlarms.delete(key)
+      hasChanged = true
+    }
+    if (hasChanged) this.remindersChanged()
+  }
+
+  /** Meldet nur, dass sich die Liste geändert hat; ein schlafendes Hintergrundskript wacht auf */
+  async remindersChanged() {
+    for (const listener of this.reminderListeners) {
+      try {
+        if (listener.fire.wakeup) await listener.fire.wakeup()
+        listener.fire.async()
+      } catch (error) {
+        console.error('[Linus-Kalender] Erinnerung nicht gemeldet', error)
+      }
+    }
+  }
+
+  watchAlarms() {
+    if (this.isWatchingAlarms) return
+    this.isWatchingAlarms = true
+    for (const [item, alarm] of alarmsShownByThunderbird()) {
+      if (alarm.action !== 'DISPLAY') continue
+      this.reminders.set(item.hashId, item)
+      this.reminderAlarms.set(item.hashId, alarm)
+    }
+    alarmService().addObserver(this.alarmObserver)
+  }
+
+  PERSISTENT_EVENTS = {
+    onReminder: ({ fire }) => {
+      const listener = { fire }
+      this.reminderListeners.add(listener)
+      this.watchAlarms()
+      return {
+        unregister: () => {
+          this.reminderListeners.delete(listener)
+        },
+        convert(newFire) {
+          listener.fire = newFire
+        },
+      }
+    },
+  }
 
   itemChanged(what, item) {
     const change = { what, item: describeItem(item) }
@@ -770,7 +866,9 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
   }
 
   onShutdown(isAppShutdown) {
-    if (!isAppShutdown) this.observe(false)
+    if (isAppShutdown) return
+    this.observe(false)
+    if (this.isWatchingAlarms) alarmService().removeObserver(this.alarmObserver)
   }
 
   event(context, name, listeners) {
@@ -827,6 +925,25 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
       deleteItem,
       moveItem,
       restoreItem,
+
+      /** Die fälligen Erinnerungen, die neueste zuoberst */
+      getReminders: async () => {
+        this.watchAlarms()
+        return [...this.reminders.values()].reverse().map(describeItem)
+      },
+
+      /** Verwirft die Erinnerung, wie es das Kreuz in Thunderbirds eigenem Fenster tut */
+      dismissReminder: async ({ calendarId, id, recurrenceId }) => {
+        this.watchAlarms()
+        const due = [...this.reminders.values()].find(
+          (item) =>
+            item.calendar.id === calendarId &&
+            item.id === id &&
+            toRecurrenceId(item.recurrenceId) === (recurrenceId ?? null),
+        )
+        // Schon weg: Der Eintrag wurde inzwischen geändert, oder Thunderbird hat sie verworfen
+        if (due) await alarmService().dismissAlarm(due, this.reminderAlarms.get(due.hashId))
+      },
     }
     // Ohne das meldet Thunderbird dem Add-in nur «An unexpected error occurred»
     const withMessage = ([name, run]) => [
@@ -845,6 +962,12 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
         ...Object.fromEntries(Object.entries(functions).map(withMessage)),
         onChange: this.event(context, 'onChange', this.changeListeners),
         onCalendarChange: this.event(context, 'onCalendarChange', this.calendarListeners),
+        onReminder: new ExtensionCommon.EventManager({
+          context,
+          module: 'calendarData',
+          event: 'onReminder',
+          extensionApi: this,
+        }).api(),
       },
     }
   }

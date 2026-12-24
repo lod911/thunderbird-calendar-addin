@@ -162,9 +162,9 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
   const [area, setArea] = useState(shell.settings.startArea)
   // Zeichnet alles neu, sobald sich im Speicher etwas ändert
   useStoreVersion(shell.store)
-  // «Im Kalender zeigen» führt immer in den Bereich Planen
+  // «Im Kalender zeigen» führt in den Bereich Planen, «Öffnen» der Erinnerung auch nach Heute
   useEffect(() => {
-    if (shown) setArea('plan')
+    if (shown) setArea(shown.area)
   }, [shown])
   return (
     <AppShell {...shell}>

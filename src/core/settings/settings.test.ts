@@ -99,6 +99,12 @@ describe('Einstellungen', () => {
     ).toEqual({ cloud: 'headers', work: 'link', home: 'full' })
   })
 
+  it('kennt den Schalter der Übernahme; bis K7.1 steht er auf «aus» (V77, V139)', () => {
+    expect(DEFAULT_SETTINGS.takeover).toBe(false)
+    expect(parseSettings({ takeover: true }).takeover).toBe(true)
+    expect(parseSettings({ takeover: 'ja' }).takeover).toBe(false)
+  })
+
   it('übergeht unbekannte Stufen: Dort wird wieder gefragt', () => {
     expect(parseSettings({ excerptLevels: { cloud: 'alles', work: 3 } }).excerptLevels).toEqual({})
     expect(parseSettings({ excerptLevels: ['full'] }).excerptLevels).toEqual({})

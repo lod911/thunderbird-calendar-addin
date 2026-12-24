@@ -53,8 +53,11 @@ interface CalendarDataApi {
     notify: boolean,
   ): Promise<StoredItem>
   restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<StoredItem>
+  getReminders(): Promise<StoredItem[]>
+  dismissReminder(ref: ItemRef): Promise<void>
   onChange: ApiEvent<{ what: Change['what']; item: StoredItem }>
   onCalendarChange: ApiEvent<CalendarChange>
+  onReminder: ApiEvent<void>
 }
 
 const api = () => (messenger as unknown as { calendarData: CalendarDataApi }).calendarData
@@ -181,6 +184,18 @@ const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
 /** Ein Eintrag wurde angelegt, geändert oder gelöscht, gleich von wem */
 export const onChange = (listener: (change: Change) => void) =>
   listen(api().onChange, ({ what, item }) => listener({ what, item: toItem(item) }))
+
+/** Die fälligen Erinnerungen, wie Thunderbird sie gemeldet hat; die neueste zuoberst (V139) */
+export const getReminders = (): Promise<Item[]> =>
+  api()
+    .getReminders()
+    .then((due) => due.map(toItem))
+
+/** Verwirft die Erinnerung in Thunderbird */
+export const dismissReminder = (ref: ItemRef): Promise<void> => api().dismissReminder(toRef(ref))
+
+/** Eine Erinnerung wurde fällig oder fiel weg */
+export const onReminder = (listener: () => void) => listen(api().onReminder, () => listener())
 
 /** Ein Kalender kam dazu, verschwand, änderte Name, Farbe oder Zustand, oder wurde neu geladen */
 export const onCalendarChange = (listener: (change: CalendarChange) => void) =>

@@ -103,7 +103,13 @@ describe('Fenster bei der Mail (V135)', () => {
 
 describe('parseShowRequest', () => {
   const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
-  const request = { ref, startMs: 1000, at: 50_000 }
+  const request = { ref, startMs: 1000, at: 50_000, area: 'plan' }
+
+  it('kennt den Bereich: Die Erinnerung zeigt Heutiges im Bereich Heute (V139)', () => {
+    expect(parseShowRequest({ ...request, area: 'today' }, 60_000)?.area).toBe('today')
+    expect(parseShowRequest({ ref, startMs: 1000, at: 50_000 }, 60_000)?.area).toBe('plan')
+    expect(parseShowRequest({ ...request, area: 'irgendwo' }, 60_000)?.area).toBe('plan')
+  })
 
   it('nimmt einen frischen Wunsch «Im Kalender zeigen»', () => {
     expect(parseShowRequest(request, 60_000)).toEqual(request)

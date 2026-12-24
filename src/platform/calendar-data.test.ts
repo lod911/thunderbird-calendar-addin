@@ -5,13 +5,16 @@ import {
   addItem,
   CalendarDataError,
   deleteItem,
+  dismissReminder,
   getItems,
+  getReminders,
   getTasks,
   listCalendars,
   modifyItem,
   moveItem,
   onCalendarChange,
   onChange,
+  onReminder,
   restoreItem,
 } from './calendar-data'
 
@@ -36,8 +39,11 @@ const api = {
   deleteItem: vi.fn(async () => undefined),
   moveItem: vi.fn(async (..._args: unknown[]) => ({ id: 'b' })),
   restoreItem: vi.fn(async (..._args: unknown[]) => ({ id: 'a' })),
+  getReminders: vi.fn(async () => []),
+  dismissReminder: vi.fn(async (..._args: unknown[]) => undefined),
   onChange: fakeEvent(),
   onCalendarChange: fakeEvent(),
+  onReminder: fakeEvent(),
 }
 
 beforeEach(() => vi.stubGlobal('messenger', { calendarData: api, i18n }))
@@ -222,6 +228,54 @@ describe('Hülle um calendarData', () => {
       api.restoreItem.mockResolvedValueOnce(stored)
 
       expect(await restoreItem({ calendarId: 'k1', id: 'a', recurrenceId: null })).toEqual(read)
+    })
+  })
+
+  describe('Erinnerungen (V139)', () => {
+    it('liest die fälligen Erinnerungen als Einträge, mit Notiz und Mail getrennt', async () => {
+      const excerpt = { from: 'a@example.com', sentMs: 5, subject: 'S', text: 'T', attachments: [] }
+      const due = {
+        id: 'a',
+        descriptionText: 'Notiz\n\n--- Auszug der Mail ---\nS',
+        descriptionHtml: '',
+        mailId: 'm@example.com',
+        mailExcerpt: encodeURIComponent(JSON.stringify(excerpt)),
+      }
+      api.getReminders.mockResolvedValueOnce([due] as never)
+
+      expect(await getReminders()).toEqual([
+        {
+          id: 'a',
+          descriptionText: 'Notiz',
+          descriptionHtml: '',
+          mail: { messageId: 'm@example.com', excerpt },
+        },
+      ])
+    })
+
+    it('verwirft eine Erinnerung nur mit der Kennung des Eintrags', async () => {
+      const due = { calendarId: 'k1', id: 'a', recurrenceId: 'r1', title: 'Sitzung' }
+
+      await dismissReminder(due)
+
+      expect(api.dismissReminder).toHaveBeenCalledExactlyOnceWith({
+        calendarId: 'k1',
+        id: 'a',
+        recurrenceId: 'r1',
+      })
+    })
+
+    it('meldet, wenn sich die fälligen Erinnerungen ändern, bis der Zuhörer sich abmeldet', () => {
+      let count = 0
+      const stop = onReminder(() => {
+        count += 1
+      })
+
+      for (const listener of api.onReminder.listeners) listener(undefined)
+      stop()
+
+      expect(count).toBe(1)
+      expect(api.onReminder.listeners.size).toBe(0)
     })
   })
 

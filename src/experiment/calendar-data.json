@@ -79,9 +79,26 @@
             "optional": true
           }
         ]
+      },
+      {
+        "name": "getReminders",
+        "type": "function",
+        "async": true,
+        "parameters": []
+      },
+      {
+        "name": "dismissReminder",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "ref", "type": "object", "additionalProperties": true }]
       }
     ],
     "events": [
+      {
+        "name": "onReminder",
+        "type": "function",
+        "parameters": []
+      },
       {
         "name": "onChange",
         "type": "function",

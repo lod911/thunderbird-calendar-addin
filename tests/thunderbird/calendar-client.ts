@@ -17,8 +17,10 @@ const PRELUDE = `
   const tabmail = () => mainWindow().document.getElementById('tabmail');
   const spaceButton = () => mainWindow().document.getElementById(${JSON.stringify(SPACE_BUTTON)});
   const isCalendarTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}));
-  const mailWindow = () => [...Services.wm.getEnumerator('mail:extensionPopup')].find((win) =>
-    win.document.querySelector('browser')?.currentURI?.spec.includes(${JSON.stringify(`${CALENDAR_PAGE}?mail=`)}));
+  const popupWindow = (query) => [...Services.wm.getEnumerator('mail:extensionPopup')].find((win) =>
+    win.document.querySelector('browser')?.currentURI?.spec.includes(${JSON.stringify(CALENDAR_PAGE)} + query));
+  const mailWindow = () => popupWindow('?mail=');
+  const reminderWindow = () => popupWindow('?reminders=');
   const pause = (ms) => new Promise((resolve) => mainWindow().setTimeout(resolve, ms));
 `
 
@@ -46,7 +48,7 @@ export interface TestMail {
 }
 
 export class CalendarClient {
-  private target: 'tab' | 'mailWindow' = 'tab'
+  private target: 'tab' | 'mailWindow' | 'reminderWindow' = 'tab'
 
   constructor(private readonly thunderbird: RunningThunderbird) {}
 
@@ -70,9 +72,9 @@ export class CalendarClient {
       ${PRELUDE}
       const [body, timeoutMs, target] = arguments;
       const win = mainWindow();
-      const browser = target === 'mailWindow'
-        ? mailWindow()?.document.querySelector('browser')
-        : tabmail().currentTabInfo.browser;
+      const browser = target === 'tab'
+        ? tabmail().currentTabInfo.browser
+        : (target === 'mailWindow' ? mailWindow() : reminderWindow())?.document.querySelector('browser');
       if (!browser) throw new Error('Keine Seite: ' + target);
       const mm = browser.messageManager;
       const topic = 'test:' + Math.random().toString(36).slice(2);
@@ -101,13 +103,46 @@ export class CalendarClient {
    * Alles, was sonst die Seite des gezeigten Tabs meint (`texts`, `click`, `fill` …), meint in
    * `run` das kleine Fenster bei der Mail.
    */
-  async inMailWindow<T>(run: () => Promise<T>): Promise<T> {
-    this.target = 'mailWindow'
+  inMailWindow<T>(run: () => Promise<T>): Promise<T> {
+    return this.inWindow('mailWindow', run)
+  }
+
+  /** Wie `inMailWindow`, für das Fenster der Erinnerungen */
+  inReminderWindow<T>(run: () => Promise<T>): Promise<T> {
+    return this.inWindow('reminderWindow', run)
+  }
+
+  private async inWindow<T>(
+    target: 'mailWindow' | 'reminderWindow',
+    run: () => Promise<T>,
+  ): Promise<T> {
+    this.target = target
     try {
       return await run()
     } finally {
       this.target = 'tab'
     }
+  }
+
+  isReminderWindowOpen(): Promise<boolean> {
+    return this.chrome(`${PRELUDE} return Boolean(reminderWindow());`)
+  }
+
+  /** Wie viele Fenster des Add-ins mit den Erinnerungen offen sind */
+  reminderWindowCount(): Promise<number> {
+    return this.chrome(
+      `${PRELUDE} return [...Services.wm.getEnumerator('mail:extensionPopup')].filter((win) =>
+        win.document.querySelector('browser')?.currentURI?.spec.includes('?reminders=')).length;`,
+    )
+  }
+
+  /** Thunderbirds eigenes Fenster der Erinnerungen */
+  isNativeAlarmWindowOpen(): Promise<boolean> {
+    return this.chrome(`return Boolean(Services.wm.getMostRecentWindow('Calendar:AlarmWindow'));`)
+  }
+
+  screenshotReminderWindow(name: string): Promise<string> {
+    return this.screenshotPopup('?reminders=', name)
   }
 
   async waitFor<T>(
@@ -665,17 +700,23 @@ export class CalendarClient {
   }
 
   /** Bild des Fensters bei der Mail, zum Ansehen nach dem Lauf */
-  async screenshotMailWindow(name: string): Promise<string> {
+  screenshotMailWindow(name: string): Promise<string> {
+    return this.screenshotPopup('?mail=', name)
+  }
+
+  private async screenshotPopup(query: string, name: string): Promise<string> {
     const { marionette } = this.thunderbird
     const before = await marionette.send<{ value: string }>('WebDriver:GetWindowHandle')
     const handles = await marionette.send<string[]>('WebDriver:GetWindowHandles')
     try {
       for (const handle of handles) {
         await marionette.send('WebDriver:SwitchToWindow', { handle, focus: false })
-        const isMail = await this.chrome<boolean>(
-          `return document.documentElement.getAttribute('windowtype') === 'mail:extensionPopup';`,
+        const isWanted = await this.chrome<boolean>(
+          `return document.documentElement.getAttribute('windowtype') === 'mail:extensionPopup'
+            && Boolean(document.querySelector('browser')?.currentURI?.spec.includes(arguments[0]));`,
+          [query],
         )
-        if (!isMail) continue
+        if (!isWanted) continue
         const shot = await marionette.send<{ value: string }>('WebDriver:TakeScreenshot', {
           full: true,
         })
@@ -684,7 +725,7 @@ export class CalendarClient {
         fs.writeFileSync(file, Buffer.from(shot.value, 'base64'))
         return file
       }
-      throw new Error('Fenster bei der Mail nicht gefunden')
+      throw new Error(`Fenster des Add-ins nicht gefunden: ${query}`)
     } finally {
       await marionette.send('WebDriver:SwitchToWindow', { handle: before.value, focus: false })
     }

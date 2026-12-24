@@ -4,10 +4,13 @@ import type {
   AboutServices,
   MailServices,
   MailWindowServices,
+  ReminderServices,
+  ShowArea,
   ShowRequest,
 } from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { MailWindow } from '../../src/calendar/mail/MailWindow'
+import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import type { MailSource } from '../../src/core/mail/excerpt'
@@ -29,8 +32,9 @@ export interface RenderedApp {
   about: FakeAbout
   mail: FakeMail
   win: FakeMailWindow
+  reminders: FakeReminders
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
-  show(item: Item): Promise<void>
+  show(item: Item, area?: ShowArea): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -53,6 +57,17 @@ export interface AppOptions {
   published?: ChangelogEntry[] | Error
   /** Statt des Kalender-Tabs das kleine Fenster bei der Mail; ein Fehler: Mail nicht lesbar */
   fromMail?: { source: MailSource | Error; type: ItemType }
+  /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
+  reminders?: Item[]
+}
+
+/** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
+export interface FakeReminders extends ReminderServices {
+  dismissed: Item[]
+  shown: { id: string; area: ShowArea }[]
+  closed: number
+  /** Thunderbird meldet eine weitere fällige Erinnerung */
+  arrive(item: Item): Promise<void>
 }
 
 /** Attrappe von Thunderbirds Mails */
@@ -88,7 +103,28 @@ export async function renderApp({
   version = '0.2.0',
   published = [],
   fromMail,
+  reminders: due,
 }: AppOptions = {}): Promise<RenderedApp> {
+  let dueList = due ?? []
+  const reminders: FakeReminders = {
+    dismissed: [],
+    shown: [],
+    closed: 0,
+    dismiss: async (entry) => {
+      reminders.dismissed.push(entry)
+      dueList = dueList.filter((candidate) => candidate.id !== entry.id)
+      draw()
+    },
+    show: (entry, area) => void reminders.shown.push({ id: entry.id, area }),
+    close: () => {
+      reminders.closed += 1
+    },
+    arrive: async (entry) => {
+      dueList = [entry, ...dueList]
+      draw()
+      await settled()
+    },
+  }
   const mail: FakeMail = {
     opened: [],
     isGone: false,
@@ -128,7 +164,7 @@ export async function renderApp({
   let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
   const now = () => NOW
   let shown: ShowRequest | null = null
-  const draw = () => {
+  function draw() {
     const shared = {
       store,
       settings: current,
@@ -141,7 +177,9 @@ export async function renderApp({
       },
     }
     render(
-      fromMail ? (
+      due ? (
+        <ReminderWindow {...shared} window={reminders} list={dueList} />
+      ) : fromMail ? (
         <MailWindow {...shared} window={win} source={fromMail.source} type={fromMail.type} />
       ) : (
         <CalendarApp {...shared} shown={shown} />
@@ -149,7 +187,7 @@ export async function renderApp({
       root,
     )
   }
-  const settled = async () => {
+  async function settled() {
     // Preact führt Effekte erst nach dem Zeichnen aus, spätestens nach 35 ms
     await new Promise<void>((resolve) => setTimeout(resolve, 45))
     // Ruhig ist es, wenn sich der Speicher über drei Atemzüge nicht mehr ändert
@@ -170,8 +208,9 @@ export async function renderApp({
     about,
     mail,
     win,
-    show: async (item) => {
-      shown = { ref: item, startMs: item.startMs, at: Date.now() }
+    reminders,
+    show: async (item, area = 'plan') => {
+      shown = { ref: item, startMs: item.startMs, at: Date.now(), area }
       draw()
       await settled()
     },

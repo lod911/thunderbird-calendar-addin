@@ -1,10 +1,13 @@
 import { render } from 'preact'
 import { MAIL_WINDOW } from '../background/mail-action'
 import { inheritedHiddenIds } from '../core/calendar/choice'
+import type { Item } from '../core/calendar/types'
 import { parseMailRequest, type ShowRequest } from '../core/mail/request'
+import { isReminderRequest } from '../core/reminder/reminder'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import * as calendarData from '../platform/calendar-data'
+import { getMessage } from '../platform/i18n'
 import {
   closeWindow,
   onShowRequest,
@@ -22,9 +25,15 @@ import {
   saveSettings,
   saveStartSnapshot,
 } from '../platform/storage'
-import type { AboutServices, MailServices, MailWindowServices } from './app-context'
+import type {
+  AboutServices,
+  MailServices,
+  MailWindowServices,
+  ReminderServices,
+} from './app-context'
 import { CalendarApp } from './CalendarApp'
 import { MailWindow } from './mail/MailWindow'
+import { ReminderWindow } from './reminder/ReminderWindow'
 
 /** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
 const WIDE_WINDOW = 1120
@@ -85,6 +94,31 @@ if (root) {
         <MailWindow {...shared()} window={mailWindow} source={source} type={mailRequest.type} />,
         root,
       )
+    draw()
+  } else if (isReminderRequest(location.search)) {
+    // Das Fenster der Erinnerungen: Die Liste führt Thunderbird, hier wird sie nur gezeigt
+    document.title = getMessage('reminderWindowTitle')
+    let list: Item[] = []
+    let showing: Promise<void> | null = null
+    const reminders: ReminderServices = {
+      dismiss: (item) =>
+        calendarData.dismissReminder(item).catch(failed('Erinnerung nicht verworfen')),
+      show: (item, area) => {
+        showing = showInCalendar(item, area).catch(failed('Kalender-Tab nicht geöffnet'))
+      },
+      close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
+    }
+    draw = () => {}
+    const refresh = async () => {
+      list = await calendarData.getReminders()
+      draw()
+    }
+    calendarData.onReminder(() => void refresh().catch(failed('Erinnerungen nicht lesbar')))
+    await Promise.all([
+      refresh().catch(failed('Erinnerungen nicht lesbar')),
+      store.start().catch(failed('Kalender nicht lesbar')),
+    ])
+    draw = () => render(<ReminderWindow {...shared()} window={reminders} list={list} />, root)
     draw()
   } else {
     let shown: ShowRequest | null = null

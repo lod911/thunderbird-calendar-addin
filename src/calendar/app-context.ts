@@ -3,6 +3,7 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
+import type { ShowArea } from '../core/mail/request'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import { MINUTE_MS } from '../core/time/days'
@@ -36,7 +37,16 @@ export interface MailWindowServices {
   close(): void
 }
 
-export type { ShowRequest } from '../core/mail/request'
+/** Nur im Fenster der Erinnerungen (V77) */
+export interface ReminderServices {
+  /** Verwirft die Erinnerung in Thunderbird; sie verschwindet aus der Liste */
+  dismiss(item: Item): Promise<void>
+  /** Holt den Kalender-Tab nach vorn und zeigt den Eintrag im Bereich Heute oder Planen */
+  show(item: Item, area: ShowArea): void
+  close(): void
+}
+
+export type { ShowArea, ShowRequest } from '../core/mail/request'
 
 export interface AppServices {
   store: CalendarStore

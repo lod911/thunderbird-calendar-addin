@@ -2,7 +2,7 @@
 import { CALENDAR_SPACE } from '../background/calendar-space'
 import type { Item } from '../core/calendar/types'
 import type { MailSource } from '../core/mail/excerpt'
-import { parseShowRequest, type ShowRequest } from '../core/mail/request'
+import { parseShowRequest, type ShowArea, type ShowRequest } from '../core/mail/request'
 import { type MailHeader, type MailTextPart, mailSourceOf } from '../core/mail/source'
 
 /** Was die Typen des Pakets noch nicht kennen */
@@ -52,9 +52,14 @@ export async function openMail(headerMessageId: string): Promise<boolean> {
 const SHOW_KEY = 'showItem'
 
 /** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
-export async function showInCalendar(item: Item): Promise<void> {
+export async function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<void> {
   const { calendarId, id, recurrenceId, startMs } = item
-  const request: ShowRequest = { ref: { calendarId, id, recurrenceId }, startMs, at: Date.now() }
+  const request: ShowRequest = {
+    ref: { calendarId, id, recurrenceId },
+    startMs,
+    at: Date.now(),
+    area,
+  }
   await messenger.storage.local.set({ [SHOW_KEY]: request })
   const windows = await messenger.windows.getAll({ windowTypes: ['normal'] })
   const target = windows.find((candidate) => candidate.focused) ?? windows[0]
