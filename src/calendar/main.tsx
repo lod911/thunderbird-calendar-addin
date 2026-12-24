@@ -3,12 +3,15 @@ import { inheritedHiddenIds } from '../core/calendar/choice'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import * as calendarData from '../platform/calendar-data'
+import { loadPublishedChangelog } from '../platform/published-changelog'
+import { getAddonVersion, openLink } from '../platform/runtime'
 import {
   loadSettings,
   loadStartSnapshot,
   saveSettings,
   saveStartSnapshot,
 } from '../platform/storage'
+import type { AboutServices } from './app-context'
 import { CalendarApp } from './CalendarApp'
 
 const root = document.getElementById('app')
@@ -29,8 +32,20 @@ if (root) {
       console.error('[Linus-Kalender] Einstellungen nicht gespeichert', error)
     })
   }
+  const about: AboutServices = {
+    version: getAddonVersion(),
+    openLink: (url) => {
+      openLink(url).catch((error: unknown) => {
+        console.error('[Linus-Kalender] Link nicht geöffnet', error)
+      })
+    },
+    loadPublishedChangelog,
+  }
   const draw = () =>
-    render(<CalendarApp store={store} settings={settings} onSettingsChange={change} />, root)
+    render(
+      <CalendarApp store={store} settings={settings} onSettingsChange={change} about={about} />,
+      root,
+    )
   draw()
   // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
   performance.mark('linus-kalender-sichtbar')

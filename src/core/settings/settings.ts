@@ -29,7 +29,12 @@ export interface Settings {
   /** Der Teil des Tages, in dem freie Zeit gesucht und grün gezeigt wird (Minuten) */
   findTimeFrom: number
   findTimeTo: number
+  /** Dauer eines neuen Vorschlags im Bereich «Zeit finden», in Minuten */
+  findTimeDuration: number
 }
+
+/** Die Dauern zur Wahl für einen Vorschlag bei «Zeit finden» */
+export const FIND_TIME_DURATIONS: readonly number[] = [5, 15, 30, 45, 60, 90, 120]
 
 /** Minuten ab Mitternacht oder ganztägig */
 export type DefaultStart = number | 'allDay'
@@ -56,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultReminder: null,
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
+  findTimeDuration: 60,
 }
 
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
@@ -103,5 +109,8 @@ export function parseSettings(value: unknown): Settings {
       ? (stored.defaultReminder as number)
       : null,
     ...findWindow(stored.findTimeFrom, stored.findTimeTo),
+    findTimeDuration: FIND_TIME_DURATIONS.includes(stored.findTimeDuration as number)
+      ? (stored.findTimeDuration as number)
+      : DEFAULT_SETTINGS.findTimeDuration,
   }
 }

@@ -1,7 +1,9 @@
 // Stellt den Kalender-Tab mit einer Attrappe von calendarData in den Browser der Tests.
 import { render } from 'preact'
+import type { AboutServices } from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import type { Calendar, Item } from '../../src/core/calendar/types'
+import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import { installFakeMessenger } from './fake-messenger'
@@ -17,6 +19,7 @@ export interface RenderedApp {
   root: HTMLElement
   source: FakeSource
   store: CalendarStore
+  about: FakeAbout
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -33,6 +36,18 @@ export interface AppOptions {
   settings?: Partial<Settings>
   width?: number
   height?: number
+  /** Die installierte Version */
+  version?: string
+  /** Was die Seite «Releases» liefert; ein Fehler steht für «kein Netz» */
+  published?: ChangelogEntry[] | Error
+}
+
+/** Attrappe der Dienste für «Change-Log», «3rd-Party Libraries» und «Über» */
+export interface FakeAbout extends AboutServices {
+  /** Die Adressen, die im Browser aufgegangen wären */
+  opened: string[]
+  /** Wie oft nach der neuesten Version gefragt wurde */
+  asked: number
 }
 
 export async function renderApp({
@@ -41,7 +56,20 @@ export async function renderApp({
   settings = {},
   width = 1280,
   height = 800,
+  version = '0.2.0',
+  published = [],
 }: AppOptions = {}): Promise<RenderedApp> {
+  const about: FakeAbout = {
+    version,
+    opened: [],
+    asked: 0,
+    openLink: (url) => void about.opened.push(url),
+    loadPublishedChangelog: async () => {
+      about.asked += 1
+      if (published instanceof Error) throw published
+      return published
+    },
+  }
   installFakeMessenger()
   const root = document.createElement('div')
   root.id = 'app'
@@ -50,12 +78,14 @@ export async function renderApp({
   const source = fakeSource(items, calendars)
   const store = new CalendarStore(source, { reloadDelayMs: 0, now: () => NOW })
   let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
+  const now = () => NOW
   const draw = () =>
     render(
       <CalendarApp
         store={store}
         settings={current}
-        now={() => NOW}
+        now={now}
+        about={about}
         onSettingsChange={(next) => {
           current = next
           draw()
@@ -81,6 +111,7 @@ export async function renderApp({
     root,
     source,
     store,
+    about,
     settings: () => current,
     settled,
     $: (selector) => root.ownerDocument.querySelector(`#app ${selector}`),

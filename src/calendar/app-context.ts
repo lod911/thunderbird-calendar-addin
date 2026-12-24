@@ -2,16 +2,28 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Calendar, Item } from '../core/calendar/types'
+import type { ChangelogEntry } from '../core/changelog/changelog'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import { MINUTE_MS } from '../core/time/days'
 import { getMessage } from '../platform/i18n'
+
+/** Was die Laschen «Change-Log», «3rd-Party Libraries» und «Über» von aussen brauchen */
+export interface AboutServices {
+  /** Die installierte Version laut Manifest */
+  version: string
+  /** Öffnet die Adresse im Browser des Systems */
+  openLink(url: string): void
+  /** Die veröffentlichten Versionen; der einzige Netzzugriff des Add-ins */
+  loadPublishedChangelog(): Promise<ChangelogEntry[]>
+}
 
 export interface AppServices {
   store: CalendarStore
   settings: Settings
   updateSettings(changes: Partial<Settings>): void
   now(): number
+  about: AboutServices
 }
 
 export const AppContext = createContext<AppServices | null>(null)

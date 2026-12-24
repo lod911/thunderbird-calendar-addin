@@ -68,9 +68,11 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
 
   it('zeigt die Ansichten erst als Symbole, wenn es wirklich nicht mehr passt', async () => {
     app = await renderApp({ width: 1600 })
-    // So breit ist die Kopfzeile ausgeschrieben
+    // So breit ist die Kopfzeile ausgeschrieben; der Abstandhalter vor dem Regler-Symbol braucht
+    // selbst keinen Platz
     const needed = [...header().children].reduce(
-      (sum, child) => sum + (child as HTMLElement).offsetWidth + 8,
+      (sum, child) =>
+        sum + (child.classList.contains('sp') ? 0 : (child as HTMLElement).offsetWidth) + 8,
       24,
     )
 
