@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-24",
+    "changes": [
+      "Seitliches Feld für Termine und Aufgaben: Titel, Zeit, Kalender, Erinnerung, Wiederholung, Ort, Eingeladene und Beschreibung. Es warnt, wenn sich ein Termin mit einem anderen überschneidet.",
+      "Overlay «Wann?» mit den Ansichten «Tag», «Woche», «Monat» und «3 Monate»: Freie Zeit ist grün, ein Klick setzt den Eintrag.",
+      "Die Beschreibung lässt sich formatieren: fett, kursiv, unterstrichen, Listen und Tabellen. Gespeichert wird sie formatiert und als reiner Text.",
+      "Rechtsklick auf einen Eintrag: Aufgabe in Termin umwandeln und umgekehrt, erledigen, verschieben, bearbeiten.",
+      "Einstellungen über das Regler-Symbol oben rechts, mit den Laschen «Allgemein», «Change-Log», «3rd-Party Libraries» und «Über».",
+      "Die Kopfzeile bleibt in schmalen Fenstern eine Zeile; die Ansichten zeigen dann nur ihr Symbol."
+    ]
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-24",
     "changes": [

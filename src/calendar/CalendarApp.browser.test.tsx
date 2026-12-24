@@ -70,17 +70,19 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     app = await renderApp({ width: 1600 })
     // So breit ist die Kopfzeile ausgeschrieben; der Abstandhalter vor dem Regler-Symbol braucht
     // selbst keinen Platz
-    const needed = [...header().children].reduce(
-      (sum, child) =>
-        sum + (child.classList.contains('sp') ? 0 : (child as HTMLElement).offsetWidth) + 8,
-      24,
-    )
+    const needed = [...header().children].reduce((sum, child) => {
+      const style = getComputedStyle(child)
+      const margins = Number.parseFloat(style.marginLeft) + Number.parseFloat(style.marginRight)
+      const width = child.classList.contains('sp') ? 0 : (child as HTMLElement).offsetWidth
+      return sum + width + margins + 8
+    }, 24)
 
+    // Gemessen wird, wenn der Browser die neue Breite meldet; das kann einen Augenblick dauern
     await resize(needed + 40)
-    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+    await expect.poll(viewLabels).toEqual(['Text', 'Text', 'Text'])
 
     await resize(needed - 60)
-    expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
+    await expect.poll(viewLabels).toEqual(['Symbol', 'Symbol', 'Symbol'])
     expect(app.text('.tb [data-act="new-event"]')).toBe('Neuer Termin')
     expect(app.text('.tb [data-act="new-task"]')).toBe('Neue Aufgabe')
     expect(areaButtons().map((button) => button.textContent)).toEqual([
@@ -92,7 +94,7 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     expect(isOneRow()).toBe(true)
 
     await resize(needed + 40)
-    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+    await expect.poll(viewLabels).toEqual(['Text', 'Text', 'Text'])
   })
 
   it('bricht auch in einem schmalen Fenster nicht um', async () => {
