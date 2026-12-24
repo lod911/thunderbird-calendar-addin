@@ -21,6 +21,19 @@ export function defaultCalendarId(
   return (writable.find((calendar) => calendar.id === wantedId) ?? writable[0])?.id ?? null
 }
 
+/**
+ * Die ausgeblendeten Kalender nach dem allerersten Start: Was in Thunderbirds eigenem Kalender
+ * abgewählt ist, bleibt auch hier abgewählt. Danach führt der Kalender-Tab eigene Haken.
+ */
+export const inheritedHiddenIds = (calendars: Calendar[], hiddenIds: string[]): string[] => [
+  ...new Set([
+    ...hiddenIds,
+    ...calendars
+      .filter((calendar) => calendar.isShownInThunderbird === false)
+      .map((calendar) => calendar.id),
+  ]),
+]
+
 export const visibleItems = (items: Item[], hiddenCalendarIds: string[]): Item[] =>
   hiddenCalendarIds.length === 0
     ? items

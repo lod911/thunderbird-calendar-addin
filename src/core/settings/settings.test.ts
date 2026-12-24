@@ -55,6 +55,12 @@ describe('Einstellungen', () => {
     })
   })
 
+  it('weiss, ob die Haken der Kalender schon einmal aus Thunderbird übernommen wurden', () => {
+    expect(DEFAULT_SETTINGS.calendarsInherited).toBe(false)
+    expect(parseSettings({ calendarsInherited: true }).calendarsInherited).toBe(true)
+    expect(parseSettings({ calendarsInherited: 'ja' }).calendarsInherited).toBe(false)
+  })
+
   it('sucht freie Zeit von 08:00 bis 17:00, solange nichts anderes gewählt ist', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({ findTimeFrom: 480, findTimeTo: 1020 })
     expect(parseSettings({ findTimeFrom: 420, findTimeTo: 1140 })).toMatchObject({

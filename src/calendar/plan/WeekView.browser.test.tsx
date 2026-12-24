@@ -52,7 +52,11 @@ describe('Woche im Bereich Planen', () => {
     const scroller = app.$('.tgs')
     expect(app.$$('.tgh span').length).toBe(23)
     expect(px(app.$('.tgc')?.style.height ?? '')).toBe(24 * HOUR_PX)
-    expect(scroller?.scrollTop).toBe(7 * HOUR_PX)
+    // Die Beschriftung «07:00» ist ganz zu lesen, nicht halb unter der Zeile «ganztägig» (V100)
+    const label = app.$$('.tgh span').find((span) => span.textContent === '07:00')
+    const top = scroller?.getBoundingClientRect().top ?? 0
+    expect(label?.getBoundingClientRect().top).toBeGreaterThanOrEqual(top)
+    expect((scroller?.scrollTop ?? 0) / HOUR_PX).toBeGreaterThan(6.5)
   })
 
   it('stellt Termine, die sich überschneiden, nebeneinander', async () => {

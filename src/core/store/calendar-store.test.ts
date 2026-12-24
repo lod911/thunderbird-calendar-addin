@@ -64,6 +64,36 @@ describe('Speicher des Kalender-Tabs', () => {
     expect(titles(store, NEXT, addDays(NEXT, 7))).toEqual(['Später'])
   })
 
+  it('liest den sichtbaren Zeitraum für sich, ohne auf ein grösseres Lesen zu warten (V114)', async () => {
+    const base = fakeSource([item({ title: 'Jetzt' })])
+    let releaseMonths = () => {}
+    const months = new Promise<void>((resolve) => {
+      releaseMonths = resolve
+    })
+    // Das Lesen mehrerer Monate dauert; eine Woche ist sofort da
+    const source: typeof base = {
+      ...base,
+      getItems: async (startMs, endMs, calendarIds) => {
+        if (endMs - startMs > addDays(0, 7)) await months
+        return base.getItems(startMs, endMs, calendarIds)
+      },
+    }
+    const store = await started(source)
+
+    // Die Monatsleiste meldet sich im selben Zug zuerst, erst danach der sichtbare Zeitraum
+    const preloaded = store.preload(at(1), at(60))
+    const shown = store.show(WEEK, NEXT)
+    const waited = await Promise.race([shown.then(() => 'gezeigt'), settled().then(() => 'wartet')])
+
+    expect(waited).toBe('gezeigt')
+    expect(titles(store)).toEqual(['Jetzt'])
+    expect(base.callsOf('getItems')[0]).toEqual([WEEK, NEXT])
+
+    releaseMonths()
+    await preloaded
+    expect(store.isLoaded(at(1), at(60))).toBe(true)
+  })
+
   it('liest nach einer Meldung von Thunderbird nur den betroffenen Kalender neu', async () => {
     const source = fakeSource([], [calendar(), calendar({ id: 'private' })])
     const store = await started(source)

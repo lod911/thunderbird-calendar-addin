@@ -138,6 +138,7 @@ describe('calendarData: Kalender', () => {
       isDisabled: false,
       supportsTasks: true,
       notifiesAttendees: false,
+      isShownInThunderbird: true,
     })
     expect(calendars.find(({ id }) => id === protectedId)).toMatchObject({
       name: 'Nur lesen',

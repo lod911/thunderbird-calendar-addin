@@ -151,6 +151,14 @@ h3 {
   flex-wrap: wrap;
 }
 
+/* Trennt die Bereiche von den Knöpfen des gezeigten Bereichs */
+.tbsep {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 8px;
+  background: var(--line);
+}
+
 .tb .ttl {
   font-size: 16px;
   font-weight: 600;
@@ -1071,9 +1079,11 @@ body.dragging * {
   overflow: hidden;
 }
 
+/* Alle Wochen des Monats bleiben sichtbar: Im niedrigen Fenster werden die Zeilen niedriger
+   und zeigen weniger Balken, statt dass die letzte Woche abgeschnitten wird. */
 .mow {
   flex: 1;
-  min-height: 104px;
+  min-height: 44px;
   position: relative;
   border-bottom: 1px solid var(--line-soft);
 }

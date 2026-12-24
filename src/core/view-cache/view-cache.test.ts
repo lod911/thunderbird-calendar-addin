@@ -78,6 +78,36 @@ describe('Zwischenspeicher der Anzeige', () => {
     ])
   })
 
+  it('liest den sichtbaren Zeitraum für sich, auch wenn ein grösseres Lesen ihn schon holt', async () => {
+    const { read, calls } = source([item({ id: 'a' })])
+    let releaseBig = () => {}
+    const big = new Promise<void>((resolve) => {
+      releaseBig = resolve
+    })
+    const cache = new ViewCache(async (startMs, endMs, calendarIds) => {
+      if (endMs - startMs > addDays(0, 7)) await big
+      return read(startMs, endMs, calendarIds)
+    })
+
+    const months = cache.ensure(at(4), at(32))
+    await cache.ensure(WEEK, NEXT, true)
+
+    expect(ids(cache.itemsIn(WEEK, NEXT))).toEqual(['a'])
+    // Ein zweites Mal wird dieselbe Woche nicht gelesen: Das laufende Lesen deckt sich
+    await cache.ensure(WEEK, NEXT, true)
+    // Die Quelle des Tests zählt einen Aufruf erst, wenn er antwortet: Das grosse Lesen hängt noch
+    expect(calls.map(({ startMs, endMs }) => [startMs, endMs])).toEqual([[WEEK, NEXT]])
+
+    releaseBig()
+    await months
+    expect(calls.map(({ startMs, endMs }) => [startMs, endMs])).toEqual([
+      [WEEK, NEXT],
+      [at(4), at(32)],
+    ])
+    expect(ids(cache.itemsIn(WEEK, NEXT))).toEqual(['a'])
+    expect(cache.isLoaded(at(4), at(32))).toBe(true)
+  })
+
   it('rundet auf ganze Wochen, damit ein Tag mitten in der Woche die Woche füllt', async () => {
     const { read, calls } = source([])
     const cache = new ViewCache(read)

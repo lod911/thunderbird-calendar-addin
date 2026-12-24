@@ -19,9 +19,11 @@ const inColumn = (minute: number) => ({ x: 30, y: (minute / 60) * HOUR_PX + 6 })
 const column = (offset: number) => `.tgc[data-date="${isoDate(day(offset))}"]`
 const block = (id: string) => `.blk[data-item="${id}"]`
 
-// Alles erfunden. Das Testkonto des Profils ist ben.muster@example.com.
+// Alles erfunden. Das Testkonto des Profils ist ben.muster@example.com. Der Organisator steht
+// wie bei vielen Servern selbst unter den Teilnehmern; als Eingeladener zählt er nicht (V113).
 const INVITED = [
   'ORGANIZER;CN=Ben Muster:mailto:ben.muster@example.com',
+  'ATTENDEE;CN=Ben Muster;PARTSTAT=ACCEPTED:mailto:ben.muster@example.com',
   'ATTENDEE;CN=Anna Beispiel;PARTSTAT=ACCEPTED:mailto:anna@example.com',
   'ATTENDEE;CN=Cara Probe;PARTSTAT=NEEDS-ACTION:mailto:cara@example.com',
 ]
@@ -66,7 +68,7 @@ describe('Ziehen im echten Thunderbird', () => {
   it('zeigt beim Ziehen Etikett und Rahmen, auch die Überschneidung', async () => {
     await client.drag(block('sitzung'), column(3), inColumn(13 * 60 + 30), false)
 
-    expect(await client.texts('.ghost')).toEqual(['Sitzung'])
+    expect(await client.texts('.ghost')).toEqual(['Sitzung · überschneidet: Kundentermin'])
     expect(await client.texts('.pv.bad')).toEqual(['13:30–14:30 · überschneidet: Kundentermin'])
     await client.screenshot('ziehen.png')
 

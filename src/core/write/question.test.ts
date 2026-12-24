@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import type { Attendee } from '../calendar/types'
-import { questionFor, undoChanges, wasNotified, writeOptions } from './question'
+import { impliedScope, questionFor, undoChanges, wasNotified, writeOptions } from './question'
 
 const guests: Attendee[] = [
   { name: 'Anna Muster', email: 'anna@example.org', status: 'pending' },
@@ -69,6 +69,41 @@ describe('Frage vor dem Speichern', () => {
     expect(
       questionFor({ ...organized, isSeries: true, recurrenceId: 'r1' }, local, 'delete'),
     ).toMatchObject({ askScope: true, notify: 'ask' })
+  })
+})
+
+describe('Was die Eingeladenen und die Serie betrifft', () => {
+  it('fragt nur, wenn sich Zeit, Ort, Titel oder Beschreibung ändern (V12)', () => {
+    expect(questionFor(organized, local, 'change', { reminders: [] })).toBeNull()
+    expect(questionFor(organized, local, 'change', { location: 'Saal 2' })?.notify).toBe('ask')
+    expect(questionFor(organized, local, 'change', { title: 'Runde' })?.notify).toBe('ask')
+    expect(questionFor(organized, local, 'change', { startMs: 1, endMs: 2 })?.notify).toBe('ask')
+    expect(questionFor(organized, local, 'change', { descriptionText: 'Neu' })?.notify).toBe('ask')
+    // Löschen betrifft die Eingeladenen immer
+    expect(questionFor(organized, local, 'delete')?.notify).toBe('ask')
+  })
+
+  it('zählt den User selbst nicht zu den Eingeladenen (V113)', () => {
+    const self: Attendee = {
+      name: 'Ben Muster',
+      email: 'ben.muster@example.org',
+      status: 'accepted',
+      isOrganizer: true,
+    }
+    const withSelf = item({ title: 'Sitzung', isOrganizer: true, attendees: [self, ...guests] })
+
+    expect(questionFor(withSelf, local, 'change')?.guestCount).toBe(2)
+    expect(questionFor({ ...withSelf, attendees: [self] }, local, 'change')).toBeNull()
+  })
+
+  it('hakt ein Vorkommen einer Serie ohne Frage ab: Es gilt für dieses (V112)', () => {
+    const chore = item({ type: 'task', title: 'Giessen', isSeries: true, recurrenceId: 'r1' })
+
+    expect(questionFor(chore, local, 'change', { isCompleted: true })).toBeNull()
+    expect(impliedScope(chore, { isCompleted: true })).toBe('this')
+    expect(impliedScope(chore, { isCompleted: true, startMs: 1 })).toBeNull()
+    expect(impliedScope({ ...chore, recurrenceId: null }, { isCompleted: true })).toBeNull()
+    expect(questionFor(chore, local, 'change', { startMs: 1, endMs: 2 })?.askScope).toBe(true)
   })
 })
 

@@ -1,6 +1,12 @@
 // Overlay «Wann?»: Ansichten, Titel, Hinweise und was ein Klick aus dem Eintrag macht.
 import type { Item, ItemChanges } from '../calendar/types'
-import { applyDrop, type DropDefaults, type DropTarget, dropDuration } from '../drag/drop-rule'
+import {
+  applyDrop,
+  type DropDefaults,
+  type DropTarget,
+  dropDuration,
+  lastStartMinute,
+} from '../drag/drop-rule'
 import {
   formatDateLong,
   formatDuration,
@@ -8,16 +14,10 @@ import {
   formatMonthTitle,
   formatWeekTitle,
   monthName,
+  type Translate,
 } from '../format/format'
 import { monthWeeks } from '../layout/bars'
-import {
-  addMonths,
-  atMinutes,
-  MINUTE_MS,
-  MINUTES_PER_DAY,
-  startOfDay,
-  startOfMonth,
-} from '../time/days'
+import { addMonths, atMinutes, MINUTE_MS, startOfDay, startOfMonth } from '../time/days'
 import { addDays, startOfWeek } from '../time/week'
 
 export const PICK_VIEWS = ['day', 'week', 'month', 'months'] as const
@@ -69,8 +69,8 @@ export function pickRange(view: PickView, dayMs: number): { startMs: number; end
 }
 
 /** «Aufgabe «Titel» · 30 Min» neben dem Titel des Overlays */
-export function pickSubject(item: Item, field: 'start' | 'end'): string {
-  const kind = item.type === 'task' ? 'Aufgabe' : 'Termin'
+export function pickSubject(item: Item, field: 'start' | 'end', t: Translate): string {
+  const kind = t(item.type === 'task' ? 'typeTask' : 'typeEvent')
   const title = item.title ? ` «${item.title}»` : ''
   const duration = field === 'end' ? '' : ` · ${formatDuration(dropDuration(item))}`
   return `${kind}${title}${duration}`
@@ -85,19 +85,19 @@ interface HintInput {
   toMinute: number
 }
 
-export function pickHint({ view, mode, isStepped, fromMinute, toMinute }: HintInput): string {
-  if (mode === 'end') return 'Klick auf den letzten Tag des Termins.'
-  const darker = view === 'months' ? ' Je dunkler, desto mehr Termine.' : ''
+export function pickHint(
+  { view, mode, isStepped, fromMinute, toMinute }: HintInput,
+  t: Translate,
+): string {
+  if (mode === 'end') return t('pickHintEnd')
   if (view === 'month' || view === 'months') {
-    return mode === 'move'
-      ? `Schritt 1 von 2: Klick auf den Tag.${darker} Danach wählst du die Uhrzeit.`
-      : `Klick auf einen Tag wählt das Datum.${darker} Für die Uhrzeit auf «Woche» oder «Tag» wechseln.`
+    const key = mode === 'move' ? 'pickHintStep1' : 'pickHintDate'
+    return t(view === 'months' ? `${key}Months` : key)
   }
-  const free = `Grün ist frei (${formatMinutes(fromMinute)} bis ${formatMinutes(toMinute)}).`
-  if (mode === 'move' && view === 'day') {
-    return `${isStepped ? 'Schritt 2 von 2: ' : ''}${free} Klick auf eine Uhrzeit setzt den Eintrag dorthin.`
-  }
-  return `${free} Klick auf eine Uhrzeit wählt Tag und Zeit, Klick auf den Tag oder in die Zeile «ganztägig» nur den Tag.`
+  const window = [formatMinutes(fromMinute), formatMinutes(toMinute)] as const
+  if (mode !== 'move' || view !== 'day') return t('pickHintChoose', ...window)
+  const set = t('pickHintSet', ...window)
+  return isStepped ? t('pickHintStep2', set) : set
 }
 
 /** Beginn des Rahmens unter dem Zeiger: die angefangene halbe Stunde */
@@ -105,7 +105,7 @@ export const pickMinute = (pointerMinute: number, durationMinutes: number): numb
   Math.max(
     0,
     Math.min(
-      MINUTES_PER_DAY - durationMinutes,
+      lastStartMinute(durationMinutes),
       Math.floor(pointerMinute / PICK_SNAP_MINUTES) * PICK_SNAP_MINUTES,
     ),
   )

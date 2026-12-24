@@ -133,6 +133,18 @@ describe('Abhaken', () => {
     expect(app.$('.blk[data-item="rueckruf"]')?.classList.contains('done')).toBe(false)
   })
 
+  it('hakt bei einer Serie nur dieses Vorkommen ab, ohne zu fragen (V112)', async () => {
+    app = await renderApp({ items: [{ ...task(), isSeries: true, recurrenceId: 'r1' }] })
+
+    await app.click('.blk[data-item="rueckruf"] .cb')
+
+    expect(app.$('.dlg')).toBeNull()
+    expect(modifies()).toEqual([[{ isCompleted: true }, { scope: 'this' }]])
+
+    await app.click('.toast [data-act="undo"]')
+    expect(modifies()[1]).toEqual([{ isCompleted: false }, { scope: 'this' }])
+  })
+
   it('öffnet eine erledigte Aufgabe wieder', async () => {
     app = await renderApp({ items: [{ ...task(), isCompleted: true }] })
 

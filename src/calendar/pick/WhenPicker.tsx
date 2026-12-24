@@ -22,10 +22,10 @@ import { atMinutes, MINUTE_MS, parseIsoDate, startOfDay } from '../../core/time/
 import { startOfWeek } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t, useApp, useNow } from '../app-context'
-import { zoneAt } from '../drag/zones'
+import { previewFrame, zoneAt } from '../drag/zones'
 import { useDialog } from '../feedback/use-dialog'
 import { Icon } from '../icons'
-import { HOUR_PX, itemTitle, minutesToPx } from '../plan/items'
+import { HOUR_PX, itemTitle } from '../plan/items'
 import { MonthView } from '../plan/MonthView'
 import { WeekView } from '../plan/WeekView'
 import { MonthsPick } from './MonthsPick'
@@ -127,13 +127,12 @@ export function WhenPicker({
       block.classList.add('cf')
       marks.current.push(block)
     }
-    const frame = document.createElement('div')
-    frame.className = `pv${hits.length > 0 ? ' bad' : ''}`
-    frame.style.top = `${minutesToPx(minute)}px`
-    frame.style.height = `${minutesToPx(duration) - 1}px`
-    frame.textContent =
-      `${formatMinutes(minute)}–${formatMinutes(minute + duration)}` +
-      (hits.length > 0 ? t('dragOverlaps', hits.map(itemTitle).join(', ')) : '')
+    const frame = previewFrame(
+      minute,
+      duration,
+      hits.length > 0 ? t('dragOverlaps', hits.map(itemTitle).join(', ')) : '',
+      hits.length > 0,
+    )
     zone.append(frame)
     preview.current = frame
   }
@@ -178,7 +177,7 @@ export function WhenPicker({
       >
         <div class="pkh">
           <b>{t(mode === 'end' ? 'pickTitleEnd' : 'pickTitle')}</b>
-          <span class="muted what">{pickSubject(item, mode === 'end' ? 'end' : 'start')}</span>
+          <span class="muted what">{pickSubject(item, mode === 'end' ? 'end' : 'start', t)}</span>
           <span class="sp" />
           <button
             type="button"
@@ -271,7 +270,7 @@ export function WhenPicker({
           )}
         </div>
         <div class="pkf">
-          <span class="muted hint">{pickHint({ view, mode, isStepped, ...free })}</span>
+          <span class="muted hint">{pickHint({ view, mode, isStepped, ...free }, t)}</span>
           <span class="sp" />
           {withShortcuts && isScheduled(item) && !item.isAllDay && (
             <button

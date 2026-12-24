@@ -13,6 +13,8 @@ import { HOUR_PX, ItemBar, ItemBlock, minutesToPx } from './items'
 
 /** Beim Öffnen steht diese Stunde zuoberst */
 const FIRST_SHOWN_HOUR = 7
+/** Die Beschriftung der Stunde sitzt mittig auf ihrer Linie: So viel darüber bleibt sichtbar */
+const HOUR_LABEL_ROOM_PX = 10
 
 interface Props {
   firstDayMs: number
@@ -103,7 +105,9 @@ export function DayColumn({
 export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, free }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = FIRST_SHOWN_HOUR * HOUR_PX
+    if (scroller.current) {
+      scroller.current.scrollTop = FIRST_SHOWN_HOUR * HOUR_PX - HOUR_LABEL_ROOM_PX
+    }
   }, [])
   const days = Array.from({ length: dayCount }, (_, index) => addDays(firstDayMs, index))
   return (

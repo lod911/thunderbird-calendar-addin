@@ -104,6 +104,29 @@ describe('Ziehen in der Woche', () => {
     expect(app.$('.blk[data-item="sitzung"]')?.classList.contains('sel')).toBe(true)
   })
 
+  it('wählt einen fokussierten Eintrag mit Enter und mit der Leertaste wie ein Klick (V106)', async () => {
+    app = await renderApp({
+      items: [
+        meeting(),
+        item({ id: 'zahnarzt', title: 'Zahnarzt', startMs: at(14, 10), endMs: at(14, 11) }),
+      ],
+    })
+    const key = (selector: string, pressed: string) =>
+      element(selector).dispatchEvent(
+        new KeyboardEvent('keydown', { key: pressed, bubbles: true, cancelable: true }),
+      )
+
+    const wasHandled = !key('.blk[data-item="sitzung"]', 'Enter')
+    await app.settled()
+    expect(wasHandled).toBe(true)
+    expect(app.$('.blk[data-item="sitzung"]')?.classList.contains('sel')).toBe(true)
+
+    key('.blk[data-item="zahnarzt"]', ' ')
+    await app.settled()
+    expect(app.$('.blk[data-item="zahnarzt"]')?.classList.contains('sel')).toBe(true)
+    expect(app.$('.blk[data-item="sitzung"]')?.classList.contains('sel')).toBe(false)
+  })
+
   it('behält auf einem Wochentag die Uhrzeit', async () => {
     app = await renderApp({ items: [meeting()] })
     const head = centerOf(element('.wkh .dh[data-date="2027-01-15"]'))
@@ -143,6 +166,8 @@ describe('Ziehen in der Woche', () => {
     dragTo(element('.blk[data-item="sitzung"]'), timePoint('2027-01-14', 630), GRAB)
 
     expect(app.text('.pv.bad')).toBe('10:30–11:30 · überschneidet: Zahnarzt')
+    // Der Rahmen schneidet in schmalen Spalten ab, das Etikett am Mauszeiger nicht (V109)
+    expect(document.querySelector('.ghost')?.textContent).toBe('Sitzung · überschneidet: Zahnarzt')
     expect(app.$('.blk[data-item="zahnarzt"]')?.classList.contains('cf')).toBe(true)
 
     release(timePoint('2027-01-14', 630))
@@ -205,7 +230,7 @@ describe('Ziehen in der Woche', () => {
 
     expect(app.$('.tgc[data-date="2027-01-12"] .blk[data-item="sitzung"]')).not.toBeNull()
     expect(app.text('.toast.bad .msg')).toBe(
-      '«Sitzung» liess sich nicht speichern und steht wieder am alten Ort. (Server nicht erreichbar)',
+      '«Sitzung» liess sich nicht speichern; die Änderung ist zurückgenommen. (Server nicht erreichbar)',
     )
     expect(app.$('.toast [data-act="undo"]')).toBeNull()
 
@@ -262,6 +287,43 @@ describe('Ziehen in Monat und Tagesspalten', () => {
     await app.settled()
 
     expect(modifies()).toEqual([[{ startMs: at(19), endMs: at(22) }, {}]])
+  })
+
+  it('kürzt einen Termin über mehrere Tage nicht, wenn er auf eine Uhrzeit gezogen wird (V107)', async () => {
+    app = await renderApp({
+      items: [item({ id: 'reise', title: 'Reise', startMs: at(11, 9), endMs: at(13, 17) })],
+    })
+
+    const to = dragTo(element('.bar[data-item="reise"]'), timePoint('2027-01-14', 600), GRAB)
+
+    expect(app.text('.pv')).toBe('10:00 · 56 h')
+    const frame = element('.pv') as HTMLElement
+    expect(frame.style.height).toBe(`${14 * HOUR_PX - 1}px`)
+
+    release(to)
+    await app.settled()
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(14, 10), endMs: at(16, 18) }, {}]])
+  })
+
+  it('verschiebt einen Termin über mehrere Tage im Monat um den gegriffenen Tag', async () => {
+    app = await renderApp({
+      settings: { startView: 'month' },
+      items: [item({ id: 'reise', title: 'Reise', startMs: at(12, 9), endMs: at(14, 17) })],
+    })
+    const grabbed = element('.mc[data-date="2027-01-13"]').getBoundingClientRect()
+    const bar = element('.bar[data-item="reise"]').getBoundingClientRect()
+    const cell = element('.mc[data-date="2027-01-20"]').getBoundingClientRect()
+
+    release(
+      dragTo(
+        element('.bar[data-item="reise"]'),
+        { x: cell.left + 20, y: cell.bottom - 8 },
+        { x: grabbed.left + 20 - bar.left, y: 6 },
+      ),
+    )
+    await app.settled()
+
+    expect(modifies()).toEqual([[{ startMs: at(19, 9), endMs: at(21, 17) }, {}]])
   })
 
   it('verschiebt in den Tagesspalten auf einen anderen Tag', async () => {

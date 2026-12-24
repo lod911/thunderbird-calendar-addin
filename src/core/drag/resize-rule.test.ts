@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
+import { t } from '../../../tests/support/texts'
 import { describeResize, resizeDays, resizeTime } from './resize-rule'
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
@@ -38,13 +39,13 @@ describe('Dauer über Tage ziehen', () => {
 
 describe('Meldung nach dem Ziehen der Dauer', () => {
   it('nennt die neue Zeit, bei Aufgaben mit der Dauer', () => {
-    expect(describeResize(meeting, { endMs: at(12, 10, 45) })).toBe(
+    expect(describeResize(meeting, { endMs: at(12, 10, 45) }, t)).toBe(
       'Dauer geändert: Di. 12. Januar, 09:00–10:45',
     )
-    expect(describeResize(call, { endMs: at(12, 11, 45) })).toBe(
+    expect(describeResize(call, { endMs: at(12, 11, 45) }, t)).toBe(
       'Dauer geändert: Di. 12. Januar, 11:00 · 45 Min',
     )
-    expect(describeResize(fair, { endMs: at(16) })).toBe(
+    expect(describeResize(fair, { endMs: at(16) }, t)).toBe(
       'Dauer geändert: Mi. 13. Januar – Fr. 15. Januar',
     )
   })

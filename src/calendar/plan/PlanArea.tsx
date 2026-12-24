@@ -129,10 +129,10 @@ export function PlanArea({ area, onArea }: Props) {
         })
       }
       setSelectedKey(itemKey(item))
-      void actions.change(item, result.changes, describeChange(item, result.changes))
+      void actions.change(item, result.changes, describeChange(item, result.changes, t))
     },
     onResize: (item, changes) => {
-      void actions.change(item, changes, describeResize(item, changes))
+      void actions.change(item, changes, describeResize(item, changes, t))
     },
   })
 
@@ -142,6 +142,7 @@ export function PlanArea({ area, onArea }: Props) {
         <button
           type="button"
           class="btn nav-today"
+          title={t('navTodayHint')}
           onClick={() => setPosition(positionAt(view, now()))}
         >
           {t('navToday')}
@@ -238,7 +239,7 @@ export function PlanArea({ area, onArea }: Props) {
             setPicking(null)
             if (!changes) return
             setSelectedKey(itemKey(picking.item))
-            void actions.change(picking.item, changes, describeChange(picking.item, changes))
+            void actions.change(picking.item, changes, describeChange(picking.item, changes, t))
           }}
         />
       )}

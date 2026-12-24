@@ -48,7 +48,7 @@ export const itemTitle = (item: Item) => item.title || t('itemUntitled')
 
 /** Hinweis beim Überfahren: Titel, Zeit und ob der Eintrag geschützt ist */
 export const itemTooltip = (item: Item) =>
-  [itemTitle(item), describeWhen(item), item.isReadOnly ? t('itemReadOnly') : '']
+  [itemTitle(item), describeWhen(item, t), item.isReadOnly ? t('itemReadOnly') : '']
     .filter(Boolean)
     .join(' · ')
 

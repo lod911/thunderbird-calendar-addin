@@ -14,6 +14,11 @@ export interface Calendar {
   supportsTasks: boolean
   /** Der Server benachrichtigt Eingeladene von sich aus, wenn sich ein Termin ändert */
   notifiesAttendees: boolean
+  /**
+   * Thunderbirds eigener Haken in seiner Kalenderliste. Der Kalender-Tab führt eigene Haken und
+   * übernimmt diesen nur beim allerersten Start.
+   */
+  isShownInThunderbird: boolean
 }
 
 export type ItemType = 'event' | 'task'
@@ -27,6 +32,8 @@ export interface Attendee {
   name: string
   email: string
   status: AttendeeStatus
+  /** Der Organisator steht selbst auf der Liste: Er zählt nicht zu den Eingeladenen */
+  isOrganizer?: boolean
 }
 
 /** Termin oder Aufgabe. Zeiten in Millisekunden seit 1970 (UTC). */

@@ -67,10 +67,16 @@ export function formatWeekTitle(weekStartMs: number): string {
   return `${first.getDate()}.${firstMonth} – ${last.getDate()}. ${monthName(last.getTime())} ${last.getFullYear()} · KW ${isoWeek(weekStartMs)}`
 }
 
+/**
+ * Holt einen Satz der Oberfläche aus `_locales`. Die Logik setzt Sätze zusammen, kennt ihren
+ * Wortlaut aber nicht; hier stehen nur Namen von Tagen und Monaten und die Einheiten.
+ */
+export type Translate = (key: string, ...values: (string | number)[]) => string
+
 /** Wann ein Eintrag stattfindet, in einer Zeile */
-export function describeWhen(item: Item): string {
+export function describeWhen(item: Item, t: Translate): string {
   const { startMs, endMs } = item
-  if (startMs === null || endMs === null) return 'ungeplant'
+  if (startMs === null || endMs === null) return t('whenUnscheduled')
   if (item.isAllDay) {
     const lastDay = Math.max(startMs, endMs - 1)
     return isSameDay(startMs, lastDay)

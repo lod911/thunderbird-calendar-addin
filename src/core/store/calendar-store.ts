@@ -62,6 +62,8 @@ export class CalendarStore {
   private visible: { startMs: number; endMs: number } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private calendarsChanged = false
+  /** Das laufende Lesen des sichtbaren Zeitraums; der Vorrat wartet darauf */
+  private showing: Promise<void> = Promise.resolve()
   private readonly reloadDelayMs: number
   private readonly now: () => number
   private readonly save: StoreOptions['save']
@@ -125,7 +127,11 @@ export class CalendarStore {
   /** Macht den Zeitraum sichtbar und füllt danach den Vorrat davor und danach */
   async show(startMs: number, endMs: number): Promise<void> {
     this.visible = { startMs, endMs }
-    if (!this.cache.isLoaded(startMs, endMs)) await this.cache.ensure(startMs, endMs)
+    if (!this.cache.isLoaded(startMs, endMs)) {
+      const reading = this.cache.ensure(startMs, endMs, true)
+      this.showing = reading.catch(() => {})
+      await reading
+    }
     this.emit()
     this.saveStart()
     const days = dayDiff(endMs, startMs)
@@ -137,6 +143,10 @@ export class CalendarStore {
 
   /** Liest einen Zeitraum in den Vorrat, ohne ihn sichtbar zu machen (Monatsleiste) */
   async preload(startMs: number, endMs: number): Promise<void> {
+    // Der sichtbare Zeitraum geht vor, auch wenn er im selben Zug erst nach dem Vorrat verlangt
+    // wird: Thunderbird soll zuerst liefern, was der User gerade ansieht.
+    await Promise.resolve()
+    await this.showing
     if (this.cache.isLoaded(startMs, endMs)) return
     await this.cache.ensure(startMs, endMs)
     this.emit()

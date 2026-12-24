@@ -1,6 +1,6 @@
 // Dauer ziehen: am unteren Rand eines Blocks (Uhrzeit) und am rechten Rand eines Balkens (Tage).
 import type { Item, ItemChanges } from '../calendar/types'
-import { describeWhen, formatDuration } from '../format/format'
+import { describeWhen, formatDuration, type Translate } from '../format/format'
 import { isScheduled } from '../layout/day-grid'
 import { atMinutes, MINUTE_MS, MINUTES_PER_DAY, startOfDay } from '../time/days'
 import { addDays } from '../time/week'
@@ -26,11 +26,11 @@ export function resizeDays(item: Item, dayMs: number): ItemChanges | null {
   return endMs === item.endMs ? null : { endMs }
 }
 
-export function describeResize(item: Item, changes: ItemChanges): string {
+export function describeResize(item: Item, changes: ItemChanges, t: Translate): string {
   const next = { ...item, ...changes }
   const minutes =
     next.type === 'task' && !next.isAllDay && isScheduled(next)
       ? ` · ${formatDuration(Math.round((next.endMs - next.startMs) / MINUTE_MS))}`
       : ''
-  return `Dauer geändert: ${describeWhen(next)}${minutes}`
+  return t('toastResized', describeWhen(next, t) + minutes)
 }

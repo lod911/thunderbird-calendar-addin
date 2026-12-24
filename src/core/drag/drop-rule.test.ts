@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
+import { t } from '../../../tests/support/texts'
 import {
   applyDrop,
   type DropDefaults,
   describeChange,
   dropDuration,
   dropLabel,
+  lastStartMinute,
   overlapping,
   snapMinutes,
 } from './drop-rule'
@@ -29,6 +31,48 @@ describe('Raster beim Ziehen', () => {
     expect(dropDuration(fair)).toBe(60)
     expect(dropDuration(loose)).toBe(30)
     expect(dropDuration({ ...call, endMs: call.startMs })).toBe(30)
+  })
+
+  it('lässt einen Eintrag höchstens so spät beginnen, dass er am selben Tag endet', () => {
+    expect(lastStartMinute(60)).toBe(23 * 60)
+    expect(lastStartMinute(56 * 60)).toBe(23 * 60 + 45)
+  })
+})
+
+describe('Termin mit Uhrzeit über mehrere Tage (V107)', () => {
+  const trip = item({ title: 'Reise', startMs: at(11, 9), endMs: at(13, 17) })
+
+  it('behält auf einer Uhrzeit seine Dauer', () => {
+    expect(dropDuration(trip)).toBe(56 * 60)
+    expect(applyDrop(trip, { kind: 'time', dayMs: at(18), minute: 600 }, defaults)).toEqual({
+      changes: { isAllDay: false, startMs: at(18, 10), endMs: at(20, 18) },
+    })
+  })
+
+  it('wird in der Zeile «ganztägig» ganztägig über gleich viele Tage', () => {
+    expect(applyDrop(trip, { kind: 'allday', dayMs: at(18) }, defaults)).toEqual({
+      changes: { isAllDay: true, startMs: at(18), endMs: at(21) },
+    })
+    expect(applyDrop(trip, { kind: 'allday', dayMs: at(19) }, defaults, 1)).toEqual({
+      changes: { isAllDay: true, startMs: at(18), endMs: at(21) },
+    })
+  })
+
+  it('zählt einen Tag nicht mit, an dem er um Mitternacht endet', () => {
+    const night = item({ title: 'Nachtzug', startMs: at(11, 20), endMs: at(13) })
+    expect(applyDrop(night, { kind: 'allday', dayMs: at(18) }, defaults)).toEqual({
+      changes: { isAllDay: true, startMs: at(18), endMs: at(20) },
+    })
+  })
+
+  it('behält auf einem Tag Uhrzeit und Dauer', () => {
+    expect(applyDrop(trip, { kind: 'day', dayMs: at(18) }, defaults)).toEqual({
+      changes: { startMs: at(18, 9), endMs: at(20, 17) },
+    })
+    // am zweiten Tag gegriffen
+    expect(applyDrop(trip, { kind: 'day', dayMs: at(19) }, defaults, 1)).toEqual({
+      changes: { startMs: at(18, 9), endMs: at(20, 17) },
+    })
   })
 })
 
@@ -110,16 +154,18 @@ describe('Loslass-Regel «Wo man loslässt, entscheidet»', () => {
 
 describe('Etikett am Mauszeiger', () => {
   it('sagt vor dem Loslassen, was passiert', () => {
-    expect(dropLabel(meeting, { kind: 'allday', dayMs: at(14) }, defaults)).toBe(' · ganztägig')
-    expect(dropLabel(meeting, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · 09:00')
-    expect(dropLabel(fair, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · ganztägig')
-    expect(dropLabel(loose, { kind: 'day', dayMs: at(14) }, defaults)).toBe(' · 08:00')
-    expect(dropLabel(loose, { kind: 'daycol', dayMs: at(14) }, defaults)).toBe(' · Zeit wählen')
-    expect(dropLabel(meeting, { kind: 'mini' }, defaults)).toBe(' · Tag wählen')
-    expect(dropLabel(meeting, { kind: 'miniday', dayMs: at(14) }, defaults)).toBe(' · Zeit wählen')
-    expect(dropLabel(meeting, { kind: 'time', dayMs: at(14), minute: 600 }, defaults)).toBe('')
-    expect(dropLabel(call, { kind: 'backlog' }, defaults)).toBe(' · ungeplant')
-    expect(dropLabel(meeting, null, defaults)).toBe('')
+    expect(dropLabel(meeting, { kind: 'allday', dayMs: at(14) }, defaults, t)).toBe(' · ganztägig')
+    expect(dropLabel(meeting, { kind: 'day', dayMs: at(14) }, defaults, t)).toBe(' · 09:00')
+    expect(dropLabel(fair, { kind: 'day', dayMs: at(14) }, defaults, t)).toBe(' · ganztägig')
+    expect(dropLabel(loose, { kind: 'day', dayMs: at(14) }, defaults, t)).toBe(' · 08:00')
+    expect(dropLabel(loose, { kind: 'daycol', dayMs: at(14) }, defaults, t)).toBe(' · Zeit wählen')
+    expect(dropLabel(meeting, { kind: 'mini' }, defaults, t)).toBe(' · Tag wählen')
+    expect(dropLabel(meeting, { kind: 'miniday', dayMs: at(14) }, defaults, t)).toBe(
+      ' · Zeit wählen',
+    )
+    expect(dropLabel(meeting, { kind: 'time', dayMs: at(14), minute: 600 }, defaults, t)).toBe('')
+    expect(dropLabel(call, { kind: 'backlog' }, defaults, t)).toBe(' · ungeplant')
+    expect(dropLabel(meeting, null, defaults, t)).toBe('')
   })
 })
 
@@ -146,13 +192,13 @@ describe('Überschneidung am Ziel', () => {
 
 describe('Meldung nach dem Loslassen', () => {
   it('nennt den neuen Ort', () => {
-    expect(describeChange(meeting, { startMs: at(20, 9), endMs: at(20, 10, 30) })).toBe(
+    expect(describeChange(meeting, { startMs: at(20, 9), endMs: at(20, 10, 30) }, t)).toBe(
       'Verschoben auf Mi. 20. Januar, 09:00–10:30',
     )
     expect(
-      describeChange(loose, { isAllDay: false, startMs: at(20, 8), endMs: at(20, 8, 30) }),
+      describeChange(loose, { isAllDay: false, startMs: at(20, 8), endMs: at(20, 8, 30) }, t),
     ).toBe('Geplant auf Mi. 20. Januar, 08:00')
-    expect(describeChange(call, { isAllDay: false, startMs: null, endMs: null })).toBe(
+    expect(describeChange(call, { isAllDay: false, startMs: null, endMs: null }, t)).toBe(
       'Wieder ungeplant: Rückruf',
     )
   })

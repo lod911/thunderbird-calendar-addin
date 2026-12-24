@@ -251,6 +251,25 @@ export class CalendarClient {
     )
   }
 
+  /** Setzt eine Eigenschaft des Kalenders, wie es Thunderbirds eigene Oberfläche täte */
+  setCalendarProperty(calendarId: string, name: string, value: unknown): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, name, value] = arguments;
+      cal.manager.getCalendarById(calendarId).setProperty(name, value);`,
+      [calendarId, name, value],
+    )
+  }
+
+  calendarProperty<T>(calendarId: string, name: string): Promise<T> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, name] = arguments;
+      return cal.manager.getCalendarById(calendarId).getProperty(name);`,
+      [calendarId, name],
+    )
+  }
+
   /** Legt die Einträge eines iCalendar-Texts im Kalender an, wie es der alte Kalender täte */
   addIcs(calendarId: string, ics: string, timeoutMs = 120_000): Promise<number> {
     return this.chrome(

@@ -1,4 +1,5 @@
 import { render } from 'preact'
+import { inheritedHiddenIds } from '../core/calendar/choice'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import * as calendarData from '../platform/calendar-data'
@@ -21,23 +22,30 @@ if (root) {
   ])
   store.restore(snapshot)
   let settings = stored
+  const change = (next: Settings) => {
+    settings = next
+    draw()
+    saveSettings(next).catch((error: unknown) => {
+      console.error('[Linus-Kalender] Einstellungen nicht gespeichert', error)
+    })
+  }
   const draw = () =>
-    render(
-      <CalendarApp
-        store={store}
-        settings={settings}
-        onSettingsChange={(next: Settings) => {
-          settings = next
-          draw()
-          saveSettings(next).catch((error: unknown) => {
-            console.error('[Linus-Kalender] Einstellungen nicht gespeichert', error)
-          })
-        }}
-      />,
-      root,
-    )
+    render(<CalendarApp store={store} settings={settings} onSettingsChange={change} />, root)
   draw()
-  store.start().catch((error: unknown) => {
-    console.error('[Linus-Kalender] Kalender nicht lesbar', error)
-  })
+  // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
+  performance.mark('linus-kalender-sichtbar')
+  store
+    .start()
+    .then(() => {
+      // Allererster Start: Was in Thunderbirds eigenem Kalender abgewählt ist, bleibt abgewählt
+      if (settings.calendarsInherited) return
+      change({
+        ...settings,
+        hiddenCalendarIds: inheritedHiddenIds(store.calendars, settings.hiddenCalendarIds),
+        calendarsInherited: true,
+      })
+    })
+    .catch((error: unknown) => {
+      console.error('[Linus-Kalender] Kalender nicht lesbar', error)
+    })
 }

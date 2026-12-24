@@ -17,6 +17,8 @@ export interface Settings {
   miniMonths: number
   /** Kalender, deren Einträge der Kalender-Tab nicht zeigt */
   hiddenCalendarIds: string[]
+  /** Thunderbirds eigene Haken sind einmal übernommen; seither gelten nur die eigenen */
+  calendarsInherited: boolean
   /** Wo neue Einträge landen; `null` heisst: im ersten beschreibbaren Kalender */
   defaultCalendarId: string | null
   /** Beginn eines neuen Termins und eines Eintrags, der ohne Uhrzeit auf einen Tag gezogen wird */
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarShown: true,
   miniMonths: 2,
   hiddenCalendarIds: [],
+  calendarsInherited: false,
   defaultCalendarId: null,
   newEventStart: 'allDay',
   newTaskStart: 8 * 60,
@@ -85,6 +88,7 @@ export function parseSettings(value: unknown): Settings {
     hiddenCalendarIds: Array.isArray(stored.hiddenCalendarIds)
       ? stored.hiddenCalendarIds.filter((id): id is string => typeof id === 'string')
       : [],
+    calendarsInherited: stored.calendarsInherited === true,
     defaultCalendarId:
       typeof stored.defaultCalendarId === 'string' ? stored.defaultCalendarId : null,
     newEventStart: defaultStart(stored.newEventStart, DEFAULT_SETTINGS.newEventStart),

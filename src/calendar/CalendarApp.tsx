@@ -56,6 +56,8 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
           </button>
         ))}
       </div>
+      {/* Der Bereich «Heute» und der Knopf «Heute» zum Springen stehen nicht direkt nebeneinander */}
+      {children && <span class="tbsep" aria-hidden="true" />}
       {children}
     </header>
   )

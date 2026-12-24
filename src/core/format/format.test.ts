@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
+import { t } from '../../../tests/support/texts'
 import {
   describeWhen,
   formatDateLong,
@@ -42,7 +43,7 @@ describe('Datum und Zeit in der Oberfläche', () => {
 
 describe('Wann ein Eintrag stattfindet', () => {
   it('nennt bei einem Termin Tag und Zeitspanne', () => {
-    expect(describeWhen(item({ startMs: at(2027, 1, 12, 9), endMs: at(2027, 1, 12, 10) }))).toBe(
+    expect(describeWhen(item({ startMs: at(2027, 1, 12, 9), endMs: at(2027, 1, 12, 10) }), t)).toBe(
       'Di. 12. Januar, 09:00–10:00',
     )
   })
@@ -50,24 +51,24 @@ describe('Wann ein Eintrag stattfindet', () => {
   it('nennt bei einer Aufgabe nur den Beginn', () => {
     const task = item({ type: 'task', startMs: at(2027, 1, 12, 8), endMs: at(2027, 1, 12, 8, 30) })
 
-    expect(describeWhen(task)).toBe('Di. 12. Januar, 08:00')
+    expect(describeWhen(task, t)).toBe('Di. 12. Januar, 08:00')
   })
 
   it('nennt bei Ganztägigem den Tag oder die Tage', () => {
     const one = item({ startMs: at(2027, 1, 14), endMs: at(2027, 1, 15), isAllDay: true })
     const three = item({ startMs: at(2027, 1, 16), endMs: at(2027, 1, 19), isAllDay: true })
 
-    expect(describeWhen(one)).toBe('Do. 14. Januar')
-    expect(describeWhen(three)).toBe('Sa. 16. Januar – Mo. 18. Januar')
+    expect(describeWhen(one, t)).toBe('Do. 14. Januar')
+    expect(describeWhen(three, t)).toBe('Sa. 16. Januar – Mo. 18. Januar')
   })
 
   it('nennt bei einem Termin über Mitternacht beide Tage', () => {
-    expect(describeWhen(item({ startMs: at(2027, 1, 12, 22), endMs: at(2027, 1, 13, 2) }))).toBe(
+    expect(describeWhen(item({ startMs: at(2027, 1, 12, 22), endMs: at(2027, 1, 13, 2) }), t)).toBe(
       'Di. 12. Januar, 22:00 – Mi. 13. Januar, 02:00',
     )
   })
 
   it('sagt «ungeplant» bei einer Aufgabe ohne Datum', () => {
-    expect(describeWhen(item({ type: 'task', startMs: null, endMs: null }))).toBe('ungeplant')
+    expect(describeWhen(item({ type: 'task', startMs: null, endMs: null }), t)).toBe('ungeplant')
   })
 })

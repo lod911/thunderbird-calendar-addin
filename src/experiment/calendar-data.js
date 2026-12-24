@@ -50,6 +50,8 @@ function describeCalendar(calendar) {
     supportsTasks: calendar.getProperty('capabilities.tasks.supported') !== false,
     // Der Server verschickt Mitteilungen an Eingeladene von sich aus, sobald sich ein Termin ändert
     notifiesAttendees: Boolean(calendar.getProperty('capabilities.autoschedule.supported')),
+    // Nur ein ausdrücklich abgewählter Kalender gilt als ausgeblendet; ohne Angabe bleibt er sichtbar
+    isShownInThunderbird: calendar.getProperty('calendar-main-in-composite') !== false,
   }
 }
 
@@ -91,11 +93,7 @@ function describeItem(item) {
     descriptionText: item.descriptionText ?? '',
     descriptionHtml: item.descriptionHTML ?? '',
     reminders: describeReminders(item, startMs, endMs),
-    attendees: item.getAttendees().map((attendee) => ({
-      name: attendee.commonName ?? '',
-      email: (attendee.id ?? '').replace(/^mailto:/i, ''),
-      status: ATTENDEE_STATUS[attendee.participationStatus] ?? 'pending',
-    })),
+    attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
     isOrganizer: isOrganizer(item),
     lastModifiedMs: toMs(item.lastModifiedTime),
@@ -268,11 +266,27 @@ async function store(save) {
   }
 }
 
+const organizerId = (item) => (item.organizer ?? item.parentItem?.organizer)?.id?.toLowerCase()
+
+/**
+ * Die Teilnehmer. Server führen den Organisator oft selbst als Teilnehmer; er trägt dann
+ * `isOrganizer`, damit er nicht als Eingeladener zählt.
+ */
+function describeAttendees(item) {
+  const organizer = organizerId(item)
+  return item.getAttendees().map((attendee) => ({
+    name: attendee.commonName ?? '',
+    email: (attendee.id ?? '').replace(/^mailto:/i, ''),
+    status: ATTENDEE_STATUS[attendee.participationStatus] ?? 'pending',
+    ...(organizer && attendee.id?.toLowerCase() === organizer ? { isOrganizer: true } : {}),
+  }))
+}
+
 const SEND_FLAG = 'X-MOZ-SEND-INVITATIONS'
 
 /** Hat der Benutzer selbst eingeladen? Ohne Organisator gilt der Termin als seiner. */
 function isOwnInvitation(item) {
-  const id = (item.organizer ?? item.parentItem?.organizer)?.id?.toLowerCase()
+  const id = organizerId(item)
   if (!id) return true
   if (item.calendar.getProperty('organizerId')?.toLowerCase() === id) return true
   return MailServices.accounts.allIdentities.some(

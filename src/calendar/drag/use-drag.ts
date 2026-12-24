@@ -7,24 +7,17 @@ import {
   type DropTarget,
   dropDuration,
   dropLabel,
+  lastStartMinute,
   overlapping,
   snapMinutes,
 } from '../../core/drag/drop-rule'
 import { resizeDays, resizeTime } from '../../core/drag/resize-rule'
-import { formatMinutes } from '../../core/format/format'
-import { isScheduled } from '../../core/layout/day-grid'
-import {
-  atMinutes,
-  dayDiff,
-  MINUTE_MS,
-  MINUTES_PER_DAY,
-  parseIsoDate,
-  startOfDay,
-} from '../../core/time/days'
+import { isBar, isScheduled } from '../../core/layout/day-grid'
+import { atMinutes, dayDiff, MINUTE_MS, parseIsoDate, startOfDay } from '../../core/time/days'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
 import { HOUR_PX, itemTitle, minutesToPx, timeRange } from '../plan/items'
-import { zoneAt } from './zones'
+import { previewFrame, zoneAt } from './zones'
 
 export interface DragHandlers {
   findItem(key: string): Item | undefined
@@ -66,6 +59,8 @@ interface Running {
   offsetY: number
   fromGrid: boolean
   grabDays: number
+  /** Zusatz « · überschneidet: …» zum Ziel unter dem Zeiger */
+  overlaps: string
   moved: boolean
   /** Schreibgeschütztes lässt sich nicht ziehen; ein Wackeln ist dann auch kein Klick */
   strayed: boolean
@@ -175,7 +170,7 @@ export function useDrag(handlers: DragHandlers): void {
       const grabbed = state.fromGrid ? state.offsetY : LOOSE_TOP_PX
       const minute = Math.max(
         0,
-        Math.min(MINUTES_PER_DAY - duration, snapMinutes(((y - grabbed - top) / HOUR_PX) * 60)),
+        Math.min(lastStartMinute(duration), snapMinutes(((y - grabbed - top) / HOUR_PX) * 60)),
       )
       const dayMs = parseIsoDate(zone.dataset.date ?? '')
       const startMs = atMinutes(dayMs, minute)
@@ -191,18 +186,19 @@ export function useDrag(handlers: DragHandlers): void {
         block.classList.add('cf')
         marks.push(block)
       }
-      preview = document.createElement('div')
-      preview.className = `pv${hits.length > 0 && item.type === 'event' ? ' bad' : ''}`
-      preview.style.top = `${minutesToPx(minute)}px`
-      preview.style.height = `${minutesToPx(duration) - 1}px`
-      preview.textContent =
-        `${formatMinutes(minute)}–${formatMinutes(minute + duration)}` +
-        (hits.length > 0 ? t('dragOverlaps', hits.map(itemTitle).join(', ')) : '')
+      state.overlaps = hits.length > 0 ? t('dragOverlaps', hits.map(itemTitle).join(', ')) : ''
+      preview = previewFrame(
+        minute,
+        duration,
+        state.overlaps,
+        hits.length > 0 && item.type === 'event',
+      )
       zone.append(preview)
       return { kind: 'time', dayMs, minute }
     }
 
     function targetAt(state: Running, x: number, y: number): DropTarget | null {
+      state.overlaps = ''
       const zone = zoneAt(x, y)
       const kind = zone?.dataset.drop
       if (!zone || !kind) return null
@@ -227,8 +223,9 @@ export function useDrag(handlers: DragHandlers): void {
       const item = element && latest.current.findItem(element.dataset.key ?? '')
       if (!element || !item) return
       const zoneDate = zoneAt(event.clientX, event.clientY)?.dataset.date
+      // Balken über mehrere Tage: Der gegriffene Tag bleibt unter dem Zeiger
       const grabDays =
-        item.isAllDay && isScheduled(item) && zoneDate
+        isBar(item) && isScheduled(item) && zoneDate
           ? Math.max(0, dayDiff(parseIsoDate(zoneDate), startOfDay(item.startMs)))
           : 0
       running = {
@@ -239,6 +236,7 @@ export function useDrag(handlers: DragHandlers): void {
         offsetY: event.clientY - element.getBoundingClientRect().top,
         fromGrid: element.closest('.tgc') !== null,
         grabDays,
+        overlaps: '',
         moved: false,
         strayed: false,
         ghost: null,
@@ -273,8 +271,11 @@ export function useDrag(handlers: DragHandlers): void {
       if (!state.ghost) return
       state.ghost.style.left = `${event.clientX + 18}px`
       state.ghost.style.top = `${event.clientY + 22}px`
+      // Der Rahmen schneidet in schmalen Spalten ab; darum steht die Überschneidung auch hier
       state.ghost.textContent =
-        itemTitle(state.item) + dropLabel(state.item, state.target, latest.current.defaults)
+        itemTitle(state.item) +
+        dropLabel(state.item, state.target, latest.current.defaults, t) +
+        state.overlaps
     }
 
     const onPointerUp = () => {
@@ -295,7 +296,15 @@ export function useDrag(handlers: DragHandlers): void {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && (running?.moved || resizing)) stop()
+      if (event.key === 'Escape' && (running?.moved || resizing)) return stop()
+      // Ohne Maus: Enter und Leertaste tun auf einem fokussierten Eintrag dasselbe wie ein Klick
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      const { target } = event
+      if (!(target instanceof HTMLElement) || !target.dataset.key || target.closest('.pick')) return
+      const item = latest.current.findItem(target.dataset.key)
+      if (!item) return
+      event.preventDefault()
+      latest.current.onOpen(item)
     }
 
     document.addEventListener('pointerdown', onPointerDown)

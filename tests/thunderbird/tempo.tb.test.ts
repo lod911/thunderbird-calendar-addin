@@ -12,7 +12,16 @@ const DAY = 86_400_000
 const RUNS = 10
 // Grenzwerte mit Abstand zu den Zahlen vom 2026-12-24 (Woche 119 ms, Monat 285 ms,
 // offene Aufgaben 64 ms). Sie fangen Rückschritte ab, nicht Schwankungen des Rechners.
-const LIMITS_MS = { week: 400, month: 1500, openTasks: 400 }
+// Über die Oberfläche gelten die Ziele des Vorhabens: Tab sichtbar in 0,3 s, Blättern in 0,1 s.
+// Der Sprung in einen ungelesenen Monat muss Thunderbird erst fragen; er hat darum mehr Zeit.
+const LIMITS_MS = {
+  week: 400,
+  month: 1500,
+  openTasks: 400,
+  tabShown: 300,
+  paging: 100,
+  monthJump: 600,
+}
 
 interface Reading {
   ms: number
@@ -45,6 +54,27 @@ const measure = (call: string) =>
      const ms = page.performance.now() - begin;
      const plain = JSON.parse(page.JSON.stringify(results));
      return { ms, items: plain.reduce((sum, result) => sum + result.items.length, 0) };`,
+    60_000,
+  )
+/**
+ * Klickt und misst in der Seite, bis der Titel gewechselt hat, Einträge des neuen Zeitraums
+ * stehen und das Bild gezeichnet ist.
+ */
+const pressAndWait = (selector: string) =>
+  client.page<number>(
+    `const doc = content.document;
+     const button = doc.querySelector(${JSON.stringify(selector)});
+     if (!button) throw new Error('Nicht gefunden: ' + ${JSON.stringify(selector)});
+     const title = () => doc.querySelector('.tb .ttl').textContent;
+     const before = title();
+     const frame = () => new Promise((resolve) => content.requestAnimationFrame(resolve));
+     const begin = content.performance.now();
+     button.click();
+     for (let tries = 0; tries < 600; tries++) {
+       await frame();
+       if (title() !== before && doc.querySelector('.blk, .bar')) break;
+     }
+     return content.performance.now() - begin;`,
     60_000,
   )
 const mondayMs = (week: number) =>
@@ -121,6 +151,51 @@ describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
 
     expect(summarize(readings).items).toBe(500)
     expect(summarize(readings).medianMs).toBeLessThan(LIMITS_MS.openTasks)
+  })
+
+  // Über die Oberfläche, wie der User es erlebt (V6, V114)
+  it('zeigt den Tab beim Öffnen sofort, mit dem Stand vom letzten Mal', async () => {
+    const shown: number[] = []
+    for (let run = 0; run < 5; run++) {
+      await client.closeCalendarTab()
+      await client.openCalendarTab()
+      await client.waitForElements('.blk')
+      shown.push(
+        await client.page<number>(
+          `return content.performance.getEntriesByName('linus-kalender-sichtbar')[0]?.startTime ?? -1`,
+        ),
+      )
+    }
+    report.tabShown = { medianMs: Math.round(median(shown)), maxMs: Math.round(Math.max(...shown)) }
+
+    expect(Math.min(...shown)).toBeGreaterThan(0)
+    expect(median(shown)).toBeLessThan(LIMITS_MS.tabShown)
+  })
+
+  it('blättert mit «Weiter» und «Zurück» ohne spürbares Warten', async () => {
+    const readings: number[] = []
+    for (let run = 0; run < RUNS; run++) {
+      readings.push(await pressAndWait(`.tb [aria-label="${run % 3 === 2 ? 'Zurück' : 'Weiter'}"]`))
+    }
+    report.paging = {
+      medianMs: Math.round(median(readings)),
+      maxMs: Math.round(Math.max(...readings)),
+    }
+
+    expect(median(readings)).toBeLessThan(LIMITS_MS.paging)
+  })
+
+  it('springt mit den Pfeilen der Monatsleiste in einen Monat, der noch nicht gelesen ist', async () => {
+    const readings: number[] = []
+    for (let run = 0; run < 6; run++) {
+      readings.push(await pressAndWait('.mini [aria-label="Nächster Monat"]'))
+    }
+    report.monthJump = {
+      medianMs: Math.round(median(readings)),
+      maxMs: Math.round(Math.max(...readings)),
+    }
+
+    expect(median(readings)).toBeLessThan(LIMITS_MS.monthJump)
   })
 
   it('misst je Kalender einzeln, was Thunderbird für eine Woche braucht', async () => {

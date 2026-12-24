@@ -23,11 +23,18 @@ const overlaps = (item: Item, startMs: number, endMs: number): boolean =>
   item.startMs < endMs &&
   ((item.endMs ?? item.startMs) > startMs || item.startMs >= startMs)
 
+/** Ein laufendes Lesen: die erste und die letzte Woche, die es holt */
+interface Running {
+  first: number
+  last: number
+  done: Promise<void>
+}
+
 export class ViewCache {
   private readonly weeks = new Map<number, Week>()
   /** Wochen, die seit dem Start wirklich aus Thunderbird gelesen wurden */
   private readonly fresh = new Set<number>()
-  private readonly pending = new Map<number, Promise<void>>()
+  private readonly pending = new Map<number, Running>()
   /** Je Woche und Kalender: Nummer der Anfrage, deren Antwort dort liegt */
   private readonly stamps = new Map<string, number>()
   private readonly failed = new Map<string, string>()
@@ -44,8 +51,12 @@ export class ViewCache {
     return true
   }
 
-  /** Sorgt dafür, dass der Zeitraum gelesen ist; liest nur die Wochen, die fehlen */
-  async ensure(startMs: number, endMs: number): Promise<void> {
+  /**
+   * Sorgt dafür, dass der Zeitraum gelesen ist; liest nur die Wochen, die fehlen.
+   * @param alone Für den sichtbaren Zeitraum: Er wartet nie auf ein laufendes grösseres Lesen
+   *   (Monatsleiste, Vorrat), sondern liest seine Wochen für sich.
+   */
+  async ensure(startMs: number, endMs: number, alone = false): Promise<void> {
     const waits: Promise<void>[] = []
     let span: number[] = []
     const flush = () => {
@@ -53,15 +64,18 @@ export class ViewCache {
       span = []
       const [first, last] = [weeks[0], weeks.at(-1)]
       if (first === undefined || last === undefined) return
-      const load = this.load(weeks, first, addDays(last, 7))
-      for (const week of weeks) this.pending.set(week, load)
-      waits.push(load)
+      const running: Running = { first, last, done: Promise.resolve() }
+      for (const week of weeks) this.pending.set(week, running)
+      running.done = this.load(weeks, first, addDays(last, 7), running)
+      waits.push(running.done)
     }
+    const firstWeek = startOfWeek(startMs)
     for (const week of this.weekStarts(startMs, endMs)) {
       const running = this.pending.get(week)
-      if (this.fresh.has(week) || running) {
+      const isJoined = running && (!alone || (running.first >= firstWeek && running.last < endMs))
+      if (this.fresh.has(week) || isJoined) {
         flush()
-        if (running) waits.push(running)
+        if (isJoined) waits.push(running.done)
       } else span.push(week)
     }
     flush()
@@ -69,7 +83,12 @@ export class ViewCache {
     this.trim(startMs, endMs)
   }
 
-  private async load(weeks: number[], startMs: number, endMs: number): Promise<void> {
+  private async load(
+    weeks: number[],
+    startMs: number,
+    endMs: number,
+    running: Running,
+  ): Promise<void> {
     const ticket = ++this.ticket
     try {
       const results = await this.read(startMs, endMs)
@@ -84,7 +103,8 @@ export class ViewCache {
       }
       this.store(results, weeks, ticket)
     } finally {
-      for (const week of weeks) this.pending.delete(week)
+      // Ein Lesen des sichtbaren Zeitraums kann die Woche inzwischen übernommen haben
+      for (const week of weeks) if (this.pending.get(week) === running) this.pending.delete(week)
     }
   }
 

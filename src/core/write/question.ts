@@ -25,9 +25,43 @@ export interface Answer {
   notify?: boolean
 }
 
-function notifyKind(item: Item, calendar: Calendar | undefined, operation: Operation) {
+/** Nur was sich hier ändert, geht die Eingeladenen etwas an; eine Erinnerung etwa nicht */
+const CONCERNS_GUESTS: ReadonlySet<string> = new Set<keyof ItemChanges>([
+  'title',
+  'startMs',
+  'endMs',
+  'isAllDay',
+  'location',
+  'descriptionText',
+  'descriptionHtml',
+])
+const COMPLETION: ReadonlySet<string> = new Set<keyof ItemChanges>([
+  'isCompleted',
+  'percentComplete',
+])
+
+/** Die Eingeladenen ohne den User selbst, der als Organisator oft mit auf der Liste steht */
+const guestsOf = (item: Item) => item.attendees.filter((attendee) => !attendee.isOrganizer)
+
+/**
+ * Abhaken gilt bei einem Vorkommen einer Serie immer nur für dieses, ohne Frage: Alle Vorkommen
+ * auf einmal zu erledigen will niemand.
+ */
+export function impliedScope(item: Item, changes: ItemChanges | undefined): SeriesScope | null {
+  const keys = Object.keys(changes ?? {})
+  const isOccurrence = item.isSeries && item.recurrenceId !== null
+  return isOccurrence && keys.length > 0 && keys.every((key) => COMPLETION.has(key)) ? 'this' : null
+}
+
+function notifyKind(
+  item: Item,
+  calendar: Calendar | undefined,
+  operation: Operation,
+  changes: ItemChanges | undefined,
+) {
   if (item.type !== 'event') return null
-  const hasGuests = item.attendees.length > 0
+  if (changes && !Object.keys(changes).some((key) => CONCERNS_GUESTS.has(key))) return null
+  const hasGuests = guestsOf(item).length > 0
   const asOrganizer = hasGuests && (item.isOrganizer || operation === 'create')
   const asGuest = operation === 'delete' && item.isInvitation
   if (!asOrganizer && !asGuest) return null
@@ -35,14 +69,22 @@ function notifyKind(item: Item, calendar: Calendar | undefined, operation: Opera
   return asOrganizer ? 'ask' : 'decline'
 }
 
-/** `null`: Es gibt nichts zu fragen, gespeichert wird sofort. */
+/**
+ * @param changes Beim Ändern: was sich ändert. Ohne Angabe gilt, dass es die Eingeladenen betrifft.
+ * @returns `null`: Es gibt nichts zu fragen, gespeichert wird sofort.
+ */
 export function questionFor(
   item: Item,
   calendar: Calendar | undefined,
   operation: Operation,
+  changes?: ItemChanges,
 ): Question | null {
-  const askScope = operation !== 'create' && item.isSeries && item.recurrenceId !== null
-  const notify = notifyKind(item, calendar, operation)
+  const askScope =
+    operation !== 'create' &&
+    item.isSeries &&
+    item.recurrenceId !== null &&
+    !impliedScope(item, changes)
+  const notify = notifyKind(item, calendar, operation, changes)
   if (!askScope && !notify) return null
   return {
     operation,
@@ -50,7 +92,7 @@ export function questionFor(
     calendarName: calendar?.name ?? '',
     askScope,
     notify,
-    guestCount: item.attendees.length,
+    guestCount: guestsOf(item).length,
   }
 }
 

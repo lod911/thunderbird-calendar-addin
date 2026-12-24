@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
-import { defaultCalendarId, listedCalendars, visibleItems, writableCalendars } from './choice'
+import {
+  defaultCalendarId,
+  inheritedHiddenIds,
+  listedCalendars,
+  visibleItems,
+  writableCalendars,
+} from './choice'
 
 const work = calendar({ id: 'work', name: 'Arbeit' })
 const home = calendar({ id: 'home', name: 'Privat' })
@@ -41,6 +47,26 @@ describe('Kalender für neue Einträge', () => {
 
   it('fehlt, wenn sich kein Kalender beschreiben lässt', () => {
     expect(defaultCalendarId([holidays, off], null)).toBeNull()
+  })
+})
+
+describe('Haken beim allerersten Start (V95)', () => {
+  it('übernimmt, was in Thunderbirds eigenem Kalender abgewählt ist', () => {
+    const calendars = [work, { ...home, isShownInThunderbird: false }, holidays]
+
+    expect(inheritedHiddenIds(calendars, [])).toEqual(['home'])
+  })
+
+  it('behält, was hier schon abgewählt wurde, und nennt nichts doppelt', () => {
+    const calendars = [work, { ...home, isShownInThunderbird: false }]
+
+    expect(inheritedHiddenIds(calendars, ['work', 'home'])).toEqual(['work', 'home'])
+  })
+
+  it('blendet nichts aus, wenn Thunderbird nichts dazu sagt', () => {
+    const { isShownInThunderbird: _, ...old } = work
+
+    expect(inheritedHiddenIds([old as typeof work], [])).toEqual([])
   })
 })
 

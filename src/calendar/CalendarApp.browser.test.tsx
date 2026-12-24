@@ -18,6 +18,17 @@ describe('Gerüst des Kalender-Tabs', () => {
     ])
   })
 
+  it('trennt den Bereich «Heute» sichtbar vom Knopf, der zu heute springt (V111)', async () => {
+    app = await renderApp()
+
+    const jump = app.$('.tb .nav-today')
+    expect(jump?.getAttribute('title')).toBe('Zu heute springen')
+    expect(jump?.previousElementSibling?.classList.contains('tbsep')).toBe(true)
+    expect(jump?.previousElementSibling?.previousElementSibling?.getAttribute('aria-label')).toBe(
+      'Bereich',
+    )
+  })
+
   it('öffnet den eingestellten Startbereich', async () => {
     app = await renderApp({ settings: { startArea: 'today' } })
 

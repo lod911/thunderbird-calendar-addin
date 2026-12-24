@@ -11,6 +11,7 @@
   "areaEmpty": { "message": "Dieser Bereich ist in dieser Testfassung noch leer." },
 
   "navToday": { "message": "Heute" },
+  "navTodayHint": { "message": "Zu heute springen" },
   "navBack": { "message": "Zurück" },
   "navForward": { "message": "Weiter" },
   "viewGroupLabel": { "message": "Ansicht" },
@@ -47,9 +48,18 @@
   "toastClose": { "message": "Meldung schliessen" },
   "toastNotified": { "message": " · Eingeladene benachrichtigt" },
   "saveFailed": {
-    "message": "«$1» liess sich nicht speichern und steht wieder am alten Ort. ($2)"
+    "message": "«$1» liess sich nicht speichern; die Änderung ist zurückgenommen. ($2)"
   },
   "dragOverlaps": { "message": " · überschneidet: $1" },
+  "typeEvent": { "message": "Termin" },
+  "typeTask": { "message": "Aufgabe" },
+  "whenUnscheduled": { "message": "ungeplant" },
+  "dropPickDay": { "message": "Tag wählen" },
+  "dropPickTime": { "message": "Zeit wählen" },
+  "toastMoved": { "message": "Verschoben auf $1" },
+  "toastPlanned": { "message": "Geplant auf $1" },
+  "toastUnplanned": { "message": "Wieder ungeplant: $1" },
+  "toastResized": { "message": "Dauer geändert: $1" },
   "askNotifyTitle": { "message": "Eingeladene benachrichtigen?" },
   "askNotifyChange": {
     "message": "Du hast zu «$1» $2 Personen eingeladen. Sollen sie eine Mail mit der Änderung erhalten?"
@@ -102,6 +112,26 @@
   "pickStandardTime": { "message": "Standardzeit $1" },
   "pickAllDay": { "message": "Ganztägig" },
   "pickFree": { "message": "frei $1–$2" },
+  "pickHintEnd": { "message": "Klick auf den letzten Tag des Termins." },
+  "pickHintStep1": {
+    "message": "Schritt 1 von 2: Klick auf den Tag. Danach wählst du die Uhrzeit."
+  },
+  "pickHintStep1Months": {
+    "message": "Schritt 1 von 2: Klick auf den Tag. Je dunkler, desto mehr Termine. Danach wählst du die Uhrzeit."
+  },
+  "pickHintDate": {
+    "message": "Klick auf einen Tag wählt das Datum. Für die Uhrzeit auf «Woche» oder «Tag» wechseln."
+  },
+  "pickHintDateMonths": {
+    "message": "Klick auf einen Tag wählt das Datum. Je dunkler, desto mehr Termine. Für die Uhrzeit auf «Woche» oder «Tag» wechseln."
+  },
+  "pickHintSet": {
+    "message": "Grün ist frei ($1 bis $2). Klick auf eine Uhrzeit setzt den Eintrag dorthin."
+  },
+  "pickHintStep2": { "message": "Schritt 2 von 2: $1" },
+  "pickHintChoose": {
+    "message": "Grün ist frei ($1 bis $2). Klick auf eine Uhrzeit wählt Tag und Zeit, Klick auf den Tag oder in die Zeile «ganztägig» nur den Tag."
+  },
   "monthMore": { "message": "+$1 weitere" },
   "monthShowWeek": { "message": "Woche dieses Tages öffnen" },
   "calendarsUnreadable": {

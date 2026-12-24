@@ -150,6 +150,21 @@ describe('Monat', () => {
     expect(app.text('.mow .mc[data-date="2027-01-13"] .more')).toBe(`+${4 - bars.length} weitere`)
   })
 
+  it('zeigt auch in einem niedrigen Fenster alle sechs Wochen eines langen Monats (V97)', async () => {
+    app = await renderApp({ height: 560 })
+    await view('month')
+    // Der Mai 2027 beginnt an einem Samstag und braucht sechs Wochen
+    for (let step = 0; step < 4; step += 1) await app.click('.tb [aria-label="Weiter"]')
+    await app.settled()
+
+    expect(app.text('.tb .ttl')).toBe('Mai 2027')
+    const rows = app.$$('.mow').map((row) => row.getBoundingClientRect())
+    const frame = app.$('.mows')?.getBoundingClientRect()
+    expect(rows.length).toBe(6)
+    expect(Math.round(rows.at(-1)?.bottom ?? 0)).toBeLessThanOrEqual(Math.round(frame?.bottom ?? 0))
+    expect(app.$('.mow .mc[data-date="2027-06-06"] .n')).not.toBeNull()
+  })
+
   it('öffnet mit «weitere» die Woche dieses Tages', async () => {
     app = await renderApp({
       items: [1, 2, 3, 4, 5].map((n) => allDay(`e${n}`, 20, 21)),

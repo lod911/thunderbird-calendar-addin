@@ -5,6 +5,7 @@ import type { Item, ItemChanges } from '../core/calendar/types'
 import { itemKey } from '../core/view-cache/view-cache'
 import {
   type Answer,
+  impliedScope,
   type Question,
   questionFor,
   undoChanges,
@@ -88,7 +89,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     async (item: Item, changes: ItemChanges, message: string): Promise<boolean> => {
       const failed = (error: unknown) =>
         toast(t('saveFailed', item.title, errorText(error)), { isError: true })
-      const question = questionFor(item, store.calendar(item.calendarId), 'change')
+      const question = questionFor(item, store.calendar(item.calendarId), 'change', changes)
       let answer: Answer = {}
       if (question) {
         setPending({ ...item, ...changes })
@@ -97,7 +98,8 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         if (!given) return false
         answer = given
       }
-      const options = writeOptions(question, answer)
+      const scope = impliedScope(item, changes)
+      const options = { ...writeOptions(question, answer), ...(scope && { scope }) }
       try {
         const saved = await store.modify(item, changes, options)
         if (wasNotified(question, answer)) {

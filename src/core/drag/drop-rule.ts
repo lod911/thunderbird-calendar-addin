@@ -1,9 +1,16 @@
 // Loslass-Regel «Wo man loslässt, entscheidet»: was ein Ziel beim Ziehen aus einem Eintrag macht.
 import type { Item, ItemChanges } from '../calendar/types'
-import { describeWhen, formatMinutes, formatTime } from '../format/format'
+import { describeWhen, formatMinutes, formatTime, type Translate } from '../format/format'
 import { isBar, isScheduled } from '../layout/day-grid'
 import type { DefaultStart } from '../settings/settings'
-import { atMinutes, dayDiff, MINUTE_MS, minutesOfDay, startOfDay } from '../time/days'
+import {
+  atMinutes,
+  dayDiff,
+  MINUTE_MS,
+  MINUTES_PER_DAY,
+  minutesOfDay,
+  startOfDay,
+} from '../time/days'
 import { addDays } from '../time/week'
 import { itemKey } from '../view-cache/view-cache'
 
@@ -38,20 +45,34 @@ export type DropResult =
 const EVENT_MINUTES = 60
 const TASK_MINUTES = 30
 
-/** Dauer in Minuten, die der Eintrag auf einer Uhrzeit bekommt */
+/**
+ * Dauer in Minuten, die der Eintrag auf einer Uhrzeit bekommt. Ein Termin mit Uhrzeit behält
+ * seine Dauer, auch über mehrere Tage: Ziehen kürzt nie still.
+ */
 export function dropDuration(item: Item): number {
   const fallback = item.type === 'task' ? TASK_MINUTES : EVENT_MINUTES
-  if (!isScheduled(item) || isBar(item)) return fallback
+  if (!isScheduled(item) || item.isAllDay) return fallback
   const minutes = Math.round((item.endMs - item.startMs) / MINUTE_MS)
   return minutes > 0 ? minutes : fallback
 }
 
+/** Der späteste Beginn im Raster: So endet der Eintrag noch am selben Tag, wenn er das kann */
+export const lastStartMinute = (durationMinutes: number): number =>
+  MINUTES_PER_DAY - (durationMinutes < MINUTES_PER_DAY ? durationMinutes : SNAP_MINUTES)
+
 const defaultStart = (item: Item, defaults: DropDefaults): DefaultStart =>
   item.type === 'task' ? defaults.taskStart : defaults.eventStart
 
-/** Ganztägige Einträge behalten ihre Länge in Tagen */
-const allDayLength = (item: Item): number =>
-  item.isAllDay && isScheduled(item) ? Math.max(1, dayDiff(item.endMs, item.startMs)) : 1
+/**
+ * So viele Tage belegt der Eintrag in der Zeile «ganztägig». Ganztägiges behält seine Länge; ein
+ * Termin mit Uhrzeit ab 24 Stunden zählt jeden Tag, den er berührt.
+ */
+function allDayLength(item: Item): number {
+  if (!isScheduled(item)) return 1
+  if (item.isAllDay) return Math.max(1, dayDiff(item.endMs, item.startMs))
+  if (!isBar(item)) return 1
+  return dayDiff(item.endMs - 1, item.startMs) + 1
+}
 
 function onDay(item: Item, dayMs: number, defaults: DropDefaults, grabDays: number): ItemChanges {
   if (isScheduled(item) && item.isAllDay) {
@@ -59,7 +80,7 @@ function onDay(item: Item, dayMs: number, defaults: DropDefaults, grabDays: numb
     return { startMs, endMs: addDays(startMs, allDayLength(item)) }
   }
   if (isScheduled(item)) {
-    const startMs = atMinutes(dayMs, minutesOfDay(item.startMs))
+    const startMs = atMinutes(addDays(dayMs, -grabDays), minutesOfDay(item.startMs))
     return { startMs, endMs: startMs + (item.endMs - item.startMs) }
   }
   const start = defaultStart(item, defaults)
@@ -113,29 +134,36 @@ export function applyDrop(
   return isSame ? null : { changes }
 }
 
-/** Zusatz zum Titel im Etikett am Mauszeiger */
-export function dropLabel(item: Item, target: DropTarget | null, defaults: DropDefaults): string {
-  if (!target) return ''
+function labelText(item: Item, target: DropTarget, defaults: DropDefaults, t: Translate): string {
   switch (target.kind) {
     case 'time':
       return ''
     case 'allday':
-      return ' · ganztägig'
+      return t('allDay')
     case 'mini':
-      return ' · Tag wählen'
+      return t('dropPickDay')
     case 'miniday':
-      return ' · Zeit wählen'
+      return t('dropPickTime')
     case 'backlog':
-      return item.type === 'task' ? ' · ungeplant' : ''
+      return item.type === 'task' ? t('whenUnscheduled') : ''
     default: {
-      if (isScheduled(item)) {
-        return item.isAllDay ? ' · ganztägig' : ` · ${formatTime(item.startMs)}`
-      }
-      if (target.kind === 'daycol') return ' · Zeit wählen'
+      if (isScheduled(item)) return item.isAllDay ? t('allDay') : formatTime(item.startMs)
+      if (target.kind === 'daycol') return t('dropPickTime')
       const start = defaultStart(item, defaults)
-      return start === 'allDay' ? ' · ganztägig' : ` · ${formatMinutes(start)}`
+      return start === 'allDay' ? t('allDay') : formatMinutes(start)
     }
   }
+}
+
+/** Zusatz zum Titel im Etikett am Mauszeiger */
+export function dropLabel(
+  item: Item,
+  target: DropTarget | null,
+  defaults: DropDefaults,
+  t: Translate,
+): string {
+  const text = target ? labelText(item, target, defaults, t) : ''
+  return text && ` · ${text}`
 }
 
 /** Termine, die zwischen `startMs` und `endMs` liegen; `moving` selbst zählt nicht */
@@ -155,8 +183,8 @@ export function overlapping(items: Item[], moving: Item, startMs: number, endMs:
 }
 
 /** Meldung nach einer Änderung der Zeit */
-export function describeChange(item: Item, changes: ItemChanges): string {
+export function describeChange(item: Item, changes: ItemChanges, t: Translate): string {
   const next = { ...item, ...changes }
-  if (next.startMs === null) return `Wieder ungeplant: ${item.title}`
-  return `${item.startMs === null ? 'Geplant auf' : 'Verschoben auf'} ${describeWhen(next)}`
+  if (next.startMs === null) return t('toastUnplanned', item.title)
+  return t(item.startMs === null ? 'toastPlanned' : 'toastMoved', describeWhen(next, t))
 }
