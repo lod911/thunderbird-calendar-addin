@@ -2,10 +2,11 @@
 // Zeichenformat, Listen, Tabellen und Zwischenablage. Jedes Add-in baut seine eigene Leiste
 // darauf; dieser Einstieg nennt, was es dafür braucht.
 //
-// Der Ordner steht für sich: kein Paket, kein Zugriff nach aussen (boundary.test.ts).
+// Der Ordner steht für sich: kein Paket, kein Zugriff nach aussen
+// (tests/build/editor-module.test.ts).
 
 /** Stand des Bausteins; steigt mit jeder Änderung, die ein anderes Add-in betrifft */
-export const EDITOR_MODULE_VERSION = '1.0.0'
+export const EDITOR_MODULE_VERSION = '1.1.0'
 
 export { cleanClipboardHtml } from './editing/clipboard'
 export { firstCaretPoint } from './editing/delete-range'
@@ -19,10 +20,12 @@ export {
   cellContext,
   handleCellKey,
   moveToNextCell,
+  pasteTable,
 } from './table/cell-selection'
 export { createTable } from './table/content'
 export { applyLayout, DEFAULT_LAYOUT } from './table/layouts'
 export {
+  caretInCell,
   deleteColumns,
   deleteRows,
   deleteTable,

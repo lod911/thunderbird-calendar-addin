@@ -175,6 +175,24 @@ describe('calendarData: ändern', () => {
       reminders: [{ minutesBefore: 30 }, { minutesBefore: 1440 }],
     })
     expect(item.descriptionText).toContain('Mit Nachdruck')
+    // Thunderbird liest ALTREP, Outlook liest X-ALT-DESC, alle anderen den Text (V35)
+    const unfolded = async () =>
+      ((await client.storedIcs(calendarId, 'termin')) ?? '').replace(/\r?\n[ \t]/g, '')
+    const formatted = await unfolded()
+    expect(formatted).toMatch(/^DESCRIPTION;ALTREP="data:text\/html,[^"]+":Mit Nachdruck/m)
+    expect(formatted).toMatch(/^X-ALT-DESC;FMTTYPE=text\/html:<p>Mit <b>Nachdruck<\/b><\/p>$/m)
+
+    const plain = await call<Item>(
+      'modifyItem',
+      ref('termin'),
+      { descriptionText: 'Nur Text' },
+      'all',
+    )
+    expect(plain.descriptionText).toBe('Nur Text')
+    const unformatted = await unfolded()
+    expect(unformatted).toMatch(/^DESCRIPTION:Nur Text$/m)
+    expect(unformatted).not.toContain('X-ALT-DESC')
+    expect(unformatted).not.toContain('ALTREP')
 
     const cleared = await call<Item>(
       'modifyItem',

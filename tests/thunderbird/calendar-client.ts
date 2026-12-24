@@ -191,6 +191,51 @@ export class CalendarClient {
     `)
   }
 
+  /**
+   * Tippt mit echten Tastendrücken in das Element (WebDriver-Tastenwerte); `held` bleibt dabei
+   * gedrückt, z. B. Control. Der Cursor bleibt, wo er ist, wenn das Element schon den Fokus hat.
+   */
+  async type(selector: string, keys: string[], held?: string): Promise<void> {
+    await this.chrome(`
+      const win = Services.wm.getMostRecentWindow('mail:3pane');
+      win.focus();
+      win.document.getElementById('tabmail').currentTabInfo.browser.focus();
+    `)
+    await this.page(`
+      const selector = ${JSON.stringify(selector)};
+      const el = content.document.querySelector(selector);
+      if (!el) throw new Error('Nicht gefunden: ' + selector);
+      el.focus();
+    `)
+    const presses = keys.flatMap((value) => [
+      { type: 'keyDown', value },
+      { type: 'keyUp', value },
+    ])
+    const actions = held
+      ? [{ type: 'keyDown', value: held }, ...presses, { type: 'keyUp', value: held }]
+      : presses
+    await this.thunderbird.marionette.send('WebDriver:PerformActions', {
+      actions: [{ type: 'key', id: 'tastatur', actions }],
+    })
+    await this.thunderbird.marionette.send('WebDriver:ReleaseActions')
+    // Die Tasten laufen über einen anderen Prozess; kurz warten, bis sie verarbeitet sind
+    await this.chrome('await new Promise((r) => setTimeout(r, 300));')
+  }
+
+  /** Rollt das Element ins Bild, damit ein Bildschirmfoto es zeigt */
+  show(selector: string): Promise<void> {
+    return this.page(
+      `content.document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'end' })`,
+    )
+  }
+
+  /** Das HTML im Innern des ersten Elements, auf das der Selektor passt */
+  html(selector: string): Promise<string> {
+    return this.page(
+      `return content.document.querySelector(${JSON.stringify(selector)})?.innerHTML ?? ''`,
+    )
+  }
+
   /** Was in den Eingabefeldern steht, auf die der Selektor passt */
   values(selector: string): Promise<string[]> {
     return this.page(

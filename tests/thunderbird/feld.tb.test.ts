@@ -14,6 +14,9 @@ const today = startOfDay(Date.now())
 const monday = startOfWeek(today)
 const tomorrow = addDays(today, 1)
 const panel = (name: string) => `.panel [data-f="${name}"]`
+/** Tastenwerte von WebDriver */
+const CONTROL = '\uE009'
+const TAB = '\uE004'
 
 const itemsOf = (results: CalendarItems[]) =>
   results.find((result) => result.calendarId === calendarId)?.items ?? []
@@ -135,6 +138,50 @@ describe('Seitliches Feld im echten Thunderbird', () => {
       location: 'Zimmer 3',
     })
     expect(await toast()).toMatch(/^In Aufgabe umgewandelt: Sitzung · .+, 13:30$/)
+  })
+
+  it('schreibt eine formatierte Beschreibung mit Tabelle; Thunderbird und Outlook können sie lesen', async () => {
+    const description = panel('description')
+    await client.press('.blk[data-item="kunde"]')
+    await client.waitForElements('.panel .desc .dtb.main')
+
+    await client.type(description, [...'Bitte '])
+    await client.type(description, ['b'], CONTROL)
+    await client.type(description, [...'heute'])
+    expect(await client.html(description)).toBe('<p>Bitte <strong>heute</strong></p>')
+    expect(await client.texts('.panel .desc .hint')).toEqual([
+      'Formatierung ist in Thunderbird und Outlook sichtbar, andere Apps zeigen reinen Text.',
+    ])
+
+    await client.click('.panel .desc [data-cmd="table"]')
+    await client.waitForElements('.panel .desc .dtb.tbl')
+    await client.type(description, ['A', TAB, 'B'])
+    expect(await client.texts(`${description} table tr:first-child > *`)).toEqual(['A', 'B', ''])
+    await client.show('.panel .desc')
+    await client.screenshot('feld-beschreibung.png')
+    await client.click('.panel [data-act="save"]')
+
+    const saved = await client.waitFor('Beschreibung gespeichert', async () => {
+      const item = await stored('kunde')
+      return item?.descriptionHtml.includes('<table') ? item : undefined
+    })
+    expect(saved.descriptionHtml).toContain('<strong>heute</strong>')
+    expect(saved.descriptionText).toContain('Bitte heute')
+    const ics = ((await client.storedIcs(calendarId, 'kunde')) ?? '').replace(/\r?\n[ \t]/g, '')
+    expect(ics).toMatch(/^DESCRIPTION;ALTREP="data:text\/html,/m)
+    expect(ics).toMatch(/^X-ALT-DESC;FMTTYPE=text\/html:<p>Bitte <strong>heute<\/strong><\/p>/m)
+    await closed()
+
+    await client.setDark(true)
+    await client.press('.blk[data-item="kunde"]')
+    await client.waitForElements('.panel .desc .dtb.main')
+    expect(await client.texts(`${description} strong`)).toEqual(['heute'])
+    expect(await client.texts(`${description} table tr:first-child > *`)).toEqual(['A', 'B', ''])
+    await client.show('.panel .desc')
+    await client.screenshot('feld-beschreibung-dunkel.png')
+    await client.click('.panel [data-act="cancel"]')
+    await client.setDark(false)
+    await closed()
   })
 
   it('zeigt das Feld für einen neuen Termin auch im dunkeln Farbschema', async () => {

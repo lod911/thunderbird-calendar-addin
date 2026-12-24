@@ -29,6 +29,10 @@ const PATHS = {
   lock: 'M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3',
   warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 5v4h-4M20 12a8 8 0 0 1-14 5l-2-2M4 19v-4h4',
+  olist: 'M10 6h10M10 12h10M10 18h10M4 5l1.5-1v4M4 8h3M4 14.5a1.5 1.5 0 1 1 2.6 1L4 18h3',
+  clear: 'M6 5h12M12 5l-2 14M8 19h4M15 15l5 5M20 15l-5 5',
+  undo: 'M9 7l-5 4 5 4M4 11h10a5 5 0 0 1 0 10h-3',
+  redo: 'M15 7l5 4-5 4M20 11H10a5 5 0 0 0 0 10h3',
 } as const
 
 export type IconName = keyof typeof PATHS

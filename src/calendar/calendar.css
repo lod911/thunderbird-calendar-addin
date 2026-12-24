@@ -1249,14 +1249,160 @@ body.dragging * {
   outline: none;
 }
 
-.panel textarea.note {
+/* Beschreibung: kleine Leiste über dem Text (K3.3) */
+.desc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.desc .dtb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.desc .tbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.desc .tbtn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.desc .tbtn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.desc .tbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.desc .tbtn svg.i {
+  width: 16px;
+  height: 16px;
+}
+
+.desc .ltr {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.desc .ltr.bold {
+  font-weight: 700;
+}
+
+.desc .ltr.italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+.desc .ltr.underline {
+  text-decoration: underline;
+}
+
+.desc .dtb .sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line);
+}
+
+.desc .dtb.tbl .tbtn {
+  border-color: var(--line);
+}
+
+.panel .note.rich {
+  position: relative;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   padding: 6px 8px;
   min-height: 96px;
-  width: 100%;
-  resize: vertical;
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.panel .note.rich:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.panel .note.rich[aria-readonly="true"] {
+  cursor: default;
+}
+
+.panel .note.rich.empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.panel .note.rich > :first-child {
+  margin-top: 0;
+}
+
+.panel .note.rich > :last-child {
+  margin-bottom: 0;
+}
+
+.panel .note.rich p {
+  margin: 0 0 4px;
+}
+
+.panel .note.rich ul,
+.panel .note.rich ol {
+  margin: 0 0 4px;
+  padding-left: 22px;
+}
+
+.panel .note.rich table {
+  border-collapse: collapse;
+  margin: 4px 0;
+}
+
+.panel .note.rich td,
+.panel .note.rich th {
+  padding: 2px 6px;
+  vertical-align: top;
+}
+
+/* Eine eigene Hintergrundfarbe (Tabellenkopf, fremdes HTML) ist hell gedacht: dunkle Schrift,
+   auch im dunkeln Farbschema */
+.panel .note.rich [style*="background"] {
+  color: #1f2328;
+}
+
+.panel .note.rich a {
+  color: var(--accent);
+}
+
+/* Ein ruhiger Hinweis, kein Warnkasten (V35) */
+.desc .hint {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  line-height: 1.35;
 }
 
 .panel .fld > input[type="text"],

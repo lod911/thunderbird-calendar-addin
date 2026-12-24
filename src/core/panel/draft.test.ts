@@ -4,6 +4,7 @@ import type { Attendee } from '../calendar/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import {
   type DraftContext,
+  descriptionReplaced,
   draftAsItem,
   draftChanges,
   draftItem,
@@ -413,6 +414,44 @@ describe('Speichern aus dem Feld', () => {
     })
   })
 
+  it('legt eine unformatierte Beschreibung als Text an, eine formatierte auch als HTML', () => {
+    const draft = { ...newDraft('task', context()), title: 'Belege' }
+    const plain = {
+      ...draft,
+      descriptionHtml: '<p>Eins</p><p>Zwei</p>',
+      descriptionText: 'Eins\nZwei',
+    }
+    const bold = { ...draft, descriptionHtml: '<p><b>Eins</b></p>', descriptionText: 'Eins' }
+
+    expect(draftItem(plain)).toMatchObject({ descriptionText: 'Eins\nZwei' })
+    expect(draftItem(plain)).not.toHaveProperty('descriptionHtml')
+    expect(draftItem(bold)).toMatchObject({ descriptionHtml: '<p><b>Eins</b></p>' })
+    expect(draftItem(bold)).not.toHaveProperty('descriptionText')
+  })
+
+  it('ändert die Beschreibung als Text, solange sie nicht formatiert ist', () => {
+    const draft = draftOf(item({ descriptionText: 'Alt', descriptionHtml: '<p>Alt</p>' }))
+
+    expect(
+      draftChanges({ ...draft, descriptionHtml: '<p>Neu</p>', descriptionText: 'Neu' }).changes,
+    ).toEqual({ descriptionText: 'Neu' })
+    expect(
+      draftChanges({ ...draft, descriptionHtml: '<p><i>Neu</i></p>', descriptionText: 'Neu' })
+        .changes,
+    ).toEqual({ descriptionHtml: '<p><i>Neu</i></p>' })
+    expect(draftChanges({ ...draft, descriptionHtml: '', descriptionText: '' }).changes).toEqual({
+      descriptionText: '',
+    })
+  })
+
+  it('nimmt einer Beschreibung die Formatierung, wenn der User sie entfernt hat', () => {
+    const draft = draftOf(item({ descriptionText: 'Alt', descriptionHtml: '<p><b>Alt</b></p>' }))
+
+    expect(
+      draftChanges({ ...draft, descriptionHtml: '<p>Alt</p>', descriptionText: 'Alt' }).changes,
+    ).toEqual({ descriptionText: 'Alt' })
+  })
+
   it('lässt eine Wiederholung nie vor dem Beginn enden', () => {
     const draft = draftOf(item({ startMs: at(14, 10), endMs: at(14, 11) }))
 
@@ -453,5 +492,36 @@ describe('Der Eintrag ändert sich, während das Feld offen ist', () => {
     const draft = newDraft('event', context())
 
     expect(rebased(draft, moved)).toBe(draft)
+  })
+
+  it('gibt bei der Beschreibung der neueren Fassung von anderswo den Vorrang', () => {
+    const elsewhere = {
+      ...before,
+      descriptionText: 'Von anderswo',
+      descriptionHtml: '<p>Von anderswo</p>',
+    }
+    const draft = {
+      ...draftOf(before),
+      descriptionText: 'Von mir',
+      descriptionHtml: '<p>Von mir</p>',
+    }
+
+    expect(descriptionReplaced(draft, elsewhere)).toBe(true)
+    expect(rebased(draft, elsewhere)).toMatchObject({
+      descriptionText: 'Von anderswo',
+      descriptionHtml: '<p>Von anderswo</p>',
+    })
+  })
+
+  it('behält die eigene Beschreibung, wenn sich anderswo etwas anderes geändert hat', () => {
+    const draft = {
+      ...draftOf(before),
+      descriptionText: 'Von mir',
+      descriptionHtml: '<p>Von mir</p>',
+    }
+
+    expect(descriptionReplaced(draft, moved)).toBe(false)
+    expect(descriptionReplaced(draftOf(before), { ...before, descriptionText: 'Neu' })).toBe(false)
+    expect(rebased(draft, moved)).toMatchObject({ descriptionText: 'Von mir', startMs: at(15, 10) })
   })
 })

@@ -16,6 +16,7 @@ import type { Settings } from '../settings/settings'
 import { type ShiftKey, shiftDay } from '../shift/shift'
 import { atMinutes, dayDiff, MINUTE_MS, minutesOfDay, startOfDay } from '../time/days'
 import { addDays } from '../time/week'
+import { isFormatted } from './description'
 
 export interface Draft {
   /** Der Eintrag, der bearbeitet wird; `null`: ein neuer */
@@ -172,8 +173,24 @@ export function rebased(draft: Draft, fresh: Item): Draft {
   for (const key of Object.keys(now) as (keyof Draft)[]) {
     if (key !== 'item' && draft[key] === was[key]) merged[key] = now[key]
   }
+  if (describedAnew(fresh, draft.item)) {
+    merged.descriptionText = now.descriptionText
+    merged.descriptionHtml = now.descriptionHtml
+  }
   return merged as unknown as Draft
 }
+
+type Described = Pick<Item, 'descriptionText' | 'descriptionHtml'>
+
+const describedAnew = (now: Described, before: Described): boolean =>
+  now.descriptionHtml !== before.descriptionHtml || now.descriptionText !== before.descriptionText
+
+/**
+ * Hat der User die Beschreibung im Feld geändert und zugleich jemand anderswo? Dann gewinnt die
+ * neuere Fassung von anderswo, und das Feld sagt es.
+ */
+export const descriptionReplaced = (draft: Draft, fresh: Item): boolean =>
+  draft.item !== null && describedAnew(draft, draft.item) && describedAnew(fresh, draft.item)
 
 /** Der Entwurf als Eintrag, damit Raster und Overlay «Wann?» ihn zeigen können */
 export const draftAsItem = (draft: Draft): Item => ({
@@ -374,7 +391,7 @@ export function draftItem(draft: Draft): ItemDraft {
     endMs: draft.endMs,
     isAllDay: draft.isAllDay,
     ...(isEvent && draft.location ? { location: draft.location } : {}),
-    ...(draft.descriptionHtml
+    ...(isFormatted(draft.descriptionHtml)
       ? { descriptionHtml: draft.descriptionHtml }
       : draft.descriptionText
         ? { descriptionText: draft.descriptionText }
@@ -424,10 +441,10 @@ export function draftChanges(draft: Draft): DraftChanges {
   if (draft.endMs !== item.endMs) changes.endMs = draft.endMs
   if (draft.isAllDay !== item.isAllDay) changes.isAllDay = draft.isAllDay
   if (draft.type === 'event' && draft.location !== item.location) changes.location = draft.location
-  if (draft.descriptionHtml !== item.descriptionHtml) {
-    changes.descriptionHtml = draft.descriptionHtml
-  } else if (draft.descriptionText !== item.descriptionText) {
-    changes.descriptionText = draft.descriptionText
+  if (describedAnew(draft, item)) {
+    // Andere Apps zeigen nur den Text: HTML erst, wenn wirklich etwas formatiert ist
+    if (isFormatted(draft.descriptionHtml)) changes.descriptionHtml = draft.descriptionHtml
+    else changes.descriptionText = draft.descriptionText
   }
   // Mehrere Erinnerungen aus Thunderbird bleiben stehen, solange der Vorlauf im Feld gleich bleibt
   if (draft.reminderMinutes !== (item.reminders[0]?.minutesBefore ?? null)) {

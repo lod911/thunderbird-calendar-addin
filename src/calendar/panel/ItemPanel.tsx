@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { writableCalendars } from '../../core/calendar/choice'
 import type { Item, ItemType, Repeat } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
+import { htmlOfText } from '../../core/panel/description'
 import {
   type Draft,
+  descriptionReplaced,
   draftAsItem,
   draftChanges,
   draftItem,
@@ -41,6 +43,7 @@ import { useActions } from '../actions'
 import { DEFAULT_COLOR, t, useApp } from '../app-context'
 import { Icon } from '../icons'
 import { WhenPicker } from '../pick/WhenPicker'
+import { Description } from './Description'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
 
 interface Props {
@@ -81,6 +84,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const context = useDraftContext()
   const [error, setError] = useState<FieldError | null>(null)
   const [picking, setPicking] = useState<DateField | null>(null)
+  const [isReplaced, setReplaced] = useState(false)
   const root = useRef<HTMLElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const attendeesInput = useRef<HTMLInputElement>(null)
@@ -98,6 +102,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   // Fokus ins Feld, sobald es einen anderen Eintrag zeigt; nach dem Schliessen zurück
   useEffect(() => {
     const before = document.activeElement
+    setReplaced(false)
     ;(isLocked ? root.current : titleInput.current)?.focus()
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus()
@@ -107,8 +112,11 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   // Der Eintrag wurde bei offenem Feld gezogen, abgehakt oder anderswo geändert
   const fresh = item ? store.find(item) : undefined
   useEffect(() => {
-    if (fresh && fresh !== item) panel.update((current) => rebased(current, fresh), true)
-  }, [fresh, item, panel.update])
+    if (!fresh || fresh === item) return
+    // Bei der Beschreibung gewinnt die neuere Fassung von anderswo; das Feld sagt es (V35)
+    if (descriptionReplaced(draft, fresh)) setReplaced(true)
+    panel.update((current) => rebased(current, fresh), true)
+  }, [fresh, item, draft, panel.update])
 
   // Für die Warnung bei Überschneidung muss der Tag des Entwurfs gelesen sein
   const dayMs = draft.startMs === null ? null : startOfDay(draft.startMs)
@@ -519,14 +527,30 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           {field(
             'description',
             t('panelDescription'),
-            <textarea
+            <Description
               id="lk-description"
-              class="note"
-              data-f="description"
+              html={item ? item.descriptionHtml || htmlOfText(item.descriptionText) : ''}
+              loadKey={
+                item
+                  ? [
+                      item.calendarId,
+                      item.id,
+                      item.recurrenceId,
+                      item.descriptionHtml,
+                      item.descriptionText,
+                    ].join('\n')
+                  : ''
+              }
+              label={t('panelDescription')}
               placeholder={t('panelDescriptionPlaceholder')}
-              value={draft.descriptionText}
-              disabled={isLocked}
-              onInput={(event) => setField({ descriptionText: inputValue(event) })}
+              isLocked={isLocked}
+              notice={isReplaced ? t('panelDescriptionReplaced') : null}
+              onChange={(content) =>
+                setField({
+                  descriptionHtml: content ? content.html : (item?.descriptionHtml ?? ''),
+                  descriptionText: content ? content.text : (item?.descriptionText ?? ''),
+                })
+              }
             />,
           )}
         </div>

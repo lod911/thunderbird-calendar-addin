@@ -350,6 +350,21 @@ function applyRepeat(item, changes) {
 }
 
 /**
+ * Formatiert: Thunderbird liest ALTREP und schreibt die Textfassung selbst mit, Outlook liest
+ * X-ALT-DESC, alle anderen den Text. Reiner Text: Beide formatierten Fassungen fallen weg.
+ */
+function setDescription(item, html, text) {
+  item.deleteProperty('X-ALT-DESC')
+  if (!html) {
+    item.descriptionText = text ?? ''
+    return
+  }
+  item.descriptionHTML = html
+  item.setProperty('X-ALT-DESC', html)
+  item.setPropertyParameter('X-ALT-DESC', 'FMTTYPE', 'text/html')
+}
+
+/**
  * Setzt nur die genannten Felder; alles andere am Eintrag bleibt, wie es ist.
  * @param calendar Der Kalender, in dem der Eintrag liegen wird
  */
@@ -361,9 +376,8 @@ function applyChanges(item, changes, calendar = item.calendar) {
     if (changes.location) item.setProperty('LOCATION', changes.location)
     else item.deleteProperty('LOCATION')
   }
-  // Die formatierte Fassung schreibt ihre Textfassung selbst mit
-  if ('descriptionHtml' in changes) item.descriptionHTML = changes.descriptionHtml
-  else if ('descriptionText' in changes) item.descriptionText = changes.descriptionText
+  if ('descriptionHtml' in changes) setDescription(item, changes.descriptionHtml, '')
+  else if ('descriptionText' in changes) setDescription(item, '', changes.descriptionText)
   if ('reminders' in changes) applyReminders(item, changes.reminders)
   if (item.isTodo()) {
     if ('isCompleted' in changes) item.isCompleted = changes.isCompleted
@@ -581,8 +595,10 @@ function converted(old, type) {
   item.id = cal.getUUID()
   const { title, startMs, endMs, isAllDay, location } = describeItem(old)
   applyChanges(item, { title, startMs, endMs, isAllDay, location }, old.calendar)
-  if (old.getPropertyParameter('DESCRIPTION', 'ALTREP')) item.descriptionHTML = old.descriptionHTML
-  else if (old.descriptionText) item.descriptionText = old.descriptionText
+  const isFormatted =
+    old.getPropertyParameter('DESCRIPTION', 'ALTREP') || old.getProperty('X-ALT-DESC')
+  if (isFormatted) setDescription(item, old.descriptionHTML, '')
+  else if (old.descriptionText) setDescription(item, '', old.descriptionText)
   for (const alarm of old.getAlarms()) item.addAlarm(alarm.clone())
   item.setCategories(old.getCategories())
   item.priority = old.priority
