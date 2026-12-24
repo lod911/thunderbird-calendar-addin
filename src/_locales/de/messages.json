@@ -380,6 +380,15 @@
   "mailStayInMail": { "message": "$1 bleiben in der Mail" },
   "mailOpen": { "message": "Mail öffnen" },
   "mailGone": { "message": "Mail nicht mehr vorhanden" },
+  "mailOpenFailed": { "message": "Die Mail liess sich nicht öffnen. ($1)" },
+  "mailReplyFailed": { "message": "Antworten liess sich nicht öffnen. ($1)" },
+  "mailForwardFailed": { "message": "Weiterleiten liess sich nicht öffnen. ($1)" },
+  "mailNoSenderReply": {
+    "message": "Zum Antworten braucht es ein Mailkonto mit Absenderadresse."
+  },
+  "mailNoSenderForward": {
+    "message": "Zum Weiterleiten braucht es ein Mailkonto mit Absenderadresse."
+  },
   "mailExcerptRemove": { "message": "Auszug entfernen" },
   "mailExcerptRestore": { "message": "Auszug wieder einfügen" },
   "mailLinkOnlyWillBe": { "message": "Nur der Verweis auf die Mail wird gespeichert." },
@@ -396,6 +405,24 @@
   "excerptLevelFull": { "message": "Ganzer Text" },
   "excerptLevelHeaders": { "message": "Nur Absender, Datum und Betreff" },
   "excerptLevelLink": { "message": "Nur der Verweis auf die Mail" },
+  "findPreviousWeek": { "message": "Vorige Woche" },
+  "findNextWeek": { "message": "Nächste Woche" },
+  "findDuration": { "message": "Dauer" },
+  "findDurationLabel": { "message": "Dauer des Termins" },
+  "findWholeDay": { "message": "Ganzen Tag vorschlagen ($1–$2)" },
+  "findAllDay": { "message": "ganztägig: $1" },
+  "findBusy": { "message": "$1 · besetzt: $2" },
+  "findProposals": { "message": "Vorgeschlagene Zeiten" },
+  "findHow": {
+    "message": "Ein Klick setzt die gewählte Dauer, Ziehen zeichnet eine eigene Zeitspanne. Ein Klick auf den Wochentag schlägt den ganzen Tag vor ($1–$2). Grün ist frei, ein roter Rahmen heisst: dort steht schon ein Termin."
+  },
+  "findEmpty": {
+    "message": "Noch keine Zeit gewählt. Du kannst beliebig viele vorschlagen, auch über mehrere Wochen."
+  },
+  "findOverlap": { "message": "überschneidet sich mit $1" },
+  "findRemove": { "message": "Entfernen" },
+  "findRemoveSlot": { "message": "Vorschlag entfernen" },
+  "findDuplicate": { "message": "Dort steht schon ein Vorschlag." },
   "settingsExcerpt": { "message": "Auszug der Mail je Kalender" },
   "settingsExcerptLocal": {
     "message": "In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server."

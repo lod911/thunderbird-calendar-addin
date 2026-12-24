@@ -28,6 +28,7 @@ import { isFormatted } from '../../core/panel/description'
 import { t } from '../app-context'
 import { Icon, type IconName } from '../icons'
 import { isBlank, plainTextOf, safeHtml } from './description-dom'
+import { useLinkOpener } from './NoteView'
 
 export interface DescriptionContent {
   html: string
@@ -66,10 +67,14 @@ export default function Description(props: DescriptionProps) {
 }
 
 function DescriptionView({ id, html, label }: DescriptionProps) {
+  const open = useLinkOpener()
   return (
     <div class="desc">
       {/* biome-ignore lint/a11y/useSemanticElements: Ein <textarea> zeigt keine Formatierung */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Der Klick gilt nur Links */}
       <div
+        onClick={open}
+        onAuxClick={open}
         id={id}
         class="note rich"
         data-f="description"

@@ -101,6 +101,7 @@ describe('Neuer Eintrag im seitlichen Feld (E4)', () => {
           startMs: at(13),
           endMs: at(14),
           isAllDay: true,
+          reminders: [{ minutesBefore: 30 }],
         },
         {},
       ],

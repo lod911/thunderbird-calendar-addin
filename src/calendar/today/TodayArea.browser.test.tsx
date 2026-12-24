@@ -219,6 +219,95 @@ describe('Bereich Heute: der gewählte Eintrag (V41)', () => {
     expect(app.$('.hd [data-note="mail-gone"]')).toBeNull()
   })
 
+  it('zeigt die Notiz formatiert, aber ohne aktive Inhalte (V143)', async () => {
+    const rich = {
+      ...GARAGE(),
+      descriptionText: 'Betrag prüfen\n- Konto',
+      descriptionHtml:
+        '<p>Betrag <strong>prüfen</strong></p><ul><li>Konto</li></ul>' +
+        '<script>window.gefahr = 1</script><img src="https://example.com/a.png" alt="Bild">',
+    }
+    app = await today([rich])
+
+    await pick('garage')
+
+    const note = app.$('.hd [data-part="note"]')
+    expect(note?.querySelector('strong')?.textContent).toBe('prüfen')
+    expect(note?.querySelectorAll('ul li')).toHaveLength(1)
+    expect(note?.querySelector('script, img')).toBeNull()
+    expect(note?.getAttribute('contenteditable')).toBeNull()
+  })
+
+  it('öffnet einen Link der Notiz im Browser; der Tab bleibt, wo er ist', async () => {
+    const linked = {
+      ...GARAGE(),
+      descriptionHtml: '<p><a href="https://example.com/rechnung">Rechnung</a></p>',
+    }
+    app = await today([linked])
+    await pick('garage')
+
+    await app.click('.hd [data-part="note"] a')
+
+    expect(app.about.opened).toEqual(['https://example.com/rechnung'])
+    expect(app.text('.hd h2')).toBe('Rechnung Garage bezahlen')
+  })
+
+  it('zeigt eine Notiz ohne formatierte Fassung Zeile für Zeile', async () => {
+    app = await today([{ ...GARAGE(), descriptionText: 'Eins\nZwei', descriptionHtml: '' }])
+
+    await pick('garage')
+
+    expect(
+      [...(app.$('.hd [data-part="note"]')?.children ?? [])].map((line) => line.textContent),
+    ).toEqual(['Eins', 'Zwei'])
+  })
+
+  it('nennt den Grund, wenn sich das Fenster zum Verfassen nicht öffnen lässt (V142)', async () => {
+    app = await today()
+    app.mail.outcome = { status: 'failed', reason: 'Fenster gesperrt' }
+    await pick('garage')
+
+    await app.click('.hd [data-act="mail-reply"]')
+    expect(app.text('.hd [data-note="mail-problem"]')).toBe(
+      'Antworten liess sich nicht öffnen. (Fenster gesperrt)',
+    )
+
+    await app.click('.hd [data-act="mail-forward"]')
+    expect(app.text('.hd [data-note="mail-problem"]')).toBe(
+      'Weiterleiten liess sich nicht öffnen. (Fenster gesperrt)',
+    )
+
+    await app.click('.hd [data-act="mail-open"]')
+    expect(app.text('.hd [data-note="mail-problem"]')).toBe(
+      'Die Mail liess sich nicht öffnen. (Fenster gesperrt)',
+    )
+    expect(app.$('.hd [data-note="mail-gone"]')).toBeNull()
+  })
+
+  it('sagt, wenn zum Antworten ein Mailkonto mit Absenderadresse fehlt (V142)', async () => {
+    app = await today()
+    app.mail.outcome = { status: 'noSender' }
+    await pick('garage')
+
+    await app.click('.hd [data-act="mail-reply"]')
+
+    expect(app.text('.hd [data-note="mail-problem"]')).toBe(
+      'Zum Antworten braucht es ein Mailkonto mit Absenderadresse.',
+    )
+  })
+
+  it('nimmt den Satz wieder weg, sobald es geht', async () => {
+    app = await today()
+    app.mail.outcome = { status: 'noSender' }
+    await pick('garage')
+    await app.click('.hd [data-act="mail-reply"]')
+
+    app.mail.outcome = null
+    await app.click('.hd [data-act="mail-open"]')
+
+    expect(app.$('.hd [data-note="mail-problem"]')).toBeNull()
+  })
+
   it('sagt «Mail nicht mehr vorhanden», wenn sie nirgends mehr liegt', async () => {
     app = await today()
     app.mail.isGone = true

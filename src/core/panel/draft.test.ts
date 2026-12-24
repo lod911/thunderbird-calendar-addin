@@ -51,7 +51,7 @@ describe('Neuer Eintrag im seitlichen Feld', () => {
       startMs: at(13),
       endMs: at(14),
       isAllDay: true,
-      reminderMinutes: null,
+      reminderMinutes: 30,
       repeat: 'none',
     })
     expect(newDraft('event', context({ newEventStart: 540 }))).toMatchObject({
@@ -352,7 +352,11 @@ describe('Speichern aus dem Feld', () => {
   })
 
   it('lässt beim Anlegen weg, was leer ist, und Teilnehmer bei einer Aufgabe', () => {
-    const draft = { ...newDraft('task', context()), title: 'Belege', attendees: 'a@example.org' }
+    const draft = {
+      ...newDraft('task', context({ defaultReminder: null })),
+      title: 'Belege',
+      attendees: 'a@example.org',
+    }
 
     expect(draftItem(draft)).toEqual({
       calendarId: 'work',

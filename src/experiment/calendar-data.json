@@ -87,6 +87,12 @@
         ]
       },
       {
+        "name": "hasSender",
+        "type": "function",
+        "async": true,
+        "parameters": []
+      },
+      {
         "name": "getReminders",
         "type": "function",
         "async": true,

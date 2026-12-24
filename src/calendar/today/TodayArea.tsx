@@ -6,6 +6,7 @@ import type { Item, MailLink } from '../../core/calendar/types'
 import { describeChange } from '../../core/drag/drop-rule'
 import { describeWhen, formatDateLong, formatDayTitleShort } from '../../core/format/format'
 import { senderName } from '../../core/mail/excerpt'
+import { htmlOfText } from '../../core/panel/description'
 import { canComplete, reminderShifts } from '../../core/reminder/reminder'
 import type { Area } from '../../core/settings/settings'
 import { quickShift } from '../../core/shift/quick-shift'
@@ -19,6 +20,8 @@ import { type ShowRequest, t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { Icon } from '../icons'
 import { ItemPanel } from '../panel/ItemPanel'
+import { useMailAction } from '../panel/MailParts'
+import { NoteView } from '../panel/NoteView'
 import { useDraftContext, usePanel } from '../panel/panel-context'
 import { Checkbox } from '../plan/items'
 import { Sidebar } from '../side/Sidebar'
@@ -222,9 +225,7 @@ function Detail({ item, nowMs }: { item: Item; nowMs: number }) {
       {note && (
         <>
           <h3>{t('todayNote')}</h3>
-          <div class="nt note" data-part="note">
-            {note}
-          </div>
+          <NoteView part="note" html={item.descriptionHtml || htmlOfText(note)} />
         </>
       )}
       {item.mail && (
@@ -239,12 +240,9 @@ function Detail({ item, nowMs }: { item: Item; nowMs: number }) {
 
 /** Die Mail, aus der der Eintrag entstand: der gespeicherte Auszug, gesucht wird erst beim Klick */
 function OriginalMail({ link }: { link: MailLink }) {
-  const { mail } = useApp()
-  const [isGone, setGone] = useState(false)
+  const { run, note } = useMailAction(link.messageId)
   const { excerpt } = link
   const names = excerpt?.attachments.join(', ') ?? ''
-  const run = (action: (messageId: string) => Promise<boolean>) => () =>
-    void action(link.messageId).then((isFound) => setGone(!isFound))
   return (
     <div class="nt" data-part="mail">
       {excerpt && (
@@ -263,23 +261,19 @@ function OriginalMail({ link }: { link: MailLink }) {
         </>
       )}
       <div class="acts">
-        <button type="button" class="btn sm" data-act="mail-reply" onClick={run(mail.reply)}>
+        <button type="button" class="btn sm" data-act="mail-reply" onClick={run('reply')}>
           <Icon name="reply" />
           {t('mailReply')}
         </button>
-        <button type="button" class="btn sm" data-act="mail-forward" onClick={run(mail.forward)}>
+        <button type="button" class="btn sm" data-act="mail-forward" onClick={run('forward')}>
           <Icon name="fwd" />
           {t('mailForward')}
         </button>
-        <button type="button" class="btn sm" data-act="mail-open" onClick={run(mail.open)}>
+        <button type="button" class="btn sm" data-act="mail-open" onClick={run('open')}>
           <Icon name="mail" />
           {t('mailOpen')}
         </button>
-        {isGone && (
-          <span class="muted" data-note="mail-gone">
-            {t('mailGone')}
-          </span>
-        )}
+        {note}
       </div>
     </div>
   )

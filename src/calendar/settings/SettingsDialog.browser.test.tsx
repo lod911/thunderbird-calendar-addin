@@ -145,9 +145,9 @@ describe('Lasche «Allgemein»', () => {
     expect(shown('startView')).toBe('Monat')
   })
 
-  it('ohne eigene Wahl: keine Erinnerung, Termin ganztägig, Aufgabe um 08:00', async () => {
+  it('ohne eigene Wahl: Erinnerung 30 Minuten vorher (V141), Termin ganztägig, Aufgabe um 08:00', async () => {
     await opened()
-    expect(shown('defaultReminder')).toBe('Keine')
+    expect(shown('defaultReminder')).toBe('30 Minuten vorher')
     expect(shown('newEventStart')).toBe('Ganztägig')
     expect(shown('newTaskStart')).toBe('08:00')
     expect(shown('findTimeDuration')).toBe('1 h')

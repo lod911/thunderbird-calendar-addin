@@ -41,7 +41,6 @@ beforeAll(async () => {
   thunderbird = await startThunderbird()
   client = new CalendarClient(thunderbird)
   calendarId = await client.createCalendar('Arbeit', '#1f6feb')
-  await client.addMailAccount()
   await client.addMail(MAIL)
   await client.addIcs(
     calendarId,
@@ -129,7 +128,19 @@ describe('Bereich Heute im echten Thunderbird', () => {
     await client.setDark(false)
   })
 
+  it('ohne Mailkonto mit Absenderadresse öffnet sich nichts, und es steht da, warum (V142)', async () => {
+    await client.click('.hd [data-act="mail-forward"]')
+
+    await client.waitForElements('.hd [data-note="mail-problem"]')
+    expect(await client.texts('.hd [data-note="mail-problem"]')).toEqual([
+      'Zum Weiterleiten braucht es ein Mailkonto mit Absenderadresse.',
+    ])
+    expect(await client.composeWindows()).toEqual([])
+  })
+
   it('«Antworten» und «Weiterleiten» öffnen Thunderbirds Fenster zum Verfassen', async () => {
+    await client.addMailAccount()
+
     await client.click('.hd [data-act="mail-reply"]')
     const reply = await client.waitFor('Antwort offen', async () => {
       const open = await client.composeWindows()

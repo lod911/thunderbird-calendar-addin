@@ -14,6 +14,7 @@ import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import type { MailSource } from '../../src/core/mail/excerpt'
+import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import { installFakeMessenger } from './fake-messenger'
@@ -79,6 +80,8 @@ export interface FakeMail extends MailServices {
   forwarded: string[]
   /** Die Mail ist nirgends mehr vorhanden */
   isGone: boolean
+  /** So geht jeder Aufruf aus; `null`: Es geht, ausser die Mail ist weg */
+  outcome: MailOutcome | null
 }
 
 /** Attrappe des kleinen Fensters bei der Mail */
@@ -133,18 +136,22 @@ export async function renderApp({
     replied: [],
     forwarded: [],
     isGone: false,
+    outcome: null,
     open: async (messageId) => {
       mail.opened.push(messageId)
-      return !mail.isGone
+      return mailOutcome()
     },
     reply: async (messageId) => {
       mail.replied.push(messageId)
-      return !mail.isGone
+      return mailOutcome()
     },
     forward: async (messageId) => {
       mail.forwarded.push(messageId)
-      return !mail.isGone
+      return mailOutcome()
     },
+  }
+  function mailOutcome(): MailOutcome {
+    return mail.outcome ?? (mail.isGone ? MAIL_GONE : MAIL_DONE)
   }
   const win: FakeMailWindow = {
     shown: [],

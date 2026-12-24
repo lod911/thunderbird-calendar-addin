@@ -3,6 +3,7 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
+import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
@@ -21,15 +22,12 @@ export interface AboutServices {
 
 /** Was ein Eintrag mit seiner Mail tun kann */
 export interface MailServices {
-  /**
-   * Öffnet die Mail in Thunderbird. Gesucht wird erst jetzt, über alle Konten und Ordner (V136).
-   * @returns `false`: Die Mail ist nirgends mehr vorhanden
-   */
-  open(messageId: string): Promise<boolean>
+  /** Öffnet die Mail in Thunderbird. Gesucht wird erst jetzt, über alle Konten und Ordner (V136). */
+  open(messageId: string): Promise<MailOutcome>
   /** Öffnet eine Antwort an den Absender in Thunderbirds Verfassen-Fenster; gesendet wird nichts */
-  reply(messageId: string): Promise<boolean>
+  reply(messageId: string): Promise<MailOutcome>
   /** Öffnet das Weiterleiten der Mail in Thunderbirds Verfassen-Fenster */
-  forward(messageId: string): Promise<boolean>
+  forward(messageId: string): Promise<MailOutcome>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */

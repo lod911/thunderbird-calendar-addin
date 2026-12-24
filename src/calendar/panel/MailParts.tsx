@@ -6,11 +6,32 @@ import { findReason } from '../../core/detect/detect'
 import { formatDateLong, formatMinutes, formatTime } from '../../core/format/format'
 import { atLevel, EXCERPT_LEVELS, type ExcerptLevel, senderName } from '../../core/mail/excerpt'
 import { findLabel } from '../../core/mail/mail-draft'
+import { type MailActionKind, mailProblem } from '../../core/mail/outcome'
 import type { Draft, DraftContext } from '../../core/panel/draft'
 import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { Icon } from '../icons'
 import type { PanelMail } from './panel-context'
+
+/**
+ * «Mail öffnen», «Antworten», «Weiterleiten»: führt aus und merkt sich den Satz, der danach
+ * dasteht, falls es nicht ging (V142).
+ */
+export function useMailAction(messageId: string) {
+  const { mail } = useApp()
+  const [problem, setProblem] = useState<{ text: string; isGone: boolean } | null>(null)
+  const run = (kind: MailActionKind) => () =>
+    void mail[kind](messageId).then((outcome) => {
+      const text = mailProblem(kind, outcome, t)
+      setProblem(text === null ? null : { text, isGone: outcome.status === 'gone' })
+    })
+  const note = problem && (
+    <span class="muted" data-note={problem.isGone ? 'mail-gone' : 'mail-problem'}>
+      {problem.text}
+    </span>
+  )
+  return { run, note }
+}
 
 interface FindsProps {
   mail: PanelMail
@@ -68,9 +89,8 @@ interface SectionProps {
 
 /** Der Block «Auszug der Mail», oder der Satz, dass nur der Verweis gespeichert wird */
 export function MailSection({ draft, source, level, isLocked, onChange }: SectionProps) {
-  const { mail } = useApp()
-  const [isGone, setGone] = useState(false)
   const link = draft.mail
+  const action = useMailAction(link?.messageId ?? '')
   if (!link) return null
   const kept = draft.item?.mail ?? null
   // Ein neuer Eintrag zeigt schon, was die Einstellung des Kalenders übrig lässt
@@ -81,20 +101,11 @@ export function MailSection({ draft, source, level, isLocked, onChange }: Sectio
 
   const openButton = (
     <>
-      <button
-        type="button"
-        class="btn sm"
-        data-act="mail-open"
-        onClick={() => void mail.open(link.messageId).then((isFound) => setGone(!isFound))}
-      >
+      <button type="button" class="btn sm" data-act="mail-open" onClick={action.run('open')}>
         <Icon name="mail" />
         {t('mailOpen')}
       </button>
-      {isGone && (
-        <span class="muted" data-note="mail-gone">
-          {t('mailGone')}
-        </span>
-      )}
+      {action.note}
     </>
   )
 
@@ -170,8 +181,7 @@ export function MailSection({ draft, source, level, isLocked, onChange }: Sectio
 
 /** Die Mail eines Eintrags nur zum Lesen: in der Erinnerung und im Bereich Heute */
 export function MailQuote({ link }: { link: MailLink }) {
-  const { mail } = useApp()
-  const [isGone, setGone] = useState(false)
+  const action = useMailAction(link.messageId)
   const { excerpt } = link
   return (
     <div class="mq" data-part="mail">
@@ -183,20 +193,11 @@ export function MailQuote({ link }: { link: MailLink }) {
       )}
       {excerpt?.text && <div class="xq">{excerpt.text}</div>}
       <div class="frow">
-        <button
-          type="button"
-          class="btn sm"
-          data-act="mail-open"
-          onClick={() => void mail.open(link.messageId).then((isFound) => setGone(!isFound))}
-        >
+        <button type="button" class="btn sm" data-act="mail-open" onClick={action.run('open')}>
           <Icon name="mail" />
           {t('mailOpen')}
         </button>
-        {isGone && (
-          <span class="muted" data-note="mail-gone">
-            {t('mailGone')}
-          </span>
-        )}
+        {action.note}
       </div>
     </div>
   )

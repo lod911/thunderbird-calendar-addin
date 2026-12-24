@@ -939,6 +939,13 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
       moveItem,
       restoreItem,
 
+      /**
+       * Gibt es ein Mailkonto, das senden kann, mit Absenderadresse (V142)? Massgebend ist das
+       * Standardkonto: Ohne es öffnet Thunderbird kein Fenster für eine Weiterleitung und meldet
+       * auch nichts.
+       */
+      hasSender: async () => Boolean(MailServices.accounts.defaultAccount?.defaultIdentity?.email),
+
       /** Die fälligen Erinnerungen, die neueste zuoberst */
       getReminders: async () => {
         this.watchAlarms()

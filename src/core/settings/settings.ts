@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultCalendarId: null,
   newEventStart: 'allDay',
   newTaskStart: 8 * 60,
-  defaultReminder: null,
+  defaultReminder: 30,
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
@@ -123,9 +123,11 @@ export function parseSettings(value: unknown): Settings {
       typeof stored.defaultCalendarId === 'string' ? stored.defaultCalendarId : null,
     newEventStart: defaultStart(stored.newEventStart, DEFAULT_SETTINGS.newEventStart),
     newTaskStart: defaultStart(stored.newTaskStart, DEFAULT_SETTINGS.newTaskStart),
-    defaultReminder: REMINDER_MINUTES.includes(stored.defaultReminder as number)
-      ? (stored.defaultReminder as number)
-      : null,
+    // Ein gewähltes «Keine» (null) bleibt; nur ein fehlender Wert wird zum Standard (V141)
+    defaultReminder:
+      stored.defaultReminder === null || REMINDER_MINUTES.includes(stored.defaultReminder as number)
+        ? (stored.defaultReminder as number | null)
+        : DEFAULT_SETTINGS.defaultReminder,
     ...findWindow(stored.findTimeFrom, stored.findTimeTo),
     findTimeDuration: FIND_TIME_DURATIONS.includes(stored.findTimeDuration as number)
       ? (stored.findTimeDuration as number)

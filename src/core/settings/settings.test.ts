@@ -11,6 +11,18 @@ describe('Einstellungen', () => {
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('erinnert ohne gespeicherten Wert 30 Minuten vorher (V141)', () => {
+    expect(DEFAULT_SETTINGS.defaultReminder).toBe(30)
+    expect(parseSettings({}).defaultReminder).toBe(30)
+    expect(parseSettings({ defaultReminder: 'bald' }).defaultReminder).toBe(30)
+  })
+
+  it('behält ein gewähltes «Keine» und einen gewählten Vorlauf (V141)', () => {
+    expect(parseSettings({ defaultReminder: null }).defaultReminder).toBeNull()
+    expect(parseSettings({ defaultReminder: 15 }).defaultReminder).toBe(15)
+    expect(parseSettings({ defaultReminder: 0 }).defaultReminder).toBe(0)
+  })
+
   it('übernimmt Startbereich und Startansicht getrennt', () => {
     expect(parseSettings({ startArea: 'today' })).toMatchObject({
       startArea: 'today',

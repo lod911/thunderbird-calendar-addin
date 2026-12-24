@@ -2,6 +2,13 @@
 import { CALENDAR_SPACE } from '../background/calendar-space'
 import type { Item } from '../core/calendar/types'
 import type { MailSource } from '../core/mail/excerpt'
+import {
+  failedBecause,
+  MAIL_DONE,
+  MAIL_GONE,
+  MAIL_NO_SENDER,
+  type MailOutcome,
+} from '../core/mail/outcome'
 import { parseShowRequest, type ShowArea, type ShowRequest } from '../core/mail/request'
 import { type MailHeader, type MailTextPart, mailSourceOf } from '../core/mail/source'
 
@@ -25,6 +32,7 @@ interface MailApi {
     query(info: { name: string; isSelfOwned: boolean }): Promise<{ id: number }[]>
     open(spaceId: number, windowId?: number): Promise<unknown>
   }
+  calendarData: { hasSender(): Promise<boolean> }
 }
 const api = () => messenger as unknown as MailApi
 
@@ -41,42 +49,48 @@ export async function readMail(messageId: number): Promise<MailSource> {
   )
 }
 
-/**
- * Öffnet die Mail in einem Tab. Thunderbird sucht sie dafür in allen Konten und Ordnern.
- * @returns `false`: Die Mail ist nirgends mehr vorhanden
- */
-export async function openMail(headerMessageId: string): Promise<boolean> {
+/** So beginnt Thunderbirds Fehler, wenn es die Mail in keinem Konto und Ordner findet */
+const UNKNOWN_MAIL = 'Unknown or invalid headerMessageId'
+
+/** Öffnet die Mail in einem Tab. Thunderbird sucht sie dafür in allen Konten und Ordnern (V136). */
+export async function openMail(headerMessageId: string): Promise<MailOutcome> {
   try {
     await api().messageDisplay.open({ headerMessageId, active: true })
-    return true
-  } catch {
-    return false
+    return MAIL_DONE
+  } catch (error) {
+    const isUnknown = error instanceof Error && error.message.startsWith(UNKNOWN_MAIL)
+    return isUnknown ? MAIL_GONE : failedBecause(error)
   }
 }
 
-/** Sucht die Mail über ihre Kennung in allen Konten und Ordnern, erst jetzt (V136) */
-async function withMail(
+/**
+ * Sucht die Mail über ihre Kennung in allen Konten und Ordnern, erst jetzt (V136), und öffnet
+ * Thunderbirds Fenster zum Verfassen. Ohne Absenderadresse öffnete Thunderbird nichts und
+ * meldete auch nichts; darum wird vorher gefragt (V142).
+ */
+async function compose(
   headerMessageId: string,
-  run: (messageId: number) => Promise<unknown>,
-): Promise<boolean> {
+  begin: (messageId: number) => Promise<unknown>,
+): Promise<MailOutcome> {
   try {
+    if (!(await api().calendarData.hasSender())) return MAIL_NO_SENDER
     const found = await api().messages.query({ headerMessageId })
     const first = found.messages[0]
-    if (!first) return false
-    await run(first.id)
-    return true
-  } catch {
-    return false
+    if (!first) return MAIL_GONE
+    await begin(first.id)
+    return MAIL_DONE
+  } catch (error) {
+    return failedBecause(error)
   }
 }
 
 /** Öffnet Thunderbirds Fenster zum Verfassen mit einer Antwort an den Absender; gesendet wird nichts */
-export const replyToMail = (headerMessageId: string): Promise<boolean> =>
-  withMail(headerMessageId, (id) => api().compose.beginReply(id, 'replyToSender'))
+export const replyToMail = (headerMessageId: string): Promise<MailOutcome> =>
+  compose(headerMessageId, (id) => api().compose.beginReply(id, 'replyToSender'))
 
 /** Öffnet Thunderbirds Fenster zum Verfassen mit der weitergeleiteten Mail */
-export const forwardMail = (headerMessageId: string): Promise<boolean> =>
-  withMail(headerMessageId, (id) => api().compose.beginForward(id))
+export const forwardMail = (headerMessageId: string): Promise<MailOutcome> =>
+  compose(headerMessageId, (id) => api().compose.beginForward(id))
 
 const SHOW_KEY = 'showItem'
 

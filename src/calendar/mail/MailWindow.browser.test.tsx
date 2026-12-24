@@ -239,6 +239,7 @@ describe('Speichern aus dem Fenster bei der Mail', () => {
           startMs: at(15, 8),
           endMs: at(15, 8, 30),
           isAllDay: false,
+          reminders: [{ minutesBefore: 30 }],
           descriptionText: '',
           mail: { messageId: 'offerte-17@example.com', excerpt },
         },

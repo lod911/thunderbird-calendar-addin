@@ -1407,38 +1407,38 @@ body.dragging * {
   pointer-events: none;
 }
 
-.panel .note.rich > :first-child {
+:is(.panel, .hd) .note.rich > :first-child {
   margin-top: 0;
 }
 
-.panel .note.rich > :last-child {
+:is(.panel, .hd) .note.rich > :last-child {
   margin-bottom: 0;
 }
 
-.panel .note.rich p {
+:is(.panel, .hd) .note.rich p {
   margin: 0 0 4px;
 }
 
-.panel .note.rich ul,
-.panel .note.rich ol {
+:is(.panel, .hd) .note.rich ul,
+:is(.panel, .hd) .note.rich ol {
   margin: 0 0 4px;
   padding-left: 22px;
 }
 
-.panel .note.rich table {
+:is(.panel, .hd) .note.rich table {
   border-collapse: collapse;
   margin: 4px 0;
 }
 
-.panel .note.rich td,
-.panel .note.rich th {
+:is(.panel, .hd) .note.rich td,
+:is(.panel, .hd) .note.rich th {
   padding: 2px 6px;
   vertical-align: top;
 }
 
 /* Eine eigene Hintergrundfarbe (Tabellenkopf, fremdes HTML) ist hell gedacht: dunkle Schrift,
    auch im dunkeln Farbschema */
-.panel .note.rich [style*="background"] {
+:is(.panel, .hd) .note.rich [style*="background"] {
   color: #1f2328;
 }
 
@@ -1446,19 +1446,19 @@ body.dragging * {
    Mail gut aussieht. Im dunkeln Farbschema zeigt ihn das Feld in den Farben des Kalenders (V132);
    gespeichert bleibt das helle Grau. */
 @media (prefers-color-scheme: dark) {
-  .panel .note.rich :is([style*="rgb(234, 238, 242)"], [style*="#eaeef2" i]) {
+  :is(.panel, .hd) .note.rich :is([style*="rgb(234, 238, 242)"], [style*="#eaeef2" i]) {
     /* biome-ignore lint/complexity/noImportantStyles: Die Farbe steht im Eintrag als style-Attribut */
     background-color: var(--panel) !important;
     color: var(--text);
   }
 
-  .panel .note.rich :is(td, th) {
+  :is(.panel, .hd) .note.rich :is(td, th) {
     /* biome-ignore lint/complexity/noImportantStyles: Die Farbe steht im Eintrag als style-Attribut */
     border-color: var(--line) !important;
   }
 }
 
-.panel .note.rich a {
+:is(.panel, .hd) .note.rich a {
   color: var(--accent);
 }
 
@@ -1837,10 +1837,6 @@ body.dragging * {
 
 .hd .when svg.i {
   vertical-align: -3px;
-}
-
-.hd .nt.note {
-  white-space: pre-line;
 }
 
 .hd .nt .acts {
