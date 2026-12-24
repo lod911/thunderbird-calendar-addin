@@ -43,6 +43,8 @@ interface Props {
   onArea(area: Area): void
   /** «Im Kalender zeigen»: die Woche dieses Eintrags, er selbst gewählt */
   shown?: ShowRequest | null
+  /** Beginnt bei diesem Tag statt bei heute (Klick in der Monatsleiste des Bereichs Heute) */
+  startDayMs?: number | null
 }
 
 const VIEW_LABELS: Record<View, { label: string; icon: IconName }> = {
@@ -62,11 +64,11 @@ interface Picking {
 /** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
 const WHEEL_STEP_PX = 50
 
-export function PlanArea({ area, onArea, shown = null }: Props) {
+export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Props) {
   const { store, settings, now } = useApp()
   const nowMs = useNow(now)
   const [position, setPosition] = useState<PlanPosition>(() =>
-    positionAt(settings.startView, now()),
+    positionAt(settings.startView, startDayMs ?? now()),
   )
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   useEffect(() => {

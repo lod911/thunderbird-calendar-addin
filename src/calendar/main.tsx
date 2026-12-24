@@ -10,9 +10,11 @@ import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
   closeWindow,
+  forwardMail,
   onShowRequest,
   openMail,
   readMail,
+  replyToMail,
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
@@ -64,7 +66,7 @@ if (root) {
     openLink: (url) => void openLink(url).catch(failed('Link nicht geöffnet')),
     loadPublishedChangelog,
   }
-  const mail: MailServices = { open: openMail }
+  const mail: MailServices = { open: openMail, reply: replyToMail, forward: forwardMail }
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
 
   let draw: () => void

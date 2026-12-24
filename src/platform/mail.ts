@@ -11,6 +11,11 @@ interface MailApi {
     get(messageId: number): Promise<MailHeader>
     listInlineTextParts(messageId: number): Promise<MailTextPart[]>
     listAttachments(messageId: number): Promise<{ name: string }[]>
+    query(info: { headerMessageId: string }): Promise<{ messages: { id: number }[] }>
+  }
+  compose: {
+    beginReply(messageId: number, replyType: 'replyToSender'): Promise<unknown>
+    beginForward(messageId: number): Promise<unknown>
   }
   messengerUtilities: { convertToPlainText(html: string): Promise<string> }
   messageDisplay: {
@@ -48,6 +53,30 @@ export async function openMail(headerMessageId: string): Promise<boolean> {
     return false
   }
 }
+
+/** Sucht die Mail über ihre Kennung in allen Konten und Ordnern, erst jetzt (V136) */
+async function withMail(
+  headerMessageId: string,
+  run: (messageId: number) => Promise<unknown>,
+): Promise<boolean> {
+  try {
+    const found = await api().messages.query({ headerMessageId })
+    const first = found.messages[0]
+    if (!first) return false
+    await run(first.id)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Öffnet Thunderbirds Fenster zum Verfassen mit einer Antwort an den Absender; gesendet wird nichts */
+export const replyToMail = (headerMessageId: string): Promise<boolean> =>
+  withMail(headerMessageId, (id) => api().compose.beginReply(id, 'replyToSender'))
+
+/** Öffnet Thunderbirds Fenster zum Verfassen mit der weitergeleiteten Mail */
+export const forwardMail = (headerMessageId: string): Promise<boolean> =>
+  withMail(headerMessageId, (id) => api().compose.beginForward(id))
 
 const SHOW_KEY = 'showItem'
 

@@ -25,10 +25,14 @@ export interface FakeSource extends CalendarSource {
   calendars: Calendar[]
   items: Item[]
   calls: FakeCall[]
+  /** Die Uhr der Attrappe: Zu dieser Zeit gilt eine Aufgabe als abgehakt */
+  now(): number
   /** Der nächste Schreibversuch scheitert mit dieser Meldung */
   failNextWrite(message: string): void
   /** Hält Lesen an, bis `release` aufgerufen wird */
   hold(): () => void
+  /** Hält das Ändern an, bis `release` aufgerufen wird: Thunderbird antwortet erst später */
+  holdWrites(): () => void
   /** Thunderbird ändert etwas von sich aus (Abgleich, alter Kalender) */
   emit(change: Change): void
   emitCalendar(change: CalendarChange): void
@@ -40,6 +44,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
   const calendarListeners = new Set<(change: CalendarChange) => void>()
   let failure: string | null = null
   let gate: Promise<void> = Promise.resolve()
+  let writeGate: Promise<void> | undefined
   let sequence = 0
   /** Gelöschtes und Ersetztes in der Fassung von vorher, für `restoreItem` */
   const removed = new Map<string, Item>()
@@ -71,6 +76,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     calendars,
     items,
     calls: [],
+    now: Date.now,
     failNextWrite: (message) => {
       failure = message
     },
@@ -78,6 +84,14 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       const { promise, resolve } = Promise.withResolvers<void>()
       gate = promise
       return resolve
+    },
+    holdWrites: () => {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      writeGate = promise
+      return () => {
+        writeGate = undefined
+        resolve()
+      }
     },
     emit: (change) => {
       for (const listener of changeListeners) listener(change)
@@ -102,6 +116,15 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
           ((i.endMs ?? i.startMs) > startMs || i.startMs >= startMs),
       )
     },
+    getDoneTasks: async (sinceMs: number) => {
+      record('getDoneTasks', [sinceMs])
+      await gate
+      return perCalendar(
+        undefined,
+        (i) =>
+          i.type === 'task' && i.isCompleted && i.completedMs !== null && i.completedMs >= sinceMs,
+      )
+    },
     getTasks: async (filter: TaskFilter) => {
       record('getTasks', [filter])
       await gate
@@ -122,8 +145,11 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     modifyItem: async (ref: ItemRef, changes: ItemChanges, options: WriteOptions = {}) => {
       record('modifyItem', [ref, changes, options])
       write()
+      if (writeGate) await writeGate
       const found = find(ref)
       Object.assign(found, changes)
+      // Wie Thunderbird: Mit dem Abhaken steht der Zeitpunkt am Eintrag
+      if ('isCompleted' in changes) found.completedMs = changes.isCompleted ? source.now() : null
       source.emit({ what: 'modified', item: found })
       return { ...found }
     },

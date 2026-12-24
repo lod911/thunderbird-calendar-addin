@@ -312,12 +312,14 @@ export class CalendarClient {
   }
 
   /** Stellt Thunderbird und die Seiten auf das dunkle oder das helle Farbschema */
-  setDark(isDark: boolean): Promise<void> {
-    return this.chrome(
+  async setDark(isDark: boolean): Promise<void> {
+    await this.chrome(
       `Services.prefs.setIntPref('ui.systemUsesDarkTheme', arguments[0] ? 1 : 0);
        Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', arguments[0] ? 0 : 1);`,
       [isDark],
     )
+    // Knöpfe blenden ihre Fläche in 0.15 s um; ein Bild davor zeigte den Übergang
+    await new Promise((resolve) => setTimeout(resolve, 300))
   }
 
   /** Fährt mit der Maus auf einen Punkt im ersten Element auf `selector` und klickt dort */
@@ -729,6 +731,49 @@ export class CalendarClient {
     } finally {
       await marionette.send('WebDriver:SwitchToWindow', { handle: before.value, focus: false })
     }
+  }
+
+  /** Offene Fenster zum Verfassen: Betreff und Empfänger; gesendet wird in den Tests nie */
+  composeWindows(): Promise<{ subject: string; to: string }[]> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator('msgcompose')].map((win) => ({
+        subject: win.document.getElementById('msgSubject')?.value ?? '',
+        to: [...win.document.querySelectorAll('#toAddrContainer mail-address-pill')]
+          .map((pill) => pill.fullAddress ?? pill.label ?? '').join(', '),
+      }));`,
+    )
+  }
+
+  /**
+   * Richtet ein erfundenes Standardkonto mit Identität ein; verbunden wird es nie.
+   * Ohne Identität öffnet Thunderbird kein Fenster für eine Weiterleitung im Text.
+   */
+  addMailAccount(): Promise<void> {
+    return this.chrome(
+      `
+      const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const identity = MailServices.accounts.createIdentity();
+      identity.email = 'test@example.com';
+      identity.fullName = 'Test Person';
+      const server = MailServices.accounts.createIncomingServer('test', 'pop.example.com', 'pop3');
+      server.loginAtStartUp = false;
+      server.doBiff = false;
+      const account = MailServices.accounts.createAccount();
+      account.incomingServer = server;
+      account.addIdentity(identity);
+      MailServices.accounts.defaultAccount = account;`,
+    )
+  }
+
+  /** Schliesst alle Fenster zum Verfassen, ohne zu senden und ohne Entwurf */
+  closeComposeWindows(): Promise<void> {
+    return this.chrome(
+      `for (const win of [...Services.wm.getEnumerator('msgcompose')]) {
+        win.ComposeCanClose = () => true;
+        win.gContentChanged = false;
+        win.close();
+      }`,
+    )
   }
 
   /** Wie viele Tabs zeigen eine einzelne Mail? */

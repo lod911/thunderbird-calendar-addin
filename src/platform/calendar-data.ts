@@ -38,6 +38,7 @@ interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
   getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<StoredItems[]>
   getTasks(filter: TaskFilter): Promise<StoredItems[]>
+  getDoneTasks(sinceMs: number): Promise<StoredItems[]>
   addItem(draft: StoredDraft, notify: boolean): Promise<StoredItem>
   modifyItem(
     ref: ItemRef,
@@ -92,6 +93,10 @@ export const getItems = (
 /** Aufgaben ohne Rücksicht auf ihr Datum, auch die ungeplanten */
 export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> =>
   api().getTasks(filter).then(toItems)
+
+/** Seit `sinceMs` abgehakte Aufgaben, gleich wann sie fällig waren (Bereich Heute) */
+export const getDoneTasks = (sinceMs: number): Promise<CalendarItems[]> =>
+  api().getDoneTasks(sinceMs).then(toItems)
 
 /** Die Kennwörter, mit denen das Experiment einen Fehler beim Schreiben meldet */
 const ERROR_MESSAGES = {

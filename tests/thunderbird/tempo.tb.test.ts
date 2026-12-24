@@ -21,6 +21,7 @@ const LIMITS_MS = {
   tabShown: 300,
   paging: 100,
   monthJump: 600,
+  today: 300,
 }
 
 interface Reading {
@@ -196,6 +197,36 @@ describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
     }
 
     expect(median(readings)).toBeLessThan(LIMITS_MS.monthJump)
+  })
+
+  it('wechselt in den Bereich Heute, bis die Liste des Tages steht (V140)', async () => {
+    const readings: number[] = []
+    for (let run = 0; run < 6; run++) {
+      readings.push(
+        await client.page<number>(
+          `const doc = content.document;
+           const frame = () => new Promise((resolve) => content.requestAnimationFrame(resolve));
+           const begin = content.performance.now();
+           doc.querySelector('.tb .seg [data-area="today"]').click();
+           for (let tries = 0; tries < 600; tries++) {
+             await frame();
+             if (doc.querySelector('.hl .hrow')) break;
+           }
+           return content.performance.now() - begin;`,
+          60_000,
+        ),
+      )
+      if (run === 5) break
+      await client.click('.tb .seg [data-area="plan"]')
+      await client.waitForElements('.blk, .bar')
+    }
+    report.today = {
+      medianMs: Math.round(median(readings)),
+      maxMs: Math.round(Math.max(...readings)),
+      rows: (await client.texts('.hl .hrow')).length,
+    }
+
+    expect(median(readings)).toBeLessThan(LIMITS_MS.today)
   })
 
   it('misst je Kalender einzeln, was Thunderbird für eine Woche braucht', async () => {

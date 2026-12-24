@@ -19,6 +19,7 @@ import { ItemPanel } from './panel/ItemPanel'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import { SettingsDialog } from './settings/SettingsDialog'
+import { TodayArea } from './today/TodayArea'
 import { useToolbarFit } from './toolbar-fit'
 import './calendar.css'
 
@@ -98,6 +99,7 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
             <button
               key={candidate}
               type="button"
+              data-area={candidate}
               aria-pressed={candidate === area}
               onClick={() => onArea(candidate)}
             >
@@ -163,17 +165,39 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
   // Zeichnet alles neu, sobald sich im Speicher etwas ändert
   useStoreVersion(shell.store)
   // «Im Kalender zeigen» führt in den Bereich Planen, «Öffnen» der Erinnerung auch nach Heute
+  const [target, setTarget] = useState<ShowRequest | null>(null)
+  /** Ein Tag aus der Monatsleiste des Bereichs Heute: Der Bereich Planen beginnt dort */
+  const [startDayMs, setStartDayMs] = useState<number | null>(null)
   useEffect(() => {
-    if (shown) setArea(shown.area)
+    if (!shown) return
+    setArea(shown.area)
+    setTarget(shown)
   }, [shown])
+  // Wer den Bereich selbst wechselt, will nicht mehr zum gezeigten Eintrag springen
+  const changeArea = (next: Area) => {
+    setTarget(null)
+    setStartDayMs(null)
+    setArea(next)
+  }
   return (
     <AppShell {...shell}>
       <main class="area" data-area={area}>
         {area === 'plan' ? (
-          <PlanArea area={area} onArea={setArea} shown={shown} />
+          <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />
+        ) : area === 'today' ? (
+          <TodayArea
+            area={area}
+            onArea={changeArea}
+            shown={target}
+            onGoto={(dayMs) => {
+              setTarget(null)
+              setStartDayMs(dayMs)
+              setArea('plan')
+            }}
+          />
         ) : (
           <>
-            <Toolbar area={area} onArea={setArea} />
+            <Toolbar area={area} onArea={changeArea} />
             <div class="body">
               <p class="emp">{t('areaEmpty')}</p>
               <ItemPanel filter={(items) => items} />

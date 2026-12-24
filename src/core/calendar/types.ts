@@ -85,6 +85,8 @@ export interface Item {
   /** Zeitzone des Beginns, z. B. `Europe/Zurich`, `UTC` oder `floating` */
   timezone: string | null
   isCompleted: boolean
+  /** Wann die Aufgabe abgehakt wurde; `null`: offen, oder der Zeitpunkt ist nicht bekannt */
+  completedMs: number | null
   percentComplete: number
   /** Kennung des Vorkommens innerhalb seiner Serie, sonst `null` */
   recurrenceId: string | null

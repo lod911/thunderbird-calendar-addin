@@ -1801,6 +1801,57 @@ body.dragging * {
   color: var(--muted);
 }
 
+/* Die Zeile wählt den Eintrag; das Kästchen daneben hakt nur ab */
+.hrow .hsel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hrow .ttl {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.hrow .sub {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hd .calname {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.hd .when svg.i {
+  vertical-align: -3px;
+}
+
+.hd .nt.note {
+  white-space: pre-line;
+}
+
+.hd .nt .acts {
+  margin: 10px 0 0;
+  align-items: center;
+}
+
+.hd .nt [data-note="attachments"] svg.i {
+  vertical-align: -3px;
+}
+
 .hd {
   flex: 1;
   overflow: auto;

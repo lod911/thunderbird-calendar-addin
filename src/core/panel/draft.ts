@@ -72,6 +72,7 @@ const EMPTY_ITEM: Item = {
   isAllDay: false,
   timezone: null,
   isCompleted: false,
+  completedMs: null,
   percentComplete: 0,
   recurrenceId: null,
   isSeries: false,

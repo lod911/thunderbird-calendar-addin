@@ -317,4 +317,105 @@ describe('Speicher des Kalender-Tabs', () => {
 
     expect(source.calls).toEqual([])
   })
+
+  describe('heute erledigte Aufgaben (V140)', () => {
+    const NOW = at(12, 9, 40)
+    const TODAY = at(12)
+    const chore = (title: string, fields = {}) =>
+      item({ title, type: 'task', startMs: at(5, 10), endMs: at(5, 10, 30), ...fields })
+    const doneTitles = (store: CalendarStore) => store.doneTasks().map((task) => task.title)
+
+    it('liest die seit heute früh abgehakten, gleich wann sie fällig waren', async () => {
+      const source = fakeSource([
+        chore('Heute erledigt', { isCompleted: true, completedMs: at(12, 8) }),
+        chore('Gestern erledigt', { isCompleted: true, completedMs: at(11, 17) }),
+        chore('Offen'),
+      ])
+      const store = await started(source)
+      expect(store.doneTasks()).toEqual([])
+
+      await store.watchDone(TODAY)
+
+      expect(doneTitles(store)).toEqual(['Heute erledigt'])
+      expect(source.callsOf('getDoneTasks')).toEqual([[TODAY]])
+    })
+
+    it('führt eine eben abgehakte Aufgabe sofort als erledigt, mit dem Zeitpunkt', async () => {
+      const task = chore('Belege')
+      const source = fakeSource([{ ...task }])
+      const store = await started(source, { now: () => NOW })
+      await store.watchDone(TODAY)
+      // Thunderbird antwortet erst später
+      source.now = () => NOW + 1000
+      const release = source.holdWrites()
+
+      const saving = store.modify(task, { isCompleted: true })
+
+      expect(store.doneTasks()).toMatchObject([{ title: 'Belege', completedMs: NOW }])
+      release()
+      await saving
+      // Danach gilt, was Thunderbird gespeichert hat
+      expect(store.doneTasks()).toMatchObject([{ title: 'Belege', completedMs: NOW + 1000 }])
+    })
+
+    it('nimmt eine wieder geöffnete Aufgabe aus den erledigten', async () => {
+      const task = chore('Belege', { isCompleted: true, completedMs: at(12, 8) })
+      const source = fakeSource([{ ...task }])
+      const store = await started(source, { now: () => NOW })
+      await store.watchDone(TODAY)
+
+      await store.modify(task, { isCompleted: false })
+
+      expect(store.doneTasks()).toEqual([])
+      expect(store.openTasks()).toMatchObject([{ title: 'Belege', completedMs: null }])
+    })
+
+    it('übernimmt, was Thunderbird als abgehakt oder wieder offen meldet', async () => {
+      const task = chore('Belege')
+      const source = fakeSource([{ ...task }])
+      const store = await started(source)
+      await store.watchDone(TODAY)
+
+      source.emit({
+        what: 'modified',
+        item: { ...task, isCompleted: true, completedMs: at(12, 9) },
+      })
+      expect(doneTitles(store)).toEqual(['Belege'])
+
+      source.emit({ what: 'modified', item: task })
+      expect(store.doneTasks()).toEqual([])
+    })
+
+    it('springt zurück, wenn das Abhaken scheitert', async () => {
+      const task = chore('Belege')
+      const source = fakeSource([{ ...task }])
+      const store = await started(source, { now: () => NOW })
+      await store.watchDone(TODAY)
+      source.failNextWrite('Server nicht erreichbar')
+
+      await expect(store.modify(task, { isCompleted: true })).rejects.toThrow()
+
+      expect(store.doneTasks()).toEqual([])
+      expect(store.openTasks()).toMatchObject([{ title: 'Belege' }])
+    })
+
+    it('liest die erledigten neu, wenn sich die Kalender ändern', async () => {
+      const source = fakeSource([chore('Belege', { isCompleted: true, completedMs: at(12, 8) })])
+      const store = await started(source)
+      await store.watchDone(TODAY)
+      source.items.push(
+        chore('Im neuen Kalender', {
+          calendarId: 'private',
+          isCompleted: true,
+          completedMs: at(12, 9),
+        }),
+      )
+      source.calendars.push(calendar({ id: 'private', name: 'Privat' }))
+
+      source.emitCalendar({ what: 'added', calendarId: 'private' })
+      await settled()
+
+      expect(doneTitles(store).sort()).toEqual(['Belege', 'Im neuen Kalender'])
+    })
+  })
 })

@@ -16,6 +16,7 @@ export function item(fields: Partial<Item> = {}): Item {
     isAllDay: false,
     timezone: 'Europe/Zurich',
     isCompleted: false,
+    completedMs: null,
     percentComplete: 0,
     recurrenceId: null,
     isSeries: false,

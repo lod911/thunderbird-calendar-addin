@@ -26,6 +26,10 @@ export interface MailServices {
    * @returns `false`: Die Mail ist nirgends mehr vorhanden
    */
   open(messageId: string): Promise<boolean>
+  /** Öffnet eine Antwort an den Absender in Thunderbirds Verfassen-Fenster; gesendet wird nichts */
+  reply(messageId: string): Promise<boolean>
+  /** Öffnet das Weiterleiten der Mail in Thunderbirds Verfassen-Fenster */
+  forward(messageId: string): Promise<boolean>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */

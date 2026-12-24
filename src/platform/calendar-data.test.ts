@@ -6,6 +6,7 @@ import {
   CalendarDataError,
   deleteItem,
   dismissReminder,
+  getDoneTasks,
   getItems,
   getReminders,
   getTasks,
@@ -39,6 +40,7 @@ const api = {
   deleteItem: vi.fn(async () => undefined),
   moveItem: vi.fn(async (..._args: unknown[]) => ({ id: 'b' })),
   restoreItem: vi.fn(async (..._args: unknown[]) => ({ id: 'a' })),
+  getDoneTasks: vi.fn(async (..._args: unknown[]) => []),
   getReminders: vi.fn(async () => []),
   dismissReminder: vi.fn(async (..._args: unknown[]) => undefined),
   onChange: fakeEvent(),
@@ -229,6 +231,14 @@ describe('Hülle um calendarData', () => {
 
       expect(await restoreItem({ calendarId: 'k1', id: 'a', recurrenceId: null })).toEqual(read)
     })
+  })
+
+  it('liest die seit einem Zeitpunkt abgehakten Aufgaben (Bereich Heute)', async () => {
+    const perCalendar = [{ calendarId: 'k1', items: [{ id: 'a' }], durationMs: 1, error: null }]
+    api.getDoneTasks.mockResolvedValueOnce(perCalendar as never)
+
+    expect((await getDoneTasks(1000))[0]?.items).toEqual([{ id: 'a', mail: null }])
+    expect(api.getDoneTasks).toHaveBeenCalledExactlyOnceWith(1000)
   })
 
   describe('Erinnerungen (V139)', () => {

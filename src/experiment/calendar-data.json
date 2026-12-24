@@ -26,6 +26,12 @@
         "parameters": [{ "name": "filter", "type": "string", "enum": ["open", "all"] }]
       },
       {
+        "name": "getDoneTasks",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "sinceMs", "type": "number" }]
+      },
+      {
         "name": "addItem",
         "type": "function",
         "async": true,

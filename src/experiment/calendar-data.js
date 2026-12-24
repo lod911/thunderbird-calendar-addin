@@ -167,6 +167,8 @@ function describeItem(item) {
     isAllDay: Boolean(first?.isDate),
     timezone: first?.timezone.tzid ?? null,
     isCompleted: isTask && item.isCompleted,
+    completedMs:
+      isTask && item.completedDate ? cal.dtz.dateTimeToJsDate(item.completedDate).getTime() : null,
     percentComplete: isTask ? item.percentComplete : 0,
     recurrenceId: toRecurrenceId(item.recurrenceId),
     isSeries: Boolean(item.parentItem.recurrenceInfo),
@@ -917,6 +919,17 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
             : Ci.calICalendar.ITEM_FILTER_COMPLETED_ALL
         return readAllCalendars((calendar) =>
           readItems(calendar, Ci.calICalendar.ITEM_FILTER_TYPE_TODO | completed, null, null),
+        )
+      },
+
+      /** Seit `sinceMs` abgehakte Aufgaben, gleich wann sie fällig waren (Bereich Heute) */
+      getDoneTasks: (sinceMs) => {
+        const filter =
+          Ci.calICalendar.ITEM_FILTER_TYPE_TODO | Ci.calICalendar.ITEM_FILTER_COMPLETED_YES
+        return readAllCalendars(async (calendar) =>
+          (await readItems(calendar, filter, null, null)).filter(
+            (task) => task.completedMs !== null && task.completedMs >= sinceMs,
+          ),
         )
       },
 

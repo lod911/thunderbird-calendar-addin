@@ -24,6 +24,8 @@ export interface CalendarSource {
   listCalendars(): Promise<Calendar[]>
   getItems: ItemReader
   getTasks(filter: TaskFilter): Promise<CalendarItems[]>
+  /** Die seit `sinceMs` abgehakten Aufgaben, gleich wann sie fällig waren */
+  getDoneTasks(sinceMs: number): Promise<CalendarItems[]>
   addItem(draft: ItemDraft, options?: WriteOptions): Promise<Item>
   modifyItem(ref: ItemRef, changes: ItemChanges, options?: WriteOptions): Promise<Item>
   deleteItem(ref: ItemRef, options?: WriteOptions): Promise<void>
@@ -65,6 +67,9 @@ export class CalendarStore {
 
   private readonly cache: ViewCache
   private readonly tasks = new Map<string, Item>()
+  /** Abgehakte Aufgaben für den Bereich Heute; geführt erst ab `watchDone` */
+  private readonly done = new Map<string, Item>()
+  private doneSince: number | null = null
   private readonly listeners = new Set<() => void>()
   private readonly dirty = new Set<string>()
   private readonly unsubscribe: (() => void)[] = []
@@ -179,6 +184,35 @@ export class CalendarStore {
     return [...this.tasks.values()]
   }
 
+  /** Für den Bereich Heute: liest die seit `sinceMs` abgehakten Aufgaben und führt sie nach */
+  async watchDone(sinceMs: number): Promise<void> {
+    this.doneSince = sinceMs
+    await this.readDone()
+    this.emit()
+  }
+
+  /** Die abgehakten Aufgaben seit `watchDone`; leer, solange niemand danach gefragt hat */
+  doneTasks(): Item[] {
+    return [...this.done.values()]
+  }
+
+  private async readDone(): Promise<void> {
+    if (this.doneSince === null) return
+    const results = await this.source.getDoneTasks(this.doneSince)
+    this.done.clear()
+    for (const { items } of results) for (const task of items) this.done.set(itemKey(task), task)
+  }
+
+  /** Offene Aufgaben und, sobald danach gefragt wurde, die abgehakten */
+  private track(item: Item, isGone = false): void {
+    const key = itemKey(item)
+    const isTask = item.type === 'task' && !isGone
+    if (isTask && !item.isCompleted) this.tasks.set(key, item)
+    else this.tasks.delete(key)
+    if (isTask && item.isCompleted && this.doneSince !== null) this.done.set(key, item)
+    else this.done.delete(key)
+  }
+
   failedCalendars(): string[] {
     return [...this.cache.errors().keys()]
   }
@@ -200,19 +234,20 @@ export class CalendarStore {
 
   private apply(item: Item): void {
     this.cache.put(item)
-    const key = itemKey(item)
-    if (item.type === 'task' && !item.isCompleted) this.tasks.set(key, item)
-    else this.tasks.delete(key)
+    this.track(item)
   }
 
   private forget(item: Item): void {
     this.cache.remove(item)
-    this.tasks.delete(itemKey(item))
+    this.track(item, true)
   }
 
   /** Ändert sofort in der Anzeige und speichert dann; bei einem Fehler gilt wieder der alte Stand */
   async modify(item: Item, changes: ItemChanges, options: WriteOptions = {}): Promise<Item> {
-    this.apply({ ...item, ...changes })
+    // Mit dem Abhaken steht der Zeitpunkt am Eintrag, wie Thunderbird ihn gleich setzen wird
+    const done =
+      'isCompleted' in changes ? { completedMs: changes.isCompleted ? this.now() : null } : {}
+    this.apply({ ...item, ...changes, ...done })
     this.emit()
     try {
       const saved = await this.source.modifyItem(toRef(item), changes, options)
@@ -279,9 +314,7 @@ export class CalendarStore {
   }
 
   private itemChanged({ what, item }: Change): void {
-    const key = itemKey(item)
-    if (item.type === 'task' && what !== 'deleted' && !item.isCompleted) this.tasks.set(key, item)
-    else this.tasks.delete(key)
+    this.track(item, what === 'deleted')
     this.scheduleReload(item.calendarId)
   }
 
@@ -290,8 +323,8 @@ export class CalendarStore {
     if (what === 'removed') {
       this.cache.dropCalendar(calendarId)
       this.dirty.delete(calendarId)
-      for (const [key, task] of this.tasks)
-        if (task.calendarId === calendarId) this.tasks.delete(key)
+      for (const list of [this.tasks, this.done])
+        for (const [key, task] of list) if (task.calendarId === calendarId) list.delete(key)
       this.scheduleReload()
     } else this.scheduleReload(calendarId)
   }
@@ -309,7 +342,7 @@ export class CalendarStore {
     this.dirty.clear()
     if (this.calendarsChanged) {
       this.calendarsChanged = false
-      await Promise.all([this.readCalendars(), this.readTasks()])
+      await Promise.all([this.readCalendars(), this.readTasks(), this.readDone()])
     }
     this.emit()
     const { visible } = this

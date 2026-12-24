@@ -74,6 +74,9 @@ export interface FakeReminders extends ReminderServices {
 export interface FakeMail extends MailServices {
   /** Die Kennungen der Mails, die aufgegangen wären */
   opened: string[]
+  /** Die Kennungen der Mails, auf die geantwortet bzw. die weitergeleitet worden wäre */
+  replied: string[]
+  forwarded: string[]
   /** Die Mail ist nirgends mehr vorhanden */
   isGone: boolean
 }
@@ -127,9 +130,19 @@ export async function renderApp({
   }
   const mail: FakeMail = {
     opened: [],
+    replied: [],
+    forwarded: [],
     isGone: false,
     open: async (messageId) => {
       mail.opened.push(messageId)
+      return !mail.isGone
+    },
+    reply: async (messageId) => {
+      mail.replied.push(messageId)
+      return !mail.isGone
+    },
+    forward: async (messageId) => {
+      mail.forwarded.push(messageId)
       return !mail.isGone
     },
   }
@@ -160,6 +173,7 @@ export async function renderApp({
   root.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px`
   document.body.append(root)
   const source = fakeSource(items, calendars)
+  source.now = () => NOW
   const store = new CalendarStore(source, { reloadDelayMs: 0, now: () => NOW })
   let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
   const now = () => NOW
@@ -212,6 +226,8 @@ export async function renderApp({
     show: async (item, area = 'plan') => {
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area }
       draw()
+      // Zwei Runden: Erst wechselt der Bereich, dann liest der neue Bereich in seinem Effekt
+      await settled()
       await settled()
     },
     settings: () => current,

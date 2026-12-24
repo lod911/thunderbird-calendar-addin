@@ -40,6 +40,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `menus` | Das Menü am Knopf «Aufgabe / Termin» bei der Mail. |
+| `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. |
 
 ## Lizenz
 
