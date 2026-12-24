@@ -4,7 +4,8 @@
     "date": "2026-12-24",
     "changes": [
       "Erste Testfassung: Der Knopf «Linus-Kalender» in der Bereichsleiste öffnet den Kalender-Tab mit den Bereichen «Planen», «Zeit finden» und «Heute», noch ohne Inhalt.",
-      "Linus-Kalender liest und schreibt die Kalender von Thunderbird. Der bisherige Kalender bleibt daneben unverändert."
+      "Linus-Kalender liest und schreibt die Kalender von Thunderbird. Der bisherige Kalender bleibt daneben unverändert.",
+      "Eine Messung im Tab zeigt je Kalender, wie lange Thunderbird für die laufende Woche braucht."
     ]
   }
 ]

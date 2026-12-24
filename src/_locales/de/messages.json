@@ -20,6 +20,39 @@
   "areaEmpty": {
     "message": "Dieser Bereich ist in dieser Testfassung noch leer."
   },
+  "measurementTitle": {
+    "message": "Messung"
+  },
+  "measurementHint": {
+    "message": "Liest die laufende Woche aus jedem Kalender einzeln und zeigt, wie lange Thunderbird dafür braucht. Die Messung gehört nur zur Testfassung."
+  },
+  "measurementRun": {
+    "message": "Messen"
+  },
+  "measurementRunning": {
+    "message": "Messung läuft …"
+  },
+  "measurementFailed": {
+    "message": "Die Messung ist fehlgeschlagen:"
+  },
+  "measurementCalendar": {
+    "message": "Kalender"
+  },
+  "measurementType": {
+    "message": "Art"
+  },
+  "measurementItems": {
+    "message": "Einträge in der Woche"
+  },
+  "measurementOccurrences": {
+    "message": "davon aus Serien"
+  },
+  "measurementOpenTasks": {
+    "message": "Offene Aufgaben"
+  },
+  "measurementDuration": {
+    "message": "Lesezeit"
+  },
   "errorCalendarReadOnly": {
     "message": "Dieser Kalender ist schreibgeschützt."
   },

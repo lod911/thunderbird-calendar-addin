@@ -316,10 +316,11 @@ async function deleteItem(ref, scope) {
 }
 
 /** Liest alle eingeschalteten Kalender gleichzeitig; ein Fehler betrifft nur seinen Kalender. */
-function readAllCalendars(read) {
+function readAllCalendars(read, calendarIds = null) {
   const calendars = cal.manager
     .getCalendars()
     .filter((calendar) => !calendar.getProperty('disabled'))
+    .filter((calendar) => !calendarIds || calendarIds.includes(calendar.id))
   return Promise.all(
     calendars.map(async (calendar) => {
       const begin = now()
@@ -407,8 +408,11 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
     const functions = {
       listCalendars: async () => cal.manager.getCalendars().map(describeCalendar),
 
-      /** Termine und Aufgaben mit Datum im Zeitraum; Serien als einzelne Vorkommen */
-      getItems: (startMs, endMs) => {
+      /**
+       * Termine und Aufgaben mit Datum im Zeitraum; Serien als einzelne Vorkommen.
+       * Ohne `calendarIds` aus allen eingeschalteten Kalendern.
+       */
+      getItems: (startMs, endMs, calendarIds) => {
         const filter =
           Ci.calICalendar.ITEM_FILTER_ALL_ITEMS | Ci.calICalendar.ITEM_FILTER_CLASS_OCCURRENCES
         const [start, end] = [toDateTime(startMs), toDateTime(endMs)]
@@ -417,8 +421,9 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
           item.startMs !== null &&
           item.startMs < endMs &&
           (item.endMs > startMs || (item.endMs === item.startMs && item.startMs >= startMs))
-        return readAllCalendars(async (calendar) =>
-          (await readItems(calendar, filter, start, end)).filter(isInRange),
+        return readAllCalendars(
+          async (calendar) => (await readItems(calendar, filter, start, end)).filter(isInRange),
+          calendarIds,
         )
       },
 

@@ -54,6 +54,12 @@ describe('Hülle um calendarData', () => {
     expect(api.getTasks).toHaveBeenCalledExactlyOnceWith('open')
   })
 
+  it('liest auf Wunsch nur die genannten Kalender', async () => {
+    await getItems(10, 20, ['k1'])
+
+    expect(api.getItems).toHaveBeenCalledExactlyOnceWith(10, 20, ['k1'])
+  })
+
   it('schickt beim Ändern nur die Kennung des Eintrags über die Grenze', async () => {
     const item = { calendarId: 'k1', id: 'a', recurrenceId: null, title: 'Ganzer Eintrag' }
 

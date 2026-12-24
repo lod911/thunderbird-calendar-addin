@@ -1,7 +1,9 @@
 // Hilfen für die Prüfungen im echten Thunderbird: Skripte im Innern von Thunderbird und in der
 // Seite des Kalender-Tabs ausführen. Die Skripte sind Text, weil TypeScript Services, Cc, Ci und
 // `content` nicht kennt. Nur Test-Werkzeug, nicht Teil des Add-ins.
-import { ADDON_ID, type RunningThunderbird } from './thunderbird'
+import fs from 'node:fs'
+import path from 'node:path'
+import { ADDON_ID, ARTIFACTS_DIR, type RunningThunderbird } from './thunderbird'
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -78,6 +80,18 @@ export class CalendarClient {
       }
       await sleep(200)
     }
+  }
+
+  /** Bild des Hauptfensters, zum Ansehen nach dem Lauf */
+  async screenshot(name: string): Promise<string> {
+    const shot = await this.thunderbird.marionette.send<{ value: string }>(
+      'WebDriver:TakeScreenshot',
+      { full: true },
+    )
+    const file = path.join(ARTIFACTS_DIR, 'bilder', name)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, Buffer.from(shot.value, 'base64'))
+    return file
   }
 
   spaceButtonTitle(): Promise<string | null> {
@@ -158,7 +172,7 @@ export class CalendarClient {
   }
 
   /** Legt die Einträge eines iCalendar-Texts im Kalender an, wie es der alte Kalender täte */
-  addIcs(calendarId: string, ics: string): Promise<number> {
+  addIcs(calendarId: string, ics: string, timeoutMs = 120_000): Promise<number> {
     return this.chrome(
       `${PRELUDE}
       const [calendarId, ics] = arguments;
@@ -169,6 +183,37 @@ export class CalendarClient {
       for (const item of items) await calendar.addItem(item);
       return items.length;`,
       [calendarId, ics],
+      timeoutMs,
+    )
+  }
+
+  /**
+   * Liest einen Kalender mehrmals direkt in Thunderbird, ohne das Add-in: Zeit und Anzahl der
+   * Einträge samt Vorkommen von Serien. Für die Tempo-Messung.
+   */
+  readCalendar(
+    calendarId: string,
+    startMs: number,
+    endMs: number,
+    runs: number,
+  ): Promise<{ ms: number; items: number }[]> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, startMs, endMs, runs] = arguments;
+      const calendar = cal.manager.getCalendarById(calendarId);
+      const filter = Ci.calICalendar.ITEM_FILTER_ALL_ITEMS | Ci.calICalendar.ITEM_FILTER_CLASS_OCCURRENCES;
+      const toDateTime = (ms) => cal.dtz.jsDateToDateTime(new Date(ms), cal.dtz.defaultTimezone);
+      const readings = [];
+      for (let run = 0; run < runs; run++) {
+        const begin = ChromeUtils.now();
+        let items = 0;
+        for await (const chunk of cal.iterate.streamValues(calendar.getItems(filter, 0, toDateTime(startMs), toDateTime(endMs)))) {
+          items += chunk.length;
+        }
+        readings.push({ ms: ChromeUtils.now() - begin, items });
+      }
+      return readings;`,
+      [calendarId, startMs, endMs, runs],
       120_000,
     )
   }

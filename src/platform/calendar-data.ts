@@ -20,7 +20,7 @@ interface ApiEvent<T> {
 
 interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
-  getItems(startMs: number, endMs: number): Promise<CalendarItems[]>
+  getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<CalendarItems[]>
   getTasks(filter: TaskFilter): Promise<CalendarItems[]>
   addItem(draft: ItemDraft): Promise<Item>
   modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope): Promise<Item>
@@ -39,9 +39,16 @@ function listen<T>(event: ApiEvent<T>, listener: (value: T) => void): () => void
 
 export const listCalendars = (): Promise<Calendar[]> => api().listCalendars()
 
-/** Termine und Aufgaben mit Datum im Zeitraum, je Kalender; Serien als einzelne Vorkommen */
-export const getItems = (startMs: number, endMs: number): Promise<CalendarItems[]> =>
-  api().getItems(startMs, endMs)
+/**
+ * Termine und Aufgaben mit Datum im Zeitraum, je Kalender; Serien als einzelne Vorkommen.
+ * Ohne `calendarIds` aus allen eingeschalteten Kalendern.
+ */
+export const getItems = (
+  startMs: number,
+  endMs: number,
+  calendarIds?: string[],
+): Promise<CalendarItems[]> =>
+  calendarIds ? api().getItems(startMs, endMs, calendarIds) : api().getItems(startMs, endMs)
 
 /** Aufgaben ohne Rücksicht auf ihr Datum, auch die ungeplanten */
 export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> => api().getTasks(filter)

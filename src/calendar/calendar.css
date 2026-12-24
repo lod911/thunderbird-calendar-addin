@@ -117,3 +117,53 @@ button {
 .muted {
   color: var(--muted);
 }
+
+.measurement {
+  margin-top: 32px;
+  max-width: 760px;
+}
+
+.measurement h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.measurement p {
+  margin: 0 0 10px;
+}
+
+.measurement button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 5px 11px;
+  cursor: pointer;
+}
+
+.measurement button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.measurement table {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+}
+
+.measurement th,
+.measurement td {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 8px;
+  text-align: left;
+  font-weight: normal;
+}
+
+.measurement thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.measurement .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

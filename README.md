@@ -18,6 +18,7 @@ Node 24, danach `npm install`.
 | `npm test` | Tests in Node |
 | `npm run test:browser` | Tests der Oberfläche in Firefox (einmalig `npx playwright install firefox`) |
 | `npm run test:tb` | Prüfungen im lokal installierten Thunderbird mit Wegwerf-Profil; anderes Thunderbird über `THUNDERBIRD_BIN` |
+| `TB_TEMPO=1 npx vitest run --project thunderbird tempo` | Misst das Lesen mit 20'000 erfundenen Einträgen (rund vier Minuten, läuft sonst nicht mit) |
 | `npm run pack-xpi` | Baut und packt `artifacts/thunderbird-calendar-addin-<version>.xpi` |
 | `npm run copy-to-share` | Kopiert den Build in den Ordner aus `SHARE_DIR` (Datei `.env.local`) |
 

@@ -16,7 +16,13 @@ afterEach(() => {
   root.remove()
 })
 
-const show = (startArea: Area) => render(<CalendarApp startArea={startArea} />, root)
+const source = {
+  listCalendars: async () => [],
+  getItems: async () => [],
+  getTasks: async () => [],
+}
+const show = (startArea: Area) =>
+  render(<CalendarApp startArea={startArea} source={source} />, root)
 const areaButtons = () => [
   ...root.querySelectorAll<HTMLButtonElement>('[role=group][aria-label="Bereich"] button'),
 ]

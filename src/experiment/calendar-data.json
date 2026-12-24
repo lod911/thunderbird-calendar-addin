@@ -10,7 +10,13 @@
         "async": true,
         "parameters": [
           { "name": "startMs", "type": "number" },
-          { "name": "endMs", "type": "number" }
+          { "name": "endMs", "type": "number" },
+          {
+            "name": "calendarIds",
+            "type": "array",
+            "items": { "type": "string" },
+            "optional": true
+          }
         ]
       },
       {

@@ -246,6 +246,15 @@ describe('calendarData: Einträge eines Zeitraums', () => {
     expect(itemsOf(results, protectedId)).toMatchObject([{ id: 'geschuetzt', isReadOnly: true }])
   })
 
+  it('liest auf Wunsch nur die genannten Kalender', async () => {
+    const results = await client.api<CalendarItems[]>(
+      `getItems(${utc(3, 1)}, ${utc(3, 8)}, ${JSON.stringify([protectedId])})`,
+    )
+
+    expect(results.map((entry) => entry.calendarId)).toEqual([protectedId])
+    expect(results[0]?.items).toMatchObject([{ id: 'geschuetzt' }])
+  })
+
   it('liefert die Vorkommen einer Serie, auch über die Umstellung auf Sommerzeit', async () => {
     const results = await client.api<CalendarItems[]>(`getItems(${utc(3, 26)}, ${utc(4, 2)})`)
     const occurrences = itemsOf(results).toSorted((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0))

@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks'
+import type { MeasurementSource } from '../core/measurement/measurement'
 import { AREAS, type Area } from '../core/settings/settings'
 import { getMessage } from '../platform/i18n'
+import { Measurement } from './Measurement'
 
 const AREA_LABELS: Record<Area, string> = {
   plan: 'areaPlan',
@@ -8,7 +10,12 @@ const AREA_LABELS: Record<Area, string> = {
   today: 'areaToday',
 }
 
-export function CalendarApp({ startArea }: { startArea: Area }) {
+interface Props {
+  startArea: Area
+  source: MeasurementSource
+}
+
+export function CalendarApp({ startArea, source }: Props) {
   const [area, setArea] = useState(startArea)
   return (
     <>
@@ -30,6 +37,7 @@ export function CalendarApp({ startArea }: { startArea: Area }) {
       <main class="area" data-area={area}>
         <h1>{getMessage(AREA_LABELS[area])}</h1>
         <p class="muted">{getMessage('areaEmpty')}</p>
+        <Measurement source={source} />
       </main>
     </>
   )

@@ -1,0 +1,138 @@
+// Tempo-Messung an der Testmenge. Läuft nur auf Wunsch, weil das Füllen des Profils dauert:
+//   npm run build && TB_TEMPO=1 npx vitest run --project thunderbird tempo
+// Die Zahlen landen in artifacts/thunderbird/tempo.json.
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTestSet } from '../support/test-set'
+import { CalendarClient } from './calendar-client'
+import { ARTIFACTS_DIR, type RunningThunderbird, startThunderbird } from './thunderbird'
+
+const DAY = 86_400_000
+const RUNS = 10
+// Grenzwerte mit Abstand zu den Zahlen vom 2026-12-24 (Woche 119 ms, Monat 285 ms,
+// offene Aufgaben 64 ms). Sie fangen Rückschritte ab, nicht Schwankungen des Rechners.
+const LIMITS_MS = { week: 400, month: 1500, openTasks: 400 }
+
+interface Reading {
+  ms: number
+  items: number
+}
+interface Summary {
+  medianMs: number
+  maxMs: number
+  items: number
+}
+
+const median = (values: number[]) =>
+  values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
+const summarize = (readings: Reading[]): Summary => ({
+  medianMs: Math.round(median(readings.map(({ ms }) => ms))),
+  maxMs: Math.round(Math.max(...readings.map(({ ms }) => ms))),
+  items: Math.round(median(readings.map(({ items }) => items))),
+})
+
+let thunderbird: RunningThunderbird
+let client: CalendarClient
+const report: Record<string, unknown> = {}
+
+/** Ein Aufruf von calendarData aus der Seite des Kalender-Tabs, gemessen wie ihn die Seite erlebt */
+const measure = (call: string) =>
+  client.page<Reading>(
+    `const page = content.wrappedJSObject;
+     const begin = page.performance.now();
+     const results = await page.messenger.calendarData.${call};
+     const ms = page.performance.now() - begin;
+     const plain = JSON.parse(page.JSON.stringify(results));
+     return { ms, items: plain.reduce((sum, result) => sum + result.items.length, 0) };`,
+    60_000,
+  )
+const mondayMs = (week: number) =>
+  client.page<number>(`return new content.Date(2027, 2, 1 + ${week * 7}).getTime()`)
+
+describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
+  beforeAll(async () => {
+    thunderbird = await startThunderbird()
+    client = new CalendarClient(thunderbird)
+    await client.openCalendarTab()
+    const begin = Date.now()
+    const calendars: { id: string; name: string; entries: number; series: number }[] = []
+    for (const calendar of createTestSet()) {
+      const id = await client.createCalendar(calendar.name, calendar.color)
+      await client.addIcs(id, calendar.ics, 900_000)
+      calendars.push({
+        id,
+        name: calendar.name,
+        entries: calendar.entries,
+        series: calendar.series,
+      })
+    }
+    report.thunderbird = thunderbird.version
+    report.fillSeconds = Math.round((Date.now() - begin) / 1000)
+    report.calendars = calendars
+  }, 1_800_000)
+
+  afterAll(async () => {
+    fs.mkdirSync(ARTIFACTS_DIR, { recursive: true })
+    fs.writeFileSync(path.join(ARTIFACTS_DIR, 'tempo.json'), `${JSON.stringify(report, null, 2)}\n`)
+    console.info(JSON.stringify(report, null, 2))
+    await thunderbird?.stop()
+  })
+
+  it('liest eine Woche', async () => {
+    const readings: Reading[] = []
+    for (let week = 0; week < RUNS; week++) {
+      const start = await mondayMs(week)
+      readings.push(await measure(`getItems(${start}, ${start + 7 * DAY})`))
+    }
+    // Der erste Aufruf nach dem Start trägt das Aufwärmen
+    report.weekFirst = readings[0]
+    report.week = summarize(readings.slice(1))
+
+    expect(summarize(readings.slice(1)).medianMs).toBeLessThan(LIMITS_MS.week)
+  })
+
+  it('liest dieselbe Woche ein zweites Mal', async () => {
+    const start = await mondayMs(0)
+    const readings: Reading[] = []
+    for (let run = 0; run < RUNS; run++) {
+      readings.push(await measure(`getItems(${start}, ${start + 7 * DAY})`))
+    }
+    report.weekRepeated = summarize(readings)
+
+    expect(summarize(readings).medianMs).toBeLessThan(LIMITS_MS.week)
+  })
+
+  it('liest einen Monat (sechs Wochen im Raster)', async () => {
+    const readings: Reading[] = []
+    for (let month = 0; month < RUNS; month++) {
+      const start = await mondayMs(month * 4)
+      readings.push(await measure(`getItems(${start}, ${start + 42 * DAY})`))
+    }
+    report.month = summarize(readings)
+
+    expect(summarize(readings).medianMs).toBeLessThan(LIMITS_MS.month)
+  })
+
+  it('liest die offenen Aufgaben', async () => {
+    const readings: Reading[] = []
+    for (let run = 0; run < RUNS; run++) readings.push(await measure('getTasks("open")'))
+    report.openTasks = summarize(readings)
+
+    expect(summarize(readings).items).toBe(500)
+    expect(summarize(readings).medianMs).toBeLessThan(LIMITS_MS.openTasks)
+  })
+
+  it('misst je Kalender einzeln, was Thunderbird für eine Woche braucht', async () => {
+    const start = await mondayMs(0)
+    const calendars = report.calendars as { id: string; name: string }[]
+    const perCalendar = []
+    for (const calendar of calendars) {
+      const readings = await client.readCalendar(calendar.id, start, start + 7 * DAY, RUNS)
+      perCalendar.push({ ...calendar, id: undefined, ...summarize(readings) })
+    }
+    report.weekPerCalendar = perCalendar
+
+    expect(perCalendar).toHaveLength(10)
+  })
+})
