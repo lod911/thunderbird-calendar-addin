@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+  workflow_call:
+
+# Veraltete Läufe desselben Branches abbrechen.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Biome, Vitest (Node + Firefox), .xpi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Firefox und Systempakete sind im Image (`playwright install --with-deps` hing an apt).
+    # Tag muss zur Version von playwright in package-lock.json passen.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Biome und tsc
+        run: npm run lint
+      - name: Vitest (Node)
+        run: npm test
+      - name: Vitest Browser Mode (Firefox)
+        run: npm run test:browser
+      - name: Build und .xpi packen
+        run: npm run pack-xpi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xpi
+          path: artifacts/*.xpi
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-reports
+          path: test-results/
+          retention-days: 7

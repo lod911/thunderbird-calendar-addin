@@ -1,5 +1,15 @@
 node_modules/
 dist/
 artifacts/
+*.xpi
+coverage/
 test-results/
+playwright-report/
+blob-report/
+.vitest/
+__screenshots__/
+# Einstellungen nur dieses Computers
+.env.local
 .claude/
+*.tsbuildinfo
+.DS_Store

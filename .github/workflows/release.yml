@@ -1,0 +1,54 @@
+name: Release
+
+# Tag v<version> → alle CI-Prüfungen → Release auf GitHub mit .xpi und updates.json.
+# Thunderbird im Alltagsprofil aktualisiert sich darüber automatisch (update_url im Manifest
+# zeigt auf updates.json am neuesten Release).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Release mit .xpi und updates.json anlegen
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: xpi
+          path: xpi
+      # Ältere Einträge bleiben erhalten; beim ersten Release gibt es noch keine Datei
+      - name: updates.json des Vorgängers holen
+        run: gh release download --pattern updates.json || echo "Noch kein Release mit updates.json"
+      # Dateiname und Manifest müssen zur Tag-Version passen, sonst bricht der Job ab
+      - name: updates.json fortschreiben und Notiz aus dem Change-Log schreiben
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node scripts/update-manifest.ts updates.json "xpi/thunderbird-calendar-addin-${VERSION}.xpi" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download" "${VERSION}"
+          node scripts/release-notes.ts "${VERSION}" > notes.md
+      - name: Veröffentlichen
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "${GITHUB_REF_NAME}" "xpi/thunderbird-calendar-addin-${VERSION}.xpi" updates.json --title "${GITHUB_REF_NAME}" --notes-file notes.md --verify-tag --latest

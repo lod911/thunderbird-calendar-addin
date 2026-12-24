@@ -6,7 +6,22 @@ Linus-Kalender ist das Schwester-Add-in von [Linus-Mail](https://github.com/lod9
 
 ## Stand
 
-Konzeptphase. Die Oberfläche ist an klickbaren Prototypen entschieden, Code gibt es noch nicht.
+Testfassung im Aufbau (Versionen 0.x). Linus-Kalender läuft neben dem bisherigen Kalender von Thunderbird und leitet noch nichts um. Braucht Thunderbird 153 oder neuer.
+
+## Entwickeln
+
+Node 24, danach `npm install`.
+
+| Befehl | Zweck |
+|---|---|
+| `npm run lint` | Biome und TypeScript |
+| `npm test` | Tests in Node |
+| `npm run test:browser` | Tests der Oberfläche in Firefox (einmalig `npx playwright install firefox`) |
+| `npm run test:tb` | Prüfungen im lokal installierten Thunderbird mit Wegwerf-Profil; anderes Thunderbird über `THUNDERBIRD_BIN` |
+| `npm run pack-xpi` | Baut und packt `artifacts/thunderbird-calendar-addin-<version>.xpi` |
+| `npm run copy-to-share` | Kopiert den Build in den Ordner aus `SHARE_DIR` (Datei `.env.local`) |
+
+Zum Ausprobieren: `npm run build`, dann in Thunderbird unter *Add-ons und Themes* → ⚙ → *Add-ons debuggen* → *Temporäres Add-on laden* die Datei `dist/manifest.json` wählen. Wie eine Version erscheint, steht in [docs/release.md](docs/release.md).
 
 ## Grundsätze
 
