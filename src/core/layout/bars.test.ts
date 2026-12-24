@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
-import { layoutBars, monthWeeks } from './bars'
+import { fittingLanes, layoutBars, monthWeeks } from './bars'
 
 const at = (d: number, h = 0, min = 0) => new Date(2027, 0, d, h, min).getTime()
 const MONDAY = at(11)
@@ -106,5 +106,25 @@ describe('Wochen eines Monats', () => {
 
   it('sind es sechs, wenn der Monat spät beginnt', () => {
     expect(monthWeeks(new Date(2027, 4, 10).getTime())).toHaveLength(6)
+  })
+})
+
+describe('Balken, die in eine Monatszeile passen', () => {
+  it('zeigt alle, wenn die Zeile hoch genug ist', () => {
+    expect(fittingLanes(145, 3)).toBe(3)
+    expect(fittingLanes(107, 3)).toBe(3)
+  })
+
+  it('zeigt nie mehr als vier', () => {
+    expect(fittingLanes(400, 6)).toBe(4)
+    expect(fittingLanes(145, 6)).toBe(4)
+  })
+
+  it('lässt in einer niedrigen Zeile Platz für «+n weitere»', () => {
+    expect(fittingLanes(107, 4)).toBe(2)
+  })
+
+  it('zeigt immer mindestens einen', () => {
+    expect(fittingLanes(40, 5)).toBe(1)
   })
 })

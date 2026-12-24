@@ -1,0 +1,107 @@
+// Ansicht «Monat»: je Woche eine Zeile mit Balken, höchstens vier übereinander.
+
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { Item } from '../../core/calendar/types'
+import { WEEKDAYS_LONG } from '../../core/format/format'
+import { fittingLanes, layoutBars } from '../../core/layout/bars'
+import { isoDate, isSameDay } from '../../core/time/days'
+import { addDays } from '../../core/time/week'
+import { itemKey } from '../../core/view-cache/view-cache'
+import { t } from '../app-context'
+import { ItemBar } from './items'
+
+/** Mindesthöhe einer Woche, wie in calendar.css (.mow) */
+const MIN_ROW_PX = 104
+/** Montag zuerst */
+const HEAD = [1, 2, 3, 4, 5, 6, 0].map((day) => WEEKDAYS_LONG[day] ?? '')
+
+interface Props {
+  /** Die Montage der gezeigten Wochen */
+  weeks: number[]
+  /** Ein Tag des Monats, der im Titel steht; die Tage anderer Monate sind gedämpft */
+  monthMs: number
+  items: Item[]
+  nowMs: number
+  selectedKey: string | null
+  onShowWeek(dayMs: number): void
+}
+
+export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWeek }: Props) {
+  const month = new Date(monthMs).getMonth()
+  const rows = useRef<HTMLDivElement>(null)
+  const [rowPx, setRowPx] = useState(Number.POSITIVE_INFINITY)
+  const weekCount = weeks.length
+  useLayoutEffect(() => {
+    const element = rows.current
+    if (!element) return
+    const measure = () => setRowPx(Math.max(MIN_ROW_PX, element.clientHeight / weekCount))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [weekCount])
+  return (
+    <div class="mo">
+      <div class="moh">
+        {HEAD.map((name) => (
+          <span key={name}>{name}</span>
+        ))}
+      </div>
+      <div class="mows" data-scroll="month" ref={rows}>
+        {weeks.map((week) => {
+          const segments = layoutBars(items, week, 7, { withTimed: true })
+          const needed = Math.max(0, ...segments.map((segment) => segment.lane + 1))
+          const shown = fittingLanes(rowPx, needed)
+          const hidden = Array.from({ length: 7 }, () => 0)
+          for (const { lane, firstColumn, lastColumn } of segments) {
+            if (lane < shown) continue
+            for (let column = firstColumn; column <= lastColumn; column += 1) {
+              hidden[column] = (hidden[column] ?? 0) + 1
+            }
+          }
+          return (
+            <div key={week} class="mow">
+              <div class="cells">
+                {hidden.map((count, index) => {
+                  const day = addDays(week, index)
+                  const other = new Date(day).getMonth() !== month ? ' o' : ''
+                  return (
+                    <div
+                      key={day}
+                      class={`mc${other}${isSameDay(day, nowMs) ? ' t' : ''}`}
+                      data-drop="day"
+                      data-date={isoDate(day)}
+                    >
+                      <span class="n">{new Date(day).getDate()}</span>
+                      {count > 0 && (
+                        <button
+                          type="button"
+                          class="more"
+                          title={t('monthShowWeek')}
+                          onClick={() => onShowWeek(day)}
+                        >
+                          {t('monthMore', count)}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              <div class="lanes">
+                {segments
+                  .filter((segment) => segment.lane < shown)
+                  .map((segment) => (
+                    <ItemBar
+                      key={itemKey(segment.item)}
+                      segment={segment}
+                      selectedKey={selectedKey}
+                    />
+                  ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

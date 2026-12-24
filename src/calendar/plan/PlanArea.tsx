@@ -1,11 +1,15 @@
 // Bereich «Planen»: Kopfzeile mit Blättern und Ansicht, darunter die gewählte Ansicht.
 import { useEffect, useState } from 'preact/hooks'
-import { formatWeekTitle } from '../../core/format/format'
-import type { Area } from '../../core/settings/settings'
+import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
+import { monthWeeks } from '../../core/layout/bars'
+import { type Area, VIEWS, type View } from '../../core/settings/settings'
+import { addMonths, startOfMonth } from '../../core/time/days'
 import { addDays, startOfWeek } from '../../core/time/week'
 import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
-import { Icon } from '../icons'
+import { Icon, type IconName } from '../icons'
+import { DayColumnsView } from './DayColumnsView'
+import { MonthView } from './MonthView'
 import { WeekView } from './WeekView'
 
 interface Props {
@@ -13,28 +17,61 @@ interface Props {
   onArea(area: Area): void
 }
 
+const VIEW_LABELS: Record<View, { label: string; icon: IconName }> = {
+  dayColumns: { label: 'viewDayColumns', icon: 'cols' },
+  week: { label: 'viewWeek', icon: 'week' },
+  month: { label: 'viewMonth', icon: 'month' },
+}
+
+/** Erster gezeigter Tag einer Ansicht, wenn sie auf `dayMs` ausgerichtet wird */
+const alignTo = (view: View, dayMs: number) =>
+  view === 'month' ? startOfMonth(dayMs) : startOfWeek(dayMs)
+
 export function PlanArea({ area, onArea }: Props) {
-  const { store, now } = useApp()
+  const { store, settings, now } = useApp()
   const nowMs = useNow(now)
-  /** Erster gezeigter Tag */
-  const [cursor, setCursor] = useState(() => startOfWeek(now()))
+  const [view, setView] = useState<View>(settings.startView)
+  /** Woche und Tagesspalten: erster gezeigter Tag. Monat: der Erste des Monats. */
+  const [cursor, setCursor] = useState(() => alignTo(settings.startView, now()))
   const [selectedKey] = useState<string | null>(null)
-  const range = { startMs: cursor, endMs: addDays(cursor, 7) }
+
+  const weeks = view === 'month' ? monthWeeks(cursor) : []
+  const startMs = view === 'month' ? (weeks[0] ?? cursor) : cursor
+  const endMs = view === 'month' ? addDays(weeks.at(-1) ?? cursor, 7) : addDays(cursor, 7)
 
   useEffect(() => {
-    store.show(range.startMs, range.endMs).catch((error: unknown) => {
+    store.show(startMs, endMs).catch((error: unknown) => {
       console.error('[Linus-Kalender] Lesen fehlgeschlagen', error)
     })
-  }, [store, range.startMs, range.endMs])
+  }, [store, startMs, endMs])
+
+  const step = (direction: number) =>
+    setCursor(
+      view === 'month' ? addMonths(cursor, direction) : startOfWeek(addDays(cursor, 7 * direction)),
+    )
+  const changeView = (next: View) => {
+    if (next === view) return
+    // Vom Monat zurück in die Woche von heute, wenn heute im Monat liegt; sonst in seine erste
+    const today = now()
+    const containsToday = today >= startMs && today < endMs
+    const anchor = view === 'month' ? (containsToday ? today : cursor) : addDays(cursor, 3)
+    setCursor(alignTo(next, anchor))
+    setView(next)
+  }
+  const showWeek = (dayMs: number) => {
+    setCursor(startOfWeek(dayMs))
+    setView('week')
+  }
 
   const failed = store
     .failedCalendars()
     .map((calendarId) => store.calendar(calendarId)?.name ?? calendarId)
+  const items = store.itemsIn(startMs, endMs)
 
   return (
     <>
       <Toolbar area={area} onArea={onArea}>
-        <button type="button" class="btn nav-today" onClick={() => setCursor(startOfWeek(now()))}>
+        <button type="button" class="btn nav-today" onClick={() => setCursor(alignTo(view, now()))}>
           {t('navToday')}
         </button>
         <button
@@ -42,7 +79,7 @@ export function PlanArea({ area, onArea }: Props) {
           class="ib"
           aria-label={t('navBack')}
           title={t('navBack')}
-          onClick={() => setCursor(startOfWeek(addDays(cursor, -7)))}
+          onClick={() => step(-1)}
         >
           <Icon name="left" />
         </button>
@@ -51,11 +88,28 @@ export function PlanArea({ area, onArea }: Props) {
           class="ib"
           aria-label={t('navForward')}
           title={t('navForward')}
-          onClick={() => setCursor(startOfWeek(addDays(cursor, 7)))}
+          onClick={() => step(1)}
         >
           <Icon name="right" />
         </button>
-        <span class="ttl">{formatWeekTitle(cursor)}</span>
+        <span class="ttl">
+          {view === 'month' ? formatMonthTitle(cursor) : formatWeekTitle(cursor)}
+        </span>
+        {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
+        <div class="seg" role="group" aria-label={t('viewGroupLabel')}>
+          {VIEWS.map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              data-view={candidate}
+              aria-pressed={candidate === view}
+              onClick={() => changeView(candidate)}
+            >
+              <Icon name={VIEW_LABELS[candidate].icon} />
+              {t(VIEW_LABELS[candidate].label)}
+            </button>
+          ))}
+        </div>
       </Toolbar>
       {failed.length > 0 && (
         <div class="notice" role="status">
@@ -64,12 +118,27 @@ export function PlanArea({ area, onArea }: Props) {
         </div>
       )}
       <div class="body">
-        <WeekView
-          firstDayMs={cursor}
-          items={store.itemsIn(range.startMs, range.endMs)}
-          nowMs={nowMs}
-          selectedKey={selectedKey}
-        />
+        {view === 'week' && (
+          <WeekView firstDayMs={cursor} items={items} nowMs={nowMs} selectedKey={selectedKey} />
+        )}
+        {view === 'dayColumns' && (
+          <DayColumnsView
+            firstDayMs={cursor}
+            items={items}
+            nowMs={nowMs}
+            selectedKey={selectedKey}
+          />
+        )}
+        {view === 'month' && (
+          <MonthView
+            weeks={weeks}
+            monthMs={cursor}
+            items={items}
+            nowMs={nowMs}
+            selectedKey={selectedKey}
+            onShowWeek={showWeek}
+          />
+        )}
       </div>
     </>
   )

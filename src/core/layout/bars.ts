@@ -68,6 +68,24 @@ export function layoutBars(
   return segments
 }
 
+export const MAX_MONTH_LANES = 4
+/** Masse der Monatszeile; sie stehen so auch in calendar.css (.mow .lanes, .lanes, .more) */
+const MONTH_LANES_TOP_PX = 25
+const MONTH_LANE_PX = 24
+const MONTH_LANE_GAP_PX = 2
+const MONTH_MORE_PX = 18
+
+/**
+ * Wie viele Balken eine Monatszeile der Höhe `rowPx` zeigt, wenn `needed` übereinander liegen.
+ * Passen nicht alle, bleibt unten Platz für «+n weitere».
+ */
+export function fittingLanes(rowPx: number, needed: number): number {
+  const room = (reservedPx: number) =>
+    Math.floor((rowPx - MONTH_LANES_TOP_PX - reservedPx + MONTH_LANE_GAP_PX) / MONTH_LANE_PX)
+  if (needed <= Math.min(room(0), MAX_MONTH_LANES)) return needed
+  return Math.max(1, Math.min(room(MONTH_MORE_PX), MAX_MONTH_LANES))
+}
+
 /** Die Montage der Wochen, die den Monat von `ms` decken (vier bis sechs) */
 export function monthWeeks(ms: number): number[] {
   const nextMonth = addMonths(ms, 1)

@@ -18,6 +18,11 @@
   "viewWeek": { "message": "Woche" },
   "viewMonth": { "message": "Monat" },
   "allDay": { "message": "ganztägig" },
+  "countEvent": { "message": "$1 Termin" },
+  "countEvents": { "message": "$1 Termine" },
+  "countOpen": { "message": "$1 offen" },
+  "monthMore": { "message": "+$1 weitere" },
+  "monthShowWeek": { "message": "Woche dieses Tages öffnen" },
   "calendarsUnreadable": {
     "message": "Nicht lesbar: $1. Zu sehen ist der Stand vom letzten Mal."
   },

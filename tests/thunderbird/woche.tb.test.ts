@@ -139,4 +139,29 @@ describe('Woche im echten Thunderbird', () => {
     await client.waitForElements('.blk', 7)
     expect(await title()).toBe(current)
   })
+
+  it('zeigt dieselben Einträge in den Tagesspalten als Karten', async () => {
+    await client.click('.tb [data-view="dayColumns"]')
+    await client.waitForElements('.dcol', 7)
+
+    const tuesday = await client.page<string[]>(`
+      const column = content.document.querySelectorAll('.dcol')[1];
+      return [...column.querySelectorAll('.card .bt')].map((el) => el.textContent);
+    `)
+    expect(tuesday).toEqual(['Offerte besprechen', 'Stand-up', 'Rückruf Herr Aebi', 'Zahnarzt'])
+    expect(await client.texts('.dcol.today .dhd b')).toHaveLength(1)
+    await client.screenshot('tagesspalten.png')
+  })
+
+  it('zeigt den Monat mit Balken und dem heutigen Tag', async () => {
+    await client.click('.tb [data-view="month"]')
+    await client.waitForElements('.mow', 4)
+
+    expect(await client.texts('.mc.t .n')).toEqual([String(new Date().getDate())])
+    expect(await client.texts('.mow .bar .bt')).toContain('Messe Luzern')
+    await client.screenshot('monat.png')
+
+    await client.click('.tb [data-view="week"]')
+    await client.waitForElements('.blk', 7)
+  })
 })
