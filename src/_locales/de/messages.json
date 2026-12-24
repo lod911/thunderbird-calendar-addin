@@ -21,6 +21,22 @@
   "countEvent": { "message": "$1 Termin" },
   "countEvents": { "message": "$1 Termine" },
   "countOpen": { "message": "$1 offen" },
+  "sidebarToggle": { "message": "Seitenleiste ein- oder ausblenden" },
+  "sidebarToggleShort": { "message": "Seitenleiste" },
+  "miniPrevious": { "message": "Voriger Monat" },
+  "miniNext": { "message": "Nächster Monat" },
+  "miniMonthsLabel": { "message": "Monate" },
+  "miniFewer": { "message": "Weniger Monate zeigen" },
+  "miniMore": { "message": "Mehr Monate zeigen" },
+  "legendNone": { "message": "keine" },
+  "legendFew": { "message": "wenige" },
+  "legendMany": { "message": "viele Termine" },
+  "backlogOverdue": { "message": "Überfällig" },
+  "backlogUnscheduled": { "message": "Ungeplante Aufgaben" },
+  "backlogEmpty": {
+    "message": "Alles eingeplant. Zieh eine Aufgabe hierher, um sie wieder ungeplant zu machen."
+  },
+  "backlogHint": { "message": "In den Kalender ziehen, um zu planen." },
   "monthMore": { "message": "+$1 weitere" },
   "monthShowWeek": { "message": "Woche dieses Tages öffnen" },
   "calendarsUnreadable": {

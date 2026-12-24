@@ -25,9 +25,10 @@ describe('Speicher', () => {
   })
 
   it('merkt sich Startbereich und Startansicht', async () => {
-    await saveSettings({ startArea: 'today', startView: 'month' })
+    const settings = { ...DEFAULT_SETTINGS, startArea: 'today', startView: 'month' } as const
+    await saveSettings(settings)
 
-    expect(await loadSettings()).toEqual({ startArea: 'today', startView: 'month' })
+    expect(await loadSettings()).toEqual(settings)
   })
 
   it('legt den Stand für den nächsten Start ab und liefert ihn wieder', async () => {

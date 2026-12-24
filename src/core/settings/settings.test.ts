@@ -7,18 +7,50 @@ describe('Einstellungen', () => {
   })
 
   it('startet ohne gespeicherte Werte im Bereich Planen mit der Ansicht Woche', () => {
-    expect(parseSettings(undefined)).toEqual({ startArea: 'plan', startView: 'week' })
-    expect(DEFAULT_SETTINGS).toEqual({ startArea: 'plan', startView: 'week' })
+    expect(parseSettings(undefined)).toMatchObject({ startArea: 'plan', startView: 'week' })
+    expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS)
   })
 
   it('übernimmt Startbereich und Startansicht getrennt', () => {
-    expect(parseSettings({ startArea: 'today' })).toEqual({ startArea: 'today', startView: 'week' })
-    expect(parseSettings({ startView: 'month' })).toEqual({ startArea: 'plan', startView: 'month' })
+    expect(parseSettings({ startArea: 'today' })).toMatchObject({
+      startArea: 'today',
+      startView: 'week',
+    })
+    expect(parseSettings({ startView: 'month' })).toMatchObject({
+      startArea: 'plan',
+      startView: 'month',
+    })
   })
 
   it('ersetzt unbekannte Werte durch den Standard', () => {
     expect(parseSettings({ startArea: 'mail', startView: 7 })).toEqual(DEFAULT_SETTINGS)
     expect(parseSettings('kaputt')).toEqual(DEFAULT_SETTINGS)
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('zeigt die Seitenleiste mit zwei Monaten, solange nichts anderes gewählt ist', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ sidebarShown: true, miniMonths: 2 })
+    expect(parseSettings({ sidebarShown: false, miniMonths: 4 })).toMatchObject({
+      sidebarShown: false,
+      miniMonths: 4,
+    })
+  })
+
+  it('hält die Zahl der Monate zwischen eins und vier', () => {
+    expect(parseSettings({ miniMonths: 0 }).miniMonths).toBe(1)
+    expect(parseSettings({ miniMonths: 9 }).miniMonths).toBe(4)
+    expect(parseSettings({ miniMonths: 'drei' }).miniMonths).toBe(2)
+    expect(parseSettings({ sidebarShown: 'nein' }).sidebarShown).toBe(true)
+  })
+
+  it('merkt sich ausgeblendete Kalender und den Kalender für neue Einträge', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ hiddenCalendarIds: [], defaultCalendarId: null })
+    expect(
+      parseSettings({ hiddenCalendarIds: ['privat', 7, 'verein'], defaultCalendarId: 'arbeit' }),
+    ).toMatchObject({ hiddenCalendarIds: ['privat', 'verein'], defaultCalendarId: 'arbeit' })
+    expect(parseSettings({ hiddenCalendarIds: 'alle', defaultCalendarId: 3 })).toMatchObject({
+      hiddenCalendarIds: [],
+      defaultCalendarId: null,
+    })
   })
 })

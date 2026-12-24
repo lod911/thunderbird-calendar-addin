@@ -141,7 +141,11 @@ describe('Woche im Bereich Planen', () => {
   })
 
   it('sagt, wenn sich ein Kalender nicht lesen liess', async () => {
-    app = await renderApp({ calendars: [calendar({ name: 'Nextcloud' })] })
+    // Ohne Seitenleiste, denn die Monatsleiste hätte die nächste Woche schon gelesen
+    app = await renderApp({
+      calendars: [calendar({ name: 'Nextcloud' })],
+      settings: { sidebarShown: false },
+    })
     app.source.getItems = async () => [{ calendarId: 'work', items: [], durationMs: 1, error: 'x' }]
 
     await app.click('.tb [aria-label="Weiter"]')

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { atMinutes } from '../../src/core/time/days'
+import { atMinutes, isoDate } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
 import { ics, icsEvent, icsTask } from '../support/ics'
 import { CalendarClient } from './calendar-client'
@@ -48,6 +48,7 @@ beforeAll(async () => {
         startMs: day(1, 11),
         endMs: day(1, 11, 15),
       }),
+      icsTask({ uid: 'belege', title: 'Belege ordnen' }),
     ),
   )
   await client.addIcs(
@@ -138,6 +139,17 @@ describe('Woche im echten Thunderbird', () => {
     await client.click('.tb .nav-today')
     await client.waitForElements('.blk', 7)
     expect(await title()).toBe(current)
+  })
+
+  it('zeigt links die Monate mit Farbstufen und die ungeplanten Aufgaben', async () => {
+    const tuesday = isoDate(day(1))
+    await client.waitForElements(`.mini .md.h2[data-date="${tuesday}"]`)
+
+    expect(await client.texts('.mini .mg')).toHaveLength(2)
+    expect(await client.texts('.mini .md.w')).toHaveLength(7)
+    expect(await client.texts('.side [data-section="unscheduled"] .card .bt')).toEqual([
+      'Belege ordnen',
+    ])
   })
 
   it('zeigt dieselben Einträge in den Tagesspalten als Karten', async () => {

@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { AREAS, type Area, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
-import { AppContext, type AppServices, t, useStoreVersion } from './app-context'
+import { AppContext, type AppServices, t, useApp, useStoreVersion } from './app-context'
+import { Icon } from './icons'
 import { PlanArea } from './plan/PlanArea'
 import './calendar.css'
 
@@ -27,8 +28,20 @@ export interface ToolbarProps {
 }
 
 export function Toolbar({ area, onArea, children }: ToolbarProps) {
+  const { settings, updateSettings } = useApp()
   return (
     <header class="tb">
+      <button
+        type="button"
+        class="ib"
+        data-act="side"
+        aria-label={t('sidebarToggle')}
+        title={t('sidebarToggleShort')}
+        aria-pressed={settings.sidebarShown}
+        onClick={() => updateSettings({ sidebarShown: !settings.sidebarShown })}
+      >
+        <Icon name="side" />
+      </button>
       {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
       <div class="seg" role="group" aria-label={t('areaGroupLabel')}>
         {AREAS.map((candidate) => (

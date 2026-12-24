@@ -1,5 +1,6 @@
 // Bereich «Planen»: Kopfzeile mit Blättern und Ansicht, darunter die gewählte Ansicht.
-import { useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useState } from 'preact/hooks'
+import type { Item } from '../../core/calendar/types'
 import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
 import { monthWeeks } from '../../core/layout/bars'
 import { type Area, VIEWS, type View } from '../../core/settings/settings'
@@ -8,6 +9,7 @@ import { addDays, startOfWeek } from '../../core/time/week'
 import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { Icon, type IconName } from '../icons'
+import { Sidebar } from '../side/Sidebar'
 import { DayColumnsView } from './DayColumnsView'
 import { MonthView } from './MonthView'
 import { WeekView } from './WeekView'
@@ -45,6 +47,8 @@ export function PlanArea({ area, onArea }: Props) {
     })
   }, [store, startMs, endMs])
 
+  const filter = useCallback((list: Item[]) => list, [])
+
   const step = (direction: number) =>
     setCursor(
       view === 'month' ? addMonths(cursor, direction) : startOfWeek(addDays(cursor, 7 * direction)),
@@ -63,10 +67,18 @@ export function PlanArea({ area, onArea }: Props) {
     setView('week')
   }
 
+  /** Die Monatsleiste blättert um einen Monat; in der Woche landet man in dessen erster ganzer */
+  const monthStep = (direction: number) => {
+    const target = addMonths(cursor, direction)
+    if (view === 'month') return setCursor(target)
+    const week = startOfWeek(target)
+    setCursor(week < target ? addDays(week, 7) : week)
+  }
+
   const failed = store
     .failedCalendars()
     .map((calendarId) => store.calendar(calendarId)?.name ?? calendarId)
-  const items = store.itemsIn(startMs, endMs)
+  const items = filter(store.itemsIn(startMs, endMs))
 
   return (
     <>
@@ -118,6 +130,16 @@ export function PlanArea({ area, onArea }: Props) {
         </div>
       )}
       <div class="body">
+        <Sidebar
+          monthMs={cursor}
+          week={view === 'month' ? null : { startMs, endMs }}
+          nowMs={nowMs}
+          selectedKey={selectedKey}
+          withBacklog
+          filter={filter}
+          onGoto={(dayMs) => setCursor(alignTo(view, dayMs))}
+          onMonthStep={monthStep}
+        />
         {view === 'week' && (
           <WeekView firstDayMs={cursor} items={items} nowMs={nowMs} selectedKey={selectedKey} />
         )}
