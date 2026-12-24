@@ -187,6 +187,29 @@ describe('Neuer Eintrag im seitlichen Feld (E4)', () => {
     expect(app.$('.toast [data-act="undo"]')).toBeNull()
   })
 
+  it('sagt, wenn der Kalender keine Absenderadresse hat, und fragt dann nicht (V123)', async () => {
+    app = await renderApp({
+      calendars: [calendar({ hasSender: false }), calendar({ id: 'home', name: 'Privat' })],
+    })
+    await app.click('.tb [data-act="new-event"]')
+    await type('title', 'Offsite')
+    const note = () => app.text('.panel [data-note="no-sender"]')
+    expect(note()).toBe('')
+
+    await type('attendees', 'anna@example.org')
+    expect(note()).toBe(
+      'Für «Arbeit» ist keine Absenderadresse eingerichtet. Eingeladene erhalten keine Mitteilung.',
+    )
+
+    await choose('calendar', 'home')
+    expect(note()).toBe('')
+
+    await choose('calendar', 'work')
+    await act('save')
+    expect(app.$('.dlg')).toBeNull()
+    expect(calls('addItem')[0]?.[1]).toEqual({})
+  })
+
   it('nimmt eine unvollständige Adresse nicht an', async () => {
     app = await renderApp()
     await app.click('.tb [data-act="new-event"]')
@@ -467,6 +490,34 @@ describe('Kalender und Art wechseln', () => {
       ],
     ])
     expect(app.source.items.map((entry) => entry.calendarId)).toEqual(['work'])
+  })
+
+  it('sagt bei einem Vorkommen, dass Kalender und Art für die ganze Serie gelten (V120)', async () => {
+    app = await renderApp({
+      items: [{ ...meeting(), isSeries: true, recurrenceId: 'r1', repeat: 'weekly' }],
+      calendars: calendars(),
+    })
+    await open('sitzung')
+    const note = () => app.text('.panel [data-note="series"]')
+    expect(note()).toBe('')
+
+    await choose('calendar', 'home')
+    expect(note()).toBe('Gilt für alle Vorkommen der Serie.')
+
+    await choose('calendar', 'work')
+    expect(note()).toBe('')
+
+    await app.click('.panel .ph [data-type="task"]')
+    expect(note()).toBe('Gilt für alle Vorkommen der Serie.')
+  })
+
+  it('zeigt den Hinweis zur Serie bei einem einzelnen Termin nicht', async () => {
+    app = await renderApp({ items: [meeting()], calendars: calendars() })
+    await open('sitzung')
+
+    await choose('calendar', 'home')
+
+    expect(app.$('.panel [data-note="series"]')).toBeNull()
   })
 
   it('wandelt einen Termin über den Umschalter in eine Aufgabe um (E11)', async () => {

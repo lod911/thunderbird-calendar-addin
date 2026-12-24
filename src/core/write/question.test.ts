@@ -136,6 +136,18 @@ describe('Was die Eingeladenen und die Serie betrifft', () => {
   it('fragt nicht, wenn ein Eingeladener die Liste ändert', () => {
     expect(questionFor(invitation, local, 'change', { attendees: [] })).toBeNull()
   })
+
+  it('fragt nicht nach einer Mitteilung, wenn keine Absenderadresse da ist (V123)', () => {
+    const mute = calendar({ name: 'Ohne Konto', hasSender: false })
+
+    expect(questionFor(plain, mute, 'change', { attendees: guests })).toBeNull()
+    expect(questionFor(organized, mute, 'delete')).toBeNull()
+    expect(questionFor(invitation, mute, 'delete')).toBeNull()
+    // Der Server verschickt mit seiner eigenen Adresse
+    expect(questionFor(organized, { ...mute, notifiesAttendees: true }, 'delete')).toMatchObject({
+      notify: 'server',
+    })
+  })
 })
 
 describe('Antwort', () => {

@@ -8,6 +8,7 @@ import { Icon } from './icons'
 import { ItemPanel } from './panel/ItemPanel'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
+import { useToolbarFit } from './toolbar-fit'
 import './calendar.css'
 
 const AREA_LABELS: Record<Area, string> = {
@@ -33,8 +34,9 @@ export interface ToolbarProps {
 export function Toolbar({ area, onArea, children }: ToolbarProps) {
   const { settings, updateSettings } = useApp()
   const panel = usePanel()
+  const header = useToolbarFit()
   return (
-    <header class="tb">
+    <header ref={header} class="tb">
       <button
         type="button"
         class="ib"

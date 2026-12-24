@@ -140,6 +140,10 @@
   "panelRepeatSeries": {
     "message": "Die Wiederholung gilt für die ganze Serie."
   },
+  "panelWholeSeries": { "message": "Gilt für alle Vorkommen der Serie." },
+  "panelNoSender": {
+    "message": "Für «$1» ist keine Absenderadresse eingerichtet. Eingeladene erhalten keine Mitteilung."
+  },
   "panelLocation": { "message": "Ort" },
   "panelAttendees": { "message": "Teilnehmer (E-Mail, mit Komma getrennt)" },
   "panelAttendeesNone": { "message": "niemand eingeladen" },

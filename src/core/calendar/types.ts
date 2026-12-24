@@ -15,6 +15,11 @@ export interface Calendar {
   /** Der Server benachrichtigt Eingeladene von sich aus, wenn sich ein Termin ändert */
   notifiesAttendees: boolean
   /**
+   * Es gibt eine Absenderadresse (des Kalenders oder des Standardkontos). Ohne sie kann
+   * Thunderbird Eingeladenen nichts schicken.
+   */
+  hasSender: boolean
+  /**
    * Thunderbirds eigener Haken in seiner Kalenderliste. Der Kalender-Tab führt eigene Haken und
    * übernimmt diesen nur beim allerersten Start.
    */

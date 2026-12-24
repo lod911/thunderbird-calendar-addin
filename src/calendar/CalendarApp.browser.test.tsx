@@ -46,3 +46,60 @@ describe('Gerüst des Kalender-Tabs', () => {
     expect(app.$('main')?.dataset.area).toBe('findTime')
   })
 })
+
+describe('Kopfzeile bleibt eine Zeile (V124)', () => {
+  const header = () => app.$<HTMLElement>('.tb') as HTMLElement
+  const viewLabels = () =>
+    app
+      .$$<HTMLElement>('.tb [data-view] .lbl')
+      .map((label) => (getComputedStyle(label).display === 'none' ? 'Symbol' : 'Text'))
+  async function resize(width: number): Promise<void> {
+    app.root.style.width = `${width}px`
+    await app.settled()
+  }
+  const isOneRow = () => header().offsetHeight < 60 && header().scrollWidth <= header().clientWidth
+
+  it('schreibt die Ansichten aus, solange alles Platz hat', async () => {
+    app = await renderApp({ width: 1600 })
+
+    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+    expect(isOneRow()).toBe(true)
+  })
+
+  it('zeigt die Ansichten erst als Symbole, wenn es wirklich nicht mehr passt', async () => {
+    app = await renderApp({ width: 1600 })
+    // So breit ist die Kopfzeile ausgeschrieben
+    const needed = [...header().children].reduce(
+      (sum, child) => sum + (child as HTMLElement).offsetWidth + 8,
+      24,
+    )
+
+    await resize(needed + 40)
+    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+
+    await resize(needed - 60)
+    expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
+    expect(app.text('.tb [data-act="new-event"]')).toBe('Neuer Termin')
+    expect(app.text('.tb [data-act="new-task"]')).toBe('Neue Aufgabe')
+    expect(areaButtons().map((button) => button.textContent)).toEqual([
+      'Planen',
+      'Zeit finden',
+      'Heute',
+    ])
+    expect(app.$('.tb [data-view="week"]')?.getAttribute('title')).toBe('Woche')
+    expect(isOneRow()).toBe(true)
+
+    await resize(needed + 40)
+    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+  })
+
+  it('bricht auch in einem schmalen Fenster nicht um', async () => {
+    app = await renderApp({ width: 900 })
+
+    expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
+    expect(isOneRow()).toBe(true)
+    // Zuletzt gibt der Titel nach und wird gekürzt
+    const title = app.$<HTMLElement>('.tb .ttl') as HTMLElement
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
+  })
+})

@@ -79,6 +79,8 @@ function notifyKind(
   const asGuest = operation === 'delete' && item.isInvitation
   if (!asOrganizer && !asGuest) return null
   if (calendar?.notifiesAttendees) return 'server'
+  // Ohne Absenderadresse ginge nichts hinaus: Das seitliche Feld sagt es, gefragt wird nicht
+  if (calendar && !calendar.hasSender) return null
   return asOrganizer ? 'ask' : 'decline'
 }
 

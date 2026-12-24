@@ -54,6 +54,7 @@ function describeCalendar(calendar) {
     supportsTasks: calendar.getProperty('capabilities.tasks.supported') !== false,
     // Der Server verschickt Mitteilungen an Eingeladene von sich aus, sobald sich ein Termin ändert
     notifiesAttendees: Boolean(calendar.getProperty('capabilities.autoschedule.supported')),
+    hasSender: senderOf(calendar) !== null,
     // Nur ein ausdrücklich abgewählter Kalender gilt als ausgeblendet; ohne Angabe bleibt er sichtbar
     isShownInThunderbird: calendar.getProperty('calendar-main-in-composite') !== false,
   }
@@ -261,18 +262,21 @@ const CHANGEABLE = new Set([
   'repeatUntilMs',
 ])
 
+/** Die Absenderadresse des Kalenders, sonst die des Standardkontos; `null`, wenn es keine gibt */
+function senderOf(calendar) {
+  const id = calendar.getProperty('organizerId')
+  if (id) return { id, name: calendar.getProperty('organizerCN') }
+  const identity =
+    calendar.getProperty('imip.identity')?.QueryInterface(Ci.nsIMsgIdentity) ??
+    MailServices.accounts.defaultAccount?.defaultIdentity
+  return identity?.email ? { id: `mailto:${identity.email}`, name: identity.fullName } : null
+}
+
 /** Der Benutzer als Organisator: mit der Adresse, die zum Kalender gehört */
 function ownOrganizer(calendar) {
-  let id = calendar.getProperty('organizerId')
-  let name = calendar.getProperty('organizerCN')
-  if (!id) {
-    const identity =
-      calendar.getProperty('imip.identity')?.QueryInterface(Ci.nsIMsgIdentity) ??
-      MailServices.accounts.defaultAccount?.defaultIdentity
-    if (!identity?.email) return null
-    id = `mailto:${identity.email}`
-    name = identity.fullName
-  }
+  const sender = senderOf(calendar)
+  if (!sender) return null
+  const { id, name } = sender
   const organizer = new CalAttendee()
   organizer.id = id
   if (name) organizer.commonName = name

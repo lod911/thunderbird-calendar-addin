@@ -138,6 +138,8 @@ describe('calendarData: Kalender', () => {
       isDisabled: false,
       supportsTasks: true,
       notifiesAttendees: false,
+      // Das Prüfprofil hat ein Konto: Dessen Adresse dient als Absender
+      hasSender: true,
       isShownInThunderbird: true,
     })
     expect(calendars.find(({ id }) => id === protectedId)).toMatchObject({

@@ -251,6 +251,16 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const isRepeatChanged =
     item?.recurrenceId != null &&
     (draft.repeat !== item.repeat || draft.repeatUntilMs !== item.repeatUntilMs)
+  // Ohne Absenderadresse geht nichts an die Eingeladenen: sagen, statt still nichts zu senden (V123)
+  const hasNoSender =
+    !isTask &&
+    draft.attendees.trim() !== '' &&
+    ownCalendar !== undefined &&
+    !ownCalendar.hasSender &&
+    !ownCalendar.notifiesAttendees
+  // Ein einzelnes Vorkommen in einem anderen Kalender kennt Thunderbird nicht (V120)
+  const isWholeSeries =
+    item?.recurrenceId != null && (draft.calendarId !== item.calendarId || draft.type !== item.type)
 
   return (
     <>
@@ -336,6 +346,13 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                 ))}
               </select>
             </div>,
+          )}
+
+          {isWholeSeries && (
+            <div class="dayp" data-note="series">
+              <Icon name="repeat" />
+              {t('panelWholeSeries')}
+            </div>
           )}
 
           {isTask ? (
@@ -519,6 +536,11 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                     onInput={(event) => setField({ attendees: inputValue(event) })}
                   />
                   {error?.field === 'attendees' && <span class="err">{error.text}</span>}
+                  {hasNoSender && (
+                    <span class="muted small" data-note="no-sender">
+                      {t('panelNoSender', ownCalendar?.name ?? '')}
+                    </span>
+                  )}
                 </>,
               )}
             </>

@@ -44,6 +44,7 @@ export function calendar(fields: Partial<Calendar> = {}): Calendar {
     isDisabled: false,
     supportsTasks: true,
     notifiesAttendees: false,
+    hasSender: true,
     isShownInThunderbird: true,
     ...fields,
   }

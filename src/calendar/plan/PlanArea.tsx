@@ -181,6 +181,7 @@ export function PlanArea({ area, onArea }: Props) {
               key={candidate}
               type="button"
               data-view={candidate}
+              data-shrink="2"
               aria-pressed={candidate === view}
               title={t(VIEW_LABELS[candidate].label)}
               onClick={() => move((current) => switched(current, candidate, now()))}

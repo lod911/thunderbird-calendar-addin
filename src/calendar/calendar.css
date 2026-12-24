@@ -148,7 +148,8 @@ h3 {
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   flex: none;
-  flex-wrap: wrap;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 /* Trennt die Bereiche von den Knöpfen des gezeigten Bereichs */
@@ -170,11 +171,30 @@ h3 {
   flex: 1;
 }
 
-/* Schmales Fenster: Die Ansichten zeigen nur ihr Symbol, damit die Kopfzeile eine Zeile bleibt */
-@media (max-width: 1480px) {
-  .tb [data-view] .lbl {
-    display: none;
-  }
+/* Die Kopfzeile bleibt eine Zeile (V124): toolbar-fit.ts misst und setzt die Stufe. Passt es
+   nicht, zeigt erst «Befehle», dann zeigen die Ansichten nur ihr Symbol; zuletzt kürzt der Titel. */
+.tb > * {
+  flex: none;
+}
+
+.tb > .sp {
+  flex: 1 1 0;
+}
+
+.tb > .ttl {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb[data-measuring] > .ttl {
+  flex: none;
+}
+
+.tb[data-fit="1"] [data-shrink="1"] .lbl,
+.tb[data-fit="2"] [data-shrink] .lbl {
+  display: none;
 }
 
 .btn {
