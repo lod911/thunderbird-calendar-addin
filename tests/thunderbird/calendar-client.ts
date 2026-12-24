@@ -5,6 +5,17 @@ import { ADDON_ID, type RunningThunderbird } from './thunderbird'
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+const SPACE_BUTTON = 'calendar-addin_lod911-spacesButton-linus_kalender'
+const CALENDAR_PAGE = '/calendar/calendar.html'
+
+// Hilfen, die den Skripten im Innern von Thunderbird vorangestellt werden
+const PRELUDE = `
+  const mainWindow = () => Services.wm.getMostRecentWindow('mail:3pane');
+  const tabmail = () => mainWindow().document.getElementById('tabmail');
+  const spaceButton = () => mainWindow().document.getElementById(${JSON.stringify(SPACE_BUTTON)});
+  const isCalendarTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}));
+`
+
 export class CalendarClient {
   constructor(private readonly thunderbird: RunningThunderbird) {}
 
@@ -62,6 +73,36 @@ export class CalendarClient {
       }
       await sleep(200)
     }
+  }
+
+  spaceButtonTitle(): Promise<string | null> {
+    return this.waitFor('Knopf in der Bereichsleiste', () =>
+      this.chrome<string | null>(
+        `${PRELUDE} const button = spaceButton(); return button && (button.title || button.getAttribute('aria-label'));`,
+      ),
+    )
+  }
+
+  /** Klickt den Knopf in der Bereichsleiste und wartet, bis die Seite des Tabs steht */
+  async openCalendarTab(): Promise<void> {
+    await this.waitFor('Knopf in der Bereichsleiste', () =>
+      this.chrome<boolean>(
+        `${PRELUDE} const button = spaceButton(); button?.click(); return Boolean(button);`,
+      ),
+    )
+    await this.waitFor('Kalender-Tab geladen', async () =>
+      (await this.isCalendarTabShown())
+        ? this.page<boolean>('return content.document.querySelector("main") !== null')
+        : false,
+    )
+  }
+
+  isCalendarTabShown(): Promise<boolean> {
+    return this.chrome(`${PRELUDE} return isCalendarTab(tabmail().currentTabInfo);`)
+  }
+
+  calendarTabCount(): Promise<number> {
+    return this.chrome(`${PRELUDE} return tabmail().tabInfo.filter(isCalendarTab).length;`)
   }
 
   /** Ist das Add-in geladen und eingeschaltet? */

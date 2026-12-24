@@ -53,6 +53,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         background: src('background/main.ts'),
+        calendar: src('calendar/calendar.html'),
       },
       output: {
         entryFileNames: '[name].js',

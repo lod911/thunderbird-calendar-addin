@@ -1,0 +1,119 @@
+:root {
+  --text: #1f2328;
+  --muted: #57606a;
+  --surface: #ffffff;
+  --panel: #f6f8fa;
+  --hover: #e7ebef;
+  --line: #d0d7de;
+  --accent: #1f6feb;
+  --accent-soft: #ddebff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6edf3;
+    --muted: #a9b2bc;
+    --surface: #22272e;
+    --panel: #1c2128;
+    --hover: #373e47;
+    --line: #444c56;
+    --accent: #539bf5;
+    --accent-soft: #143d79;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font:
+    14px / 1.4 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Noto Sans",
+    sans-serif;
+  color: var(--text);
+  background: var(--surface);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.segmented {
+  display: inline-flex;
+}
+
+.segmented button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 5px 11px;
+  margin-left: -1px;
+  cursor: pointer;
+}
+
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segmented button:hover {
+  background: var(--hover);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  position: relative;
+  font-weight: 600;
+}
+
+.area {
+  flex: 1;
+  overflow: auto;
+  padding: 24px;
+}
+
+.area h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.muted {
+  color: var(--muted);
+}

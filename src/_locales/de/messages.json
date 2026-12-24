@@ -4,5 +4,20 @@
   },
   "extensionDescription": {
     "message": "Termine und Aufgaben in einem Tab, zum Planen durch Ziehen. Thunderbird hält die Daten und gleicht sie ab."
+  },
+  "areaGroupLabel": {
+    "message": "Bereich"
+  },
+  "areaPlan": {
+    "message": "Planen"
+  },
+  "areaFindTime": {
+    "message": "Zeit finden"
+  },
+  "areaToday": {
+    "message": "Heute"
+  },
+  "areaEmpty": {
+    "message": "Dieser Bereich ist in dieser Testfassung noch leer."
   }
 }

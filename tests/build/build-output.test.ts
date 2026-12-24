@@ -34,6 +34,10 @@ describe('Build-Ergebnis', () => {
     }
   })
 
+  it('enthält die Seite des Kalender-Tabs', () => {
+    expect(existsSync(builtFile('calendar/calendar.html'))).toBe(true)
+  })
+
   it('enthält Lizenz und Urhebervermerk', () => {
     expect(readFileSync(builtFile('LICENSE'), 'utf8')).toContain('GNU GENERAL PUBLIC LICENSE')
     expect(readFileSync(builtFile('NOTICE'), 'utf8')).toContain('Copyright (C) 2026 Li.O.')
