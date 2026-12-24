@@ -15,6 +15,7 @@ import {
   stepped,
   switched,
 } from '../../core/layout/plan-position'
+import { applyPick, type PickView } from '../../core/pick/pick'
 import { type Area, VIEWS, type View } from '../../core/settings/settings'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
@@ -23,6 +24,7 @@ import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
+import { WhenPicker } from '../pick/WhenPicker'
 import { Sidebar } from '../side/Sidebar'
 import { DayColumnsView } from './DayColumnsView'
 import { MonthView } from './MonthView'
@@ -39,6 +41,14 @@ const VIEW_LABELS: Record<View, { label: string; icon: IconName }> = {
   month: { label: 'viewMonth', icon: 'month' },
 }
 
+/** Ein gezogener Eintrag, dem Tag oder Uhrzeit noch fehlen */
+interface Picking {
+  item: Item
+  view: PickView
+  dayMs: number
+  isStepped: boolean
+}
+
 /** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
 const WHEEL_STEP_PX = 50
 
@@ -49,6 +59,7 @@ export function PlanArea({ area, onArea }: Props) {
     positionAt(settings.startView, now()),
   )
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [picking, setPicking] = useState<Picking | null>(null)
   const actions = useActions()
   const wheelRest = useRef(0)
 
@@ -107,7 +118,16 @@ export function PlanArea({ area, onArea }: Props) {
     onOpen: (item) => setSelectedKey(itemKey(item)),
     onDrop: (item, target, grabDays) => {
       const result = applyDrop(item, target, defaults, grabDays)
-      if (!result || 'pick' in result) return
+      if (!result) return
+      if ('pick' in result) {
+        // Der Tag steht noch nicht fest (Monatsleiste) oder die Uhrzeit fehlt: im Overlay wählen
+        return setPicking({
+          item,
+          view: result.pick === 'months' ? 'months' : 'day',
+          dayMs: result.dayMs ?? monthMs,
+          isStepped: target.kind !== 'daycol',
+        })
+      }
       setSelectedKey(itemKey(item))
       void actions.change(item, result.changes, describeChange(item, result.changes))
     },
@@ -204,6 +224,24 @@ export function PlanArea({ area, onArea }: Props) {
           />
         )}
       </div>
+      {picking && (
+        <WhenPicker
+          item={picking.item}
+          mode="move"
+          initialView={picking.view}
+          initialDayMs={picking.dayMs}
+          isStepped={picking.isStepped}
+          filter={filter}
+          onClose={() => setPicking(null)}
+          onPick={(target) => {
+            const changes = applyPick(picking.item, target, defaults)
+            setPicking(null)
+            if (!changes) return
+            setSelectedKey(itemKey(picking.item))
+            void actions.change(picking.item, changes, describeChange(picking.item, changes))
+          }}
+        />
+      )}
     </>
   )
 }

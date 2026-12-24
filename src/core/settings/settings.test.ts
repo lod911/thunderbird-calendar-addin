@@ -55,6 +55,25 @@ describe('Einstellungen', () => {
     })
   })
 
+  it('sucht freie Zeit von 08:00 bis 17:00, solange nichts anderes gewählt ist', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ findTimeFrom: 480, findTimeTo: 1020 })
+    expect(parseSettings({ findTimeFrom: 420, findTimeTo: 1140 })).toMatchObject({
+      findTimeFrom: 420,
+      findTimeTo: 1140,
+    })
+  })
+
+  it('verwirft ein Fenster für freie Zeit, das nicht aufgeht', () => {
+    expect(parseSettings({ findTimeFrom: 1020, findTimeTo: 480 })).toMatchObject({
+      findTimeFrom: 480,
+      findTimeTo: 1020,
+    })
+    expect(parseSettings({ findTimeFrom: 'früh', findTimeTo: 9000 })).toMatchObject({
+      findTimeFrom: 480,
+      findTimeTo: 1020,
+    })
+  })
+
   it('merkt sich ausgeblendete Kalender und den Kalender für neue Einträge', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({ hiddenCalendarIds: [], defaultCalendarId: null })
     expect(

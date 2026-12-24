@@ -1,11 +1,13 @@
 // Ansicht «Woche»: Kopf mit den Tagen, Zeile «ganztägig», Stundenraster.
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
+import { type FreeWindow, freeGaps } from '../../core/find-time/gaps'
 import { formatMinutes, weekdayShort } from '../../core/format/format'
 import { layoutBars } from '../../core/layout/bars'
 import { layoutDay } from '../../core/layout/day-grid'
-import { isoDate, isSameDay, minutesOfDay } from '../../core/time/days'
+import { isoDate, isSameDay, minutesOfDay, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
+import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
 import { HOUR_PX, ItemBar, ItemBlock, minutesToPx } from './items'
 
@@ -18,6 +20,44 @@ interface Props {
   items: Item[]
   nowMs: number
   selectedKey: string | null
+  /** Overlay «Wann?»: freie Zeit in diesem Fenster grün zeigen */
+  free?: Free
+}
+
+/** `exceptKey`: Der Eintrag, der gerade gesetzt wird, belegt selbst keine Zeit */
+export type Free = FreeWindow & { exceptKey?: string }
+
+/** Freie Zeit gibt es von heute an und von Montag bis Freitag */
+function FreeGaps({
+  items,
+  dayMs,
+  nowMs,
+  free,
+}: Pick<Props, 'items' | 'nowMs'> & {
+  dayMs: number
+  free: Free
+}) {
+  const weekday = new Date(dayMs).getDay()
+  if (dayMs < startOfDay(nowMs) || weekday === 0 || weekday === 6) return null
+  const others = items.filter((item) => itemKey(item) !== free.exceptKey)
+  return (
+    <>
+      {freeGaps(others, dayMs, free).map((gap) => (
+        <div
+          key={gap.startMinute}
+          class="gap"
+          style={{
+            top: `${minutesToPx(gap.startMinute) + 1}px`,
+            height: `${minutesToPx(gap.endMinute - gap.startMinute) - 2}px`,
+            paddingTop: `${minutesToPx((gap.labelMinute ?? gap.startMinute) - gap.startMinute) + 2}px`,
+          }}
+        >
+          {gap.labelMinute !== null &&
+            t('pickFree', formatMinutes(gap.startMinute), formatMinutes(gap.endMinute))}
+        </div>
+      ))}
+    </>
+  )
 }
 
 export function Hours() {
@@ -37,6 +77,7 @@ export function DayColumn({
   items,
   nowMs,
   selectedKey,
+  free,
 }: Omit<Props, 'firstDayMs'> & { dayMs: number }) {
   const isToday = isSameDay(dayMs, nowMs)
   return (
@@ -46,6 +87,7 @@ export function DayColumn({
       data-drop="time"
       data-date={isoDate(dayMs)}
     >
+      {free && <FreeGaps items={items} dayMs={dayMs} nowMs={nowMs} free={free} />}
       {layoutDay(items, dayMs).map((block) => (
         <ItemBlock
           key={block.item.id + (block.item.recurrenceId ?? '')}
@@ -58,7 +100,7 @@ export function DayColumn({
   )
 }
 
-export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey }: Props) {
+export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, free }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = FIRST_SHOWN_HOUR * HOUR_PX
@@ -109,6 +151,7 @@ export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey }
               items={items}
               nowMs={nowMs}
               selectedKey={selectedKey}
+              free={free}
             />
           ))}
         </div>

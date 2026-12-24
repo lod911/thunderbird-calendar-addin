@@ -24,6 +24,7 @@ import {
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
 import { HOUR_PX, itemTitle, minutesToPx, timeRange } from '../plan/items'
+import { zoneAt } from './zones'
 
 export interface DragHandlers {
   findItem(key: string): Item | undefined
@@ -53,8 +54,9 @@ interface Resizing {
 const START_PX = 5
 /** Was nicht aus dem Raster kommt, hängt mit seiner Oberkante so weit über dem Zeiger */
 const LOOSE_TOP_PX = 8
+/** Im Overlay «Wann?» wird geklickt, nicht gezogen */
 const NOT_DRAGGABLE =
-  'button, input, select, textarea, a, [contenteditable], [data-act], [data-resize]'
+  'button, input, select, textarea, a, [contenteditable], [data-act], [data-resize], .pick'
 
 interface Running {
   item: Item
@@ -69,13 +71,6 @@ interface Running {
   strayed: boolean
   ghost: HTMLElement | null
   target: DropTarget | null
-}
-
-function zoneAt(x: number, y: number): HTMLElement | null {
-  const hit = document
-    .elementsFromPoint(x, y)
-    .find((candidate) => candidate instanceof HTMLElement && candidate.dataset.drop)
-  return (hit as HTMLElement | undefined) ?? null
 }
 
 export function useDrag(handlers: DragHandlers): void {

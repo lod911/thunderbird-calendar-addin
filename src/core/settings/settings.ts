@@ -22,6 +22,9 @@ export interface Settings {
   /** Beginn eines neuen Termins und eines Eintrags, der ohne Uhrzeit auf einen Tag gezogen wird */
   newEventStart: DefaultStart
   newTaskStart: DefaultStart
+  /** Der Teil des Tages, in dem freie Zeit gesucht und grün gezeigt wird (Minuten) */
+  findTimeFrom: number
+  findTimeTo: number
 }
 
 /** Minuten ab Mitternacht oder ganztägig */
@@ -42,6 +45,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultCalendarId: null,
   newEventStart: 'allDay',
   newTaskStart: 8 * 60,
+  findTimeFrom: 8 * 60,
+  findTimeTo: 17 * 60,
 }
 
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
@@ -51,6 +56,14 @@ const between = (min: number, max: number, value: unknown, fallback: number): nu
   typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, Math.round(value)))
     : fallback
+
+function findWindow(from: unknown, to: unknown): Pick<Settings, 'findTimeFrom' | 'findTimeTo'> {
+  const isMinute = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 24 * 60
+  return isMinute(from) && isMinute(to) && from < to
+    ? { findTimeFrom: from, findTimeTo: to }
+    : { findTimeFrom: DEFAULT_SETTINGS.findTimeFrom, findTimeTo: DEFAULT_SETTINGS.findTimeTo }
+}
 
 /** Prüft gespeicherte Werte; Unbekanntes fällt auf den Standard zurück. */
 export function parseSettings(value: unknown): Settings {
@@ -76,5 +89,6 @@ export function parseSettings(value: unknown): Settings {
       typeof stored.defaultCalendarId === 'string' ? stored.defaultCalendarId : null,
     newEventStart: defaultStart(stored.newEventStart, DEFAULT_SETTINGS.newEventStart),
     newTaskStart: defaultStart(stored.newTaskStart, DEFAULT_SETTINGS.newTaskStart),
+    ...findWindow(stored.findTimeFrom, stored.findTimeTo),
   }
 }

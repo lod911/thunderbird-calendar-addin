@@ -163,6 +163,22 @@ export class CalendarClient {
     )
   }
 
+  /** Fährt mit der Maus auf einen Punkt im ersten Element auf `selector` und klickt dort */
+  clickAt(selector: string, at: { x: number; y: number }): Promise<void> {
+    return this.page(`
+      const [selector, at] = ${JSON.stringify([selector, at])};
+      const doc = content.document;
+      const zone = doc.querySelector(selector);
+      if (!zone) throw new Error('Nicht gefunden: ' + selector);
+      const rect = zone.getBoundingClientRect();
+      const point = { bubbles: true, cancelable: true, clientX: rect.left + at.x, clientY: rect.top + at.y };
+      const target = doc.elementFromPoint(point.clientX, point.clientY);
+      if (!target) throw new Error('Punkt ausserhalb des Fensters: ' + selector);
+      target.dispatchEvent(new content.PointerEvent('pointermove', { ...point, pointerId: 1, isPrimary: true }));
+      target.dispatchEvent(new content.MouseEvent('click', point));
+    `)
+  }
+
   /**
    * Zieht mit der Maus: vom ersten Element auf `from` zu einem Punkt im ersten Element auf `to`,
    * `at` Pixel von dessen linker oberer Ecke. Ohne `release` bleibt die Maus gedrückt.
