@@ -2,12 +2,12 @@
 // Läuft im Innern von Thunderbird mit vollen Rechten. Es reicht nur Daten durch und entscheidet
 // nichts; die Form der Objekte steht in src/core/calendar/types.ts.
 //
-// Geschrieben wird direkt in den Kalender, nicht über Thunderbirds Transaktionen: Thunderbird
-// verschickt so von sich aus keine Mitteilungen an Eingeladene. Ein Server mit eigener
-// Terminplanung (`notifiesAttendees`) tut es trotzdem.
+// Geschrieben wird direkt in den Kalender. Danach gehen die Mitteilungen an Eingeladene auf
+// demselben Weg hinaus, den Thunderbirds eigener Kalender nimmt (`notifyAttendees`).
 /* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Ci */
 
 var { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs')
+var { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs')
 var { CalEvent } = ChromeUtils.importESModule('resource:///modules/CalEvent.sys.mjs')
 var { CalTodo } = ChromeUtils.importESModule('resource:///modules/CalTodo.sys.mjs')
 var { CalAlarm } = ChromeUtils.importESModule('resource:///modules/CalAlarm.sys.mjs')
@@ -266,6 +266,62 @@ async function store(save) {
   }
 }
 
+const SEND_FLAG = 'X-MOZ-SEND-INVITATIONS'
+
+/** Hat der Benutzer selbst eingeladen? Ohne Organisator gilt der Termin als seiner. */
+function isOwnInvitation(item) {
+  const id = (item.organizer ?? item.parentItem?.organizer)?.id?.toLowerCase()
+  if (!id) return true
+  if (item.calendar.getProperty('organizerId')?.toLowerCase() === id) return true
+  return MailServices.accounts.allIdentities.some(
+    (identity) => identity.email && `mailto:${identity.email.toLowerCase()}` === id,
+  )
+}
+
+function withSendFlag(item, value) {
+  const [stamp, lastModified] = [item.stampTime, item.lastModifiedTime]
+  const copy = item.clone()
+  copy.setProperty(SEND_FLAG, value)
+  // Sonst gälte die Kopie als soeben geändert, und Thunderbird sähe bei kleinen Änderungen
+  // (Titel, Beschreibung) keinen Unterschied zur alten Fassung
+  copy.setProperty('DTSTAMP', stamp)
+  copy.setProperty('LAST-MODIFIED', lastModified)
+  return copy
+}
+
+/**
+ * Verständigt nach dem Speichern die Eingeladenen, auf Thunderbirds eigenem Weg und ohne
+ * Rückfrage: Einladung oder Änderung (REQUEST), Absage (CANCEL), und als Eingeladener die
+ * Antwort an den Organisator (REPLY). Benachrichtigt der Server selbst, schickt Thunderbird
+ * nichts doppelt.
+ *
+ * Nichts geht hinaus, wenn ein anderer eingeladen hat und der Benutzer nicht eingeladen ist,
+ * oder wenn beim Termin «Teilnehmer benachrichtigen» abgewählt ist. Fehlt diese Angabe, gilt
+ * wie in Thunderbirds Dialog die Einstellung `calendar.itip.notify`.
+ */
+function notifyAttendees(operation, item, oldItem) {
+  try {
+    const hasAttendees = [item, oldItem].some((entry) => entry?.getAttendees().length > 0)
+    if (!hasAttendees) return
+    let [current, original] = [item, oldItem]
+    if (!cal.itip.isInvitation(item)) {
+      if (!isOwnInvitation(item)) return
+      const isWanted =
+        item.calendar.getProperty('imip.identity') &&
+        Services.prefs.getBoolPref('calendar.itip.notify', true)
+      const flag = item.getProperty(SEND_FLAG) ?? (isWanted ? 'TRUE' : 'FALSE')
+      current = withSendFlag(item, flag)
+      original = oldItem && withSendFlag(oldItem, flag)
+    }
+    cal.itip.checkAndSend(Ci.calIOperationListener[operation], current, original, {
+      responseMode: Ci.calIItipItem.AUTO,
+    })
+  } catch (error) {
+    // Der Eintrag ist gespeichert; ein Fehler beim Verständigen macht das nicht ungeschehen
+    console.error('Linus-Kalender: Mitteilung an Eingeladene fehlgeschlagen', error)
+  }
+}
+
 async function addItem({ calendarId, type, ...fields }) {
   const calendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
   const isTask = type === 'task'
@@ -278,7 +334,9 @@ async function addItem({ calendarId, type, ...fields }) {
   const item = isTask ? new CalTodo() : new CalEvent()
   item.id = cal.getUUID()
   applyChanges(item, fields)
-  return describeItem(await store(() => calendar.addItem(item)))
+  const saved = await store(() => calendar.addItem(item))
+  notifyAttendees('ADD', saved, null)
+  return describeItem(saved)
 }
 
 async function modifyItem(ref, changes, scope) {
@@ -296,6 +354,7 @@ async function modifyItem(ref, changes, scope) {
   const saved = await store(() =>
     calendar.modifyItem(cal.itip.prepareSequence(newItem, oldItem), oldItem),
   )
+  notifyAttendees('MODIFY', saved, oldItem)
   // Thunderbird liefert auch für ein einzelnes Vorkommen die ganze Serie zurück
   const result = onlyThis
     ? saved.parentItem.recurrenceInfo.getOccurrenceFor(occurrence.recurrenceId)
@@ -309,9 +368,12 @@ async function deleteItem(ref, scope) {
   if (occurrence && scope === 'this') {
     const series = parent.clone()
     series.recurrenceInfo.removeOccurrenceAt(occurrence.recurrenceId)
-    await store(() => calendar.modifyItem(series, parent))
+    const saved = await store(() => calendar.modifyItem(series, parent))
+    // Thunderbird erkennt daran, dass nur ein Vorkommen fehlt, und sagt dieses eine ab
+    notifyAttendees('MODIFY', saved, parent)
   } else {
     await store(() => calendar.deleteItem(parent))
+    notifyAttendees('DELETE', parent, null)
   }
 }
 

@@ -19,6 +19,17 @@ const PRELUDE = `
   const isCalendarTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}));
 `
 
+/** Eine Mitteilung an Eingeladene, wie Thunderbird sie verschicken wollte */
+export interface SentInvitation {
+  /** REQUEST (Einladung oder Änderung), CANCEL (Absage), REPLY (Antwort an den Organisator) */
+  method: string
+  to: string[]
+  title: string
+  recurrenceId: string | null
+  /** Stand der Zusage der Eingeladenen in der Mitteilung */
+  statuses: string[]
+}
+
 export class CalendarClient {
   constructor(private readonly thunderbird: RunningThunderbird) {}
 
@@ -227,6 +238,35 @@ export class CalendarClient {
       return item ? item.icalString : null;`,
       [calendarId, itemId],
     )
+  }
+
+  /**
+   * Fängt die Mitteilungen an Eingeladene ab, bevor Thunderbird sie als Mail verschickt.
+   * Abzuholen mit `sentInvitations()`.
+   */
+  catchInvitations(): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      cal.itip.sentForTest = [];
+      cal.itip.getImipTransport = () => ({
+        sendItems(recipients, itipItem) {
+          const [item] = itipItem.getItemList();
+          cal.itip.sentForTest.push({
+            method: itipItem.responseMethod,
+            to: recipients.map((recipient) => recipient.id.toLowerCase()).sort(),
+            title: item.title,
+            recurrenceId: item.recurrenceId ? item.recurrenceId.icalString : null,
+            statuses: item.getAttendees().map((attendee) => attendee.participationStatus),
+          });
+          return true;
+        },
+      });`,
+    )
+  }
+
+  /** Die seit dem letzten Abholen abgefangenen Mitteilungen */
+  sentInvitations(): Promise<SentInvitation[]> {
+    return this.chrome(`${PRELUDE} return cal.itip.sentForTest.splice(0);`)
   }
 
   setCalendarReadOnly(calendarId: string, isReadOnly: boolean): Promise<void> {
