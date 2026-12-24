@@ -75,6 +75,16 @@ describe('Ausgeblendete Kalender', () => {
     const items = [item({ id: 'a', calendarId: 'work' }), item({ id: 'b', calendarId: 'home' })]
 
     expect(visibleItems(items, ['home']).map((i) => i.id)).toEqual(['a'])
-    expect(visibleItems(items, [])).toBe(items)
+    expect(visibleItems(items, [])).toEqual(items)
+  })
+
+  it('zeigt eine Einladung nicht, die der User abgesagt hat (V151)', () => {
+    const items = [
+      item({ id: 'zu', isInvitation: true, ownStatus: 'accepted' }),
+      item({ id: 'ab', isInvitation: true, ownStatus: 'declined' }),
+      item({ id: 'offen', isInvitation: true, ownStatus: 'pending' }),
+    ]
+
+    expect(visibleItems(items, []).map((i) => i.id)).toEqual(['zu', 'offen'])
   })
 })

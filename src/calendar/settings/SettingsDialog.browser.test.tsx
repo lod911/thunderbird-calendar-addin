@@ -113,6 +113,7 @@ describe('Lasche «Allgemein»', () => {
       'Neue Aufgabe beginnt',
       'Zeit finden: Standard-Dauer',
       'Zeit finden: Tag von',
+      'Zeit finden: Datumsformat der Tabelle',
       'Startbereich',
       'Startansicht',
       'Auszug der Mail je Kalender',
@@ -151,6 +152,23 @@ describe('Lasche «Allgemein»', () => {
     expect(shown('newEventStart')).toBe('Ganztägig')
     expect(shown('newTaskStart')).toBe('08:00')
     expect(shown('findTimeDuration')).toBe('1 h')
+  })
+
+  it('bietet vier Datumsformate für die Tabelle; die Beispiele zeigen den heutigen Tag (V156)', async () => {
+    await opened()
+    const options = [...(select('findTimeDateFormat')?.options ?? [])]
+
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Di. 12. Januar 2027',
+      'Dienstag, 12. Januar 2027',
+      'Di. 12.01.2027',
+      '12.01.2027',
+    ])
+    expect(shown('findTimeDateFormat')).toBe('Di. 12. Januar 2027')
+
+    await choose('findTimeDateFormat', '12.01.2027')
+
+    expect(app.settings().findTimeDateFormat).toBe('numeric')
   })
 
   it('jede Änderung gilt sofort', async () => {

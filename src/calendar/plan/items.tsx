@@ -1,4 +1,5 @@
 // Ein Eintrag als Block im Stundenraster und als Balken über den Tagen.
+import { isTentative } from '../../core/calendar/busy'
 import type { Item } from '../../core/calendar/types'
 import { describeWhen, formatTime } from '../../core/format/format'
 import type { BarSegment } from '../../core/layout/bars'
@@ -32,6 +33,7 @@ export function itemClasses(item: Item, selectedKey: string | null): string {
     item.type === 'task' ? 'tk' : '',
     item.isCompleted ? 'done' : '',
     item.isReadOnly ? 'ro' : '',
+    isTentative(item) ? 'tent' : '',
     itemKey(item) === selectedKey ? 'sel' : '',
   ]
     .filter(Boolean)

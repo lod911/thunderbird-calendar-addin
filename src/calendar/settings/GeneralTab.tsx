@@ -1,5 +1,6 @@
 // Lasche «Allgemein» (V37): Jede Zeile ist eine Auswahlliste, jede Änderung gilt sofort.
 import { writableCalendars } from '../../core/calendar/choice'
+import { tableDateChoices } from '../../core/find-time/table'
 import { EXCERPT_LEVELS, isServerCalendar } from '../../core/mail/excerpt'
 import {
   areaChoices,
@@ -95,6 +96,8 @@ function ExcerptRow() {
 }
 
 export function GeneralTab() {
+  const { now } = useApp()
+  const nowMs = (now ?? Date.now)()
   return (
     <>
       <Row
@@ -117,6 +120,11 @@ export function GeneralTab() {
           <Pick name="findTimeTo" choices={findToChoices()} label={t('settingsFindDayEnds')} />
         </span>
       </div>
+      <Row
+        title={t('settingsFindDateFormat')}
+        name="findTimeDateFormat"
+        choices={tableDateChoices(nowMs)}
+      />
       <Row title={t('settingsStartArea')} name="startArea" choices={areaChoices(t)} />
       <Row title={t('settingsStartView')} name="startView" choices={viewChoices(t)} />
       <ExcerptRow />

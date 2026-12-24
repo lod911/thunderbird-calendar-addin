@@ -8,7 +8,6 @@
   "areaPlan": { "message": "Planen" },
   "areaFindTime": { "message": "Zeit finden" },
   "areaToday": { "message": "Heute" },
-  "areaEmpty": { "message": "Dieser Bereich ist in dieser Testfassung noch leer." },
 
   "navToday": { "message": "Heute" },
   "navTodayHint": { "message": "Zu heute springen" },
@@ -423,6 +422,24 @@
   "findRemove": { "message": "Entfernen" },
   "findRemoveSlot": { "message": "Vorschlag entfernen" },
   "findDuplicate": { "message": "Dort steht schon ein Vorschlag." },
+  "findGapLabel": { "message": "frei $1–$2: Vorschlag an den Anfang setzen" },
+  "findTableIntro": { "message": "Folgende Zeiten wären bei mir möglich:" },
+  "findTableDate": { "message": "Datum" },
+  "findTableTime": { "message": "Zeit" },
+  "findTableClock": { "message": "$1–$2 Uhr" },
+  "findInsertNew": { "message": "Als Tabelle in eine neue Mail einfügen" },
+  "findInsertReply": { "message": "Als Tabelle in die Antwort einfügen" },
+  "findPreviewNew": { "message": "Neue Mail (Vorschau)" },
+  "findPreviewReply": { "message": "Antwort an $1 · Re: $2 (Vorschau)" },
+  "findReplyTo": { "message": "Antwort an $1 · Re: $2" },
+  "findReplyDrop": { "message": "Bezug zur Einladung lösen" },
+  "mailComposeFailed": { "message": "Die neue Mail liess sich nicht öffnen. ($1)" },
+  "mailNoSenderCompose": {
+    "message": "Für eine neue Mail braucht es ein Mailkonto mit Absenderadresse."
+  },
+  "settingsFindDateFormat": { "message": "Zeit finden: Datumsformat der Tabelle" },
+  "panelFindTime": { "message": "Zeit finden" },
+  "panelFindUnsaved": { "message": "Bitte zuerst speichern, dann Zeit finden." },
   "settingsExcerpt": { "message": "Auszug der Mail je Kalender" },
   "settingsExcerptLocal": {
     "message": "In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server."

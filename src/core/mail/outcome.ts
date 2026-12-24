@@ -1,7 +1,8 @@
 // Wie «Mail öffnen», «Antworten» und «Weiterleiten» ausgehen und was dann dasteht (V142).
 import type { Translate } from '../format/format'
 
-export type MailActionKind = 'open' | 'reply' | 'forward'
+/** `compose`: die neue Mail aus «Zeit finden» */
+export type MailActionKind = 'open' | 'reply' | 'forward' | 'compose'
 
 export type MailOutcome =
   | { status: 'done' }
@@ -24,6 +25,13 @@ const FAILED: Record<MailActionKind, string> = {
   open: 'mailOpenFailed',
   reply: 'mailReplyFailed',
   forward: 'mailForwardFailed',
+  compose: 'mailComposeFailed',
+}
+const NO_SENDER: Record<MailActionKind, string> = {
+  open: 'mailNoSenderReply',
+  reply: 'mailNoSenderReply',
+  forward: 'mailNoSenderForward',
+  compose: 'mailNoSenderCompose',
 }
 
 /** Der Satz zum Ausgang; `null`, wenn alles ging */
@@ -34,8 +42,6 @@ export function mailProblem(
 ): string | null {
   if (outcome.status === 'done') return null
   if (outcome.status === 'gone') return t('mailGone')
-  if (outcome.status === 'noSender') {
-    return t(kind === 'forward' ? 'mailNoSenderForward' : 'mailNoSenderReply')
-  }
+  if (outcome.status === 'noSender') return t(NO_SENDER[kind])
   return t(FAILED[kind], outcome.reason)
 }

@@ -156,4 +156,33 @@ describe('Woche im Bereich Planen', () => {
 
     expect(app.text('.notice')).toContain('Nextcloud')
   })
+
+  it('zeichnet vorläufig zugesagte und unbeantwortete Einladungen gestrichelt (V42, V151)', async () => {
+    const invitation = (
+      id: string,
+      hour: number,
+      ownStatus: 'accepted' | 'tentative' | 'pending',
+    ) => item({ id, startMs: at(12, hour), endMs: at(12, hour + 1), isInvitation: true, ownStatus })
+    app = await renderApp({
+      items: [
+        invitation('zu', 9, 'accepted'),
+        invitation('vor', 11, 'tentative'),
+        invitation('offen', 13, 'pending'),
+      ],
+    })
+
+    const isDashed = (id: string) => app.$(`.blk[data-item="${id}"]`)?.classList.contains('tent')
+    expect([isDashed('zu'), isDashed('vor'), isDashed('offen')]).toEqual([false, true, true])
+  })
+
+  it('zeigt eine Einladung nicht, die der User abgesagt hat (V151)', async () => {
+    app = await renderApp({
+      items: [
+        item({ id: 'ab', isInvitation: true, ownStatus: 'declined' }),
+        item({ id: 'da', startMs: at(12, 14), endMs: at(12, 15) }),
+      ],
+    })
+
+    expect(app.$$('.blk').map((block) => block.dataset.item)).toEqual(['da'])
+  })
 })

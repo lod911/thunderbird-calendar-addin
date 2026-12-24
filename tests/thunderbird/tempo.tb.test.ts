@@ -22,6 +22,7 @@ const LIMITS_MS = {
   paging: 100,
   monthJump: 600,
   today: 300,
+  findPaging: 100,
 }
 
 interface Reading {
@@ -61,7 +62,7 @@ const measure = (call: string) =>
  * Klickt und misst in der Seite, bis der Titel gewechselt hat, Einträge des neuen Zeitraums
  * stehen und das Bild gezeichnet ist.
  */
-const pressAndWait = (selector: string) =>
+const pressAndWait = (selector: string, ready = '.blk, .bar') =>
   client.page<number>(
     `const doc = content.document;
      const button = doc.querySelector(${JSON.stringify(selector)});
@@ -73,7 +74,7 @@ const pressAndWait = (selector: string) =>
      button.click();
      for (let tries = 0; tries < 600; tries++) {
        await frame();
-       if (title() !== before && doc.querySelector('.blk, .bar')) break;
+       if (title() !== before && doc.querySelector(${JSON.stringify(ready)})) break;
      }
      return content.performance.now() - begin;`,
     60_000,
@@ -227,6 +228,23 @@ describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
     }
 
     expect(median(readings)).toBeLessThan(LIMITS_MS.today)
+  })
+
+  it('blättert in Zeit finden wochenweise, bis Besetztes und Freies stehen (V153)', async () => {
+    await client.click('.tb .seg [data-area="findTime"]')
+    await client.waitForElements('.zg .fc', 7)
+    const readings: number[] = []
+    for (let run = 0; run < RUNS; run++) {
+      const label = run % 3 === 2 ? 'Vorige Woche' : 'Nächste Woche'
+      readings.push(await pressAndWait(`.tb [aria-label="${label}"]`, '.zg .busy'))
+    }
+    report.findPaging = {
+      medianMs: Math.round(median(readings)),
+      maxMs: Math.round(Math.max(...readings)),
+      busyBlocks: (await client.texts('.zg .busy')).length,
+    }
+
+    expect(median(readings)).toBeLessThan(LIMITS_MS.findPaging)
   })
 
   it('misst je Kalender einzeln, was Thunderbird für eine Woche braucht', async () => {

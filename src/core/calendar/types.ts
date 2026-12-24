@@ -106,6 +106,12 @@ export interface Item {
   attendees: Attendee[]
   /** Der User ist eingeladen, nicht Organisator: Löschen kann dem Organisator absagen */
   isInvitation: boolean
+  /** Die eigene Antwort auf die Einladung; `null`, wenn der User nicht eingeladen ist */
+  ownStatus: AttendeeStatus | null
+  /** Als «frei» markiert: Der Termin belegt keine Zeit (V151) */
+  isFree: boolean
+  /** Der Termin ist abgesagt, steht aber noch im Kalender */
+  isCancelled: boolean
   /** Der User hat andere eingeladen: Ändern und Löschen können die Eingeladenen verständigen */
   isOrganizer: boolean
   lastModifiedMs: number | null

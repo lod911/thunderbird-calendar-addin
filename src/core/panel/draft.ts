@@ -85,6 +85,9 @@ const EMPTY_ITEM: Item = {
   reminders: [],
   attendees: [],
   isInvitation: false,
+  ownStatus: null,
+  isFree: false,
+  isCancelled: false,
   isOrganizer: false,
   lastModifiedMs: null,
   isReadOnly: false,
@@ -462,6 +465,18 @@ export interface DraftChanges {
   calendarId: string | null
   /** Der Eintrag wird Termin oder Aufgabe */
   type: ItemType | null
+}
+
+/** Hat das Feld Änderungen, die mit dem Schliessen verloren gingen (V153)? */
+export function isUnsaved(draft: Draft): boolean {
+  if (!draft.item) {
+    // Ein neuer Entwurf: Zeit und Kalender sind Vorschläge, verloren ginge nur Eingetragenes
+    return [draft.title, draft.location, draft.attendees, draft.descriptionText].some(
+      (text) => text.trim() !== '',
+    )
+  }
+  const { changes, calendarId, type } = draftChanges(draft)
+  return Object.keys(changes).length > 0 || calendarId !== null || type !== null
 }
 
 /** Was «Speichern» an einem bestehenden Eintrag ändert */

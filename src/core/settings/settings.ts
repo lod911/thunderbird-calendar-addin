@@ -1,3 +1,4 @@
+import { TABLE_DATE_FORMATS, type TableDateFormat } from '../find-time/table'
 import { EXCERPT_LEVELS, type ExcerptLevel, type ExcerptLevels } from '../mail/excerpt'
 
 /** Die Bereiche des Kalender-Tabs, in der Reihenfolge der Kopfzeile */
@@ -33,6 +34,8 @@ export interface Settings {
   findTimeTo: number
   /** Dauer eines neuen Vorschlags im Bereich «Zeit finden», in Minuten */
   findTimeDuration: number
+  /** So steht das Datum in der Tabelle für die Mail (V156) */
+  findTimeDateFormat: TableDateFormat
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
   /**
@@ -71,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
+  findTimeDateFormat: 'shortMonth',
   excerptLevels: {},
   takeover: false,
 }
@@ -132,6 +136,11 @@ export function parseSettings(value: unknown): Settings {
     findTimeDuration: FIND_TIME_DURATIONS.includes(stored.findTimeDuration as number)
       ? (stored.findTimeDuration as number)
       : DEFAULT_SETTINGS.findTimeDuration,
+    findTimeDateFormat: oneOf(
+      TABLE_DATE_FORMATS,
+      stored.findTimeDateFormat,
+      DEFAULT_SETTINGS.findTimeDateFormat,
+    ),
     excerptLevels: excerptLevels(stored.excerptLevels),
     takeover: stored.takeover === true,
   }

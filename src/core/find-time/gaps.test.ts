@@ -30,6 +30,25 @@ describe('Besetzte Zeit eines Tages', () => {
     ).toEqual([])
   })
 
+  it('zählt nicht, was als «frei» markiert, abgesagt oder vom User abgesagt ist (V151)', () => {
+    const free = item({ startMs: at(12, 9), endMs: at(12, 10), isFree: true })
+    const cancelled = item({ startMs: at(12, 11), endMs: at(12, 12), isCancelled: true })
+    const declined = item({
+      startMs: at(12, 13),
+      endMs: at(12, 14),
+      isInvitation: true,
+      ownStatus: 'declined',
+    })
+    const tentative = item({
+      startMs: at(12, 15),
+      endMs: at(12, 16),
+      isInvitation: true,
+      ownStatus: 'tentative',
+    })
+
+    expect(busyIntervals([free, cancelled, declined, tentative], at(12))).toEqual([[900, 960]])
+  })
+
   it('schneidet Termine über Mitternacht am Tag ab', () => {
     const late = item({ startMs: at(11, 22), endMs: at(12, 1) })
 

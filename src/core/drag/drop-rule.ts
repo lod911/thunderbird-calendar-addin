@@ -1,4 +1,5 @@
 // Loslass-Regel «Wo man loslässt, entscheidet»: was ein Ziel beim Ziehen aus einem Eintrag macht.
+import { isBusy } from '../calendar/busy'
 import type { Item, ItemChanges } from '../calendar/types'
 import { describeWhen, formatMinutes, formatTime, type Translate } from '../format/format'
 import { isBar, isScheduled } from '../layout/day-grid'
@@ -172,9 +173,8 @@ export function overlapping(items: Item[], moving: Item, startMs: number, endMs:
   return items
     .filter(
       (other) =>
-        other.type === 'event' &&
+        isBusy(other) &&
         isScheduled(other) &&
-        !isBar(other) &&
         itemKey(other) !== self &&
         other.startMs < endMs &&
         other.endMs > startMs,

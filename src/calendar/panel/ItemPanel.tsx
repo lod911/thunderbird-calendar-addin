@@ -15,6 +15,7 @@ import {
   draftItem,
   draftOverlaps,
   invalidAttendees,
+  isUnsaved,
   normalized,
   rebased,
   shifted,
@@ -38,10 +39,10 @@ import {
 } from '../../core/panel/options'
 import type { PickTarget } from '../../core/pick/pick'
 import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
-import { startOfDay } from '../../core/time/days'
+import { MINUTE_MS, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { useActions } from '../actions'
-import { DEFAULT_COLOR, t, useApp } from '../app-context'
+import { DEFAULT_COLOR, t, useApp, useAreas } from '../app-context'
 import { Icon } from '../icons'
 import { WhenPicker } from '../pick/WhenPicker'
 import { Description } from './Description'
@@ -85,6 +86,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const actions = useActions()
   const context = useDraftContext()
   const [error, setError] = useState<FieldError | null>(null)
+  const areas = useAreas()
+  /** «Zeit finden» wurde gedrückt, obwohl noch nicht gespeichert ist (V153) */
+  const [isFindBlocked, setFindBlocked] = useState(false)
   const [picking, setPicking] = useState<DateField | null>(null)
   const [isReplaced, setReplaced] = useState(false)
   const [levelAsk, setLevelAsk] = useState<{
@@ -489,7 +493,31 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                     {shiftLabel(key, null, t)}
                   </button>
                 ))}
+                {!isTask && areas && (
+                  <button
+                    type="button"
+                    class="btn sm"
+                    data-act="find-time"
+                    onClick={() => {
+                      // Das Feld schliesst: Was nicht gespeichert ist, ginge verloren
+                      if (isUnsaved(draft)) return setFindBlocked(true)
+                      const minutes = isTimed
+                        ? ((draft.endMs ?? 0) - (draft.startMs ?? 0)) / MINUTE_MS
+                        : null
+                      panel.close()
+                      areas.findTime(draft.startMs, minutes)
+                    }}
+                  >
+                    <Icon name="search" />
+                    {t('panelFindTime')}
+                  </button>
+                )}
               </div>
+              {isFindBlocked && isUnsaved(draft) && (
+                <span class="muted small" data-note="find-unsaved" role="status">
+                  {t('panelFindUnsaved')}
+                </span>
+              )}
             </div>
           )}
           {overlaps.length > 0 && (

@@ -1,12 +1,16 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { AREAS, type Area, type Settings } from '../core/settings/settings'
+import { nearestDuration } from '../core/find-time/slots'
+import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
+import { startOfWeek } from '../core/time/week'
 import { ActionsProvider } from './actions'
 import {
   type AboutServices,
   AppContext,
   type AppServices,
+  AreaContext,
+  type AreaServices,
   type MailServices,
   type MailWindowServices,
   type ShowRequest,
@@ -14,8 +18,8 @@ import {
   useApp,
   useStoreVersion,
 } from './app-context'
+import { FindArea, type FindState } from './find/FindArea'
 import { Icon } from './icons'
-import { ItemPanel } from './panel/ItemPanel'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import { SettingsDialog } from './settings/SettingsDialog'
@@ -168,6 +172,12 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
   const [target, setTarget] = useState<ShowRequest | null>(null)
   /** Ein Tag aus der Monatsleiste des Bereichs Heute: Der Bereich Planen beginnt dort */
   const [startDayMs, setStartDayMs] = useState<number | null>(null)
+  // Woche, Dauer und Vorschläge von «Zeit finden» bleiben, solange der Tab offen ist
+  const [find, setFind] = useState<FindState>(() => ({
+    weekMs: startOfWeek((shell.now ?? Date.now)()),
+    durationMinutes: shell.settings.findTimeDuration,
+    slots: [],
+  }))
   useEffect(() => {
     if (!shown) return
     setArea(shown.area)
@@ -179,32 +189,42 @@ export function CalendarApp({ shown = null, ...shell }: Props) {
     setStartDayMs(null)
     setArea(next)
   }
+  const areas: AreaServices = {
+    findTime: (startMs, durationMinutes) => {
+      setFind((current) => ({
+        ...current,
+        weekMs: startOfWeek(startMs ?? (shell.now ?? Date.now)()),
+        durationMinutes: nearestDuration(
+          durationMinutes,
+          FIND_TIME_DURATIONS,
+          shell.settings.findTimeDuration,
+        ),
+      }))
+      changeArea('findTime')
+    },
+  }
   return (
-    <AppShell {...shell}>
-      <main class="area" data-area={area}>
-        {area === 'plan' ? (
-          <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />
-        ) : area === 'today' ? (
-          <TodayArea
-            area={area}
-            onArea={changeArea}
-            shown={target}
-            onGoto={(dayMs) => {
-              setTarget(null)
-              setStartDayMs(dayMs)
-              setArea('plan')
-            }}
-          />
-        ) : (
-          <>
-            <Toolbar area={area} onArea={changeArea} />
-            <div class="body">
-              <p class="emp">{t('areaEmpty')}</p>
-              <ItemPanel filter={(items) => items} />
-            </div>
-          </>
-        )}
-      </main>
-    </AppShell>
+    <AreaContext.Provider value={areas}>
+      <AppShell {...shell}>
+        <main class="area" data-area={area}>
+          {area === 'plan' ? (
+            <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />
+          ) : area === 'today' ? (
+            <TodayArea
+              area={area}
+              onArea={changeArea}
+              shown={target}
+              onGoto={(dayMs) => {
+                setTarget(null)
+                setStartDayMs(dayMs)
+                setArea('plan')
+              }}
+            />
+          ) : (
+            <FindArea area={area} onArea={changeArea} state={find} onState={setFind} />
+          )}
+        </main>
+      </AppShell>
+    </AreaContext.Provider>
   )
 }

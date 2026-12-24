@@ -11,6 +11,7 @@ import {
   draftOf,
   draftOverlaps,
   invalidAttendees,
+  isUnsaved,
   newDraft,
   normalized,
   parseAttendees,
@@ -468,6 +469,30 @@ describe('Speichern aus dem Feld', () => {
     expect(
       normalized(withoutDate({ ...draft, type: 'task', repeat: 'daily' }), context()),
     ).toMatchObject({ repeat: 'none' })
+  })
+})
+
+describe('Ungespeicherte Änderungen (V153)', () => {
+  const meeting = item({ title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
+
+  it('ein eben geöffneter Eintrag hat keine', () => {
+    expect(isUnsaved(draftOf(meeting))).toBe(false)
+  })
+
+  it('jede Änderung am Eintrag zählt, auch Kalender und Art', () => {
+    expect(isUnsaved({ ...draftOf(meeting), title: 'Sitzung 2' })).toBe(true)
+    expect(isUnsaved({ ...draftOf(meeting), calendarId: 'home' })).toBe(true)
+    expect(isUnsaved(withType(draftOf(meeting), 'task', context()))).toBe(true)
+  })
+
+  it('ein neuer Entwurf zählt, sobald etwas eingetragen ist', () => {
+    const fresh = newDraft('event', context())
+
+    expect(isUnsaved(fresh)).toBe(false)
+    expect(isUnsaved({ ...fresh, title: 'Offsite' })).toBe(true)
+    expect(isUnsaved({ ...fresh, location: 'Saal 2' })).toBe(true)
+    expect(isUnsaved({ ...fresh, attendees: 'a@example.org' })).toBe(true)
+    expect(isUnsaved({ ...fresh, descriptionText: 'Notiz' })).toBe(true)
   })
 })
 

@@ -34,6 +34,15 @@ describe('Was nach «Mail öffnen», «Antworten», «Weiterleiten» steht (V142
     )
   })
 
+  it('hat für die neue Mail aus «Zeit finden» eigene Sätze (V155)', () => {
+    expect(mailProblem('compose', failedBecause(new Error('Fenster gesperrt')), translate)).toBe(
+      'Die neue Mail liess sich nicht öffnen. (Fenster gesperrt)',
+    )
+    expect(mailProblem('compose', MAIL_NO_SENDER, translate)).toBe(
+      'Für eine neue Mail braucht es ein Mailkonto mit Absenderadresse.',
+    )
+  })
+
   it('sagt, wenn ein Mailkonto mit Absenderadresse fehlt', () => {
     expect(mailProblem('reply', MAIL_NO_SENDER, translate)).toBe(
       'Zum Antworten braucht es ein Mailkonto mit Absenderadresse.',

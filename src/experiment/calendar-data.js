@@ -181,6 +181,9 @@ function describeItem(item) {
     reminders: describeReminders(item, startMs, endMs),
     attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
+    ownStatus: ownStatus(item, calendar),
+    isFree: item.getProperty('TRANSP') === 'TRANSPARENT',
+    isCancelled: item.getProperty('STATUS') === 'CANCELLED',
     isOrganizer: isOrganizer(item),
     lastModifiedMs: toMs(item.lastModifiedTime),
     isReadOnly: !cal.acl.isCalendarWritable(calendar) || !cal.acl.userCanModifyItem(item),
@@ -482,6 +485,13 @@ function describeAttendees(item) {
     status: ATTENDEE_STATUS[attendee.participationStatus] ?? 'pending',
     ...(organizer && attendee.id?.toLowerCase() === organizer ? { isOrganizer: true } : {}),
   }))
+}
+
+/** Die eigene Antwort auf eine Einladung; `null`, wenn der Benutzer nicht eingeladen ist (V151) */
+function ownStatus(item, calendar) {
+  if (!cal.itip.isInvitation(item)) return null
+  const attendee = cal.itip.getInvitedAttendee(item, calendar)
+  return ATTENDEE_STATUS[attendee?.participationStatus] ?? 'pending'
 }
 
 const SEND_FLAG = 'X-MOZ-SEND-INVITATIONS'

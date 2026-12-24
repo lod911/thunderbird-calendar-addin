@@ -185,6 +185,18 @@ describe('Überschneidung am Ziel', () => {
     expect(overlapping(others, meeting, at(14, 11), at(14, 12))).toEqual([])
   })
 
+  it('zählt nicht, was als «frei» markiert oder abgesagt ist (V151)', () => {
+    const free = item({ title: 'Frei', startMs: at(14, 10), endMs: at(14, 11), isFree: true })
+    const cancelled = item({
+      title: 'Abgesagt',
+      startMs: at(14, 10),
+      endMs: at(14, 11),
+      isCancelled: true,
+    })
+
+    expect(overlapping([free, cancelled], meeting, at(14, 10), at(14, 11))).toEqual([])
+  })
+
   it('zählt den gezogenen Eintrag selbst nicht', () => {
     expect(overlapping(others, meeting, at(12, 9), at(12, 10))).toEqual([])
   })

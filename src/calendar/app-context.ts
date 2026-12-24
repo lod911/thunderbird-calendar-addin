@@ -63,6 +63,20 @@ export interface AppServices {
 
 export const AppContext = createContext<AppServices | null>(null)
 
+/** Wechsel zwischen den Bereichen des Kalender-Tabs; im Fenster bei der Mail gibt es keine */
+export interface AreaServices {
+  /**
+   * Öffnet «Zeit finden» in der Woche von `startMs`, mit der nächstliegenden Dauer (V153).
+   * @param durationMinutes `null`: die Standard-Dauer
+   */
+  findTime(startMs: number | null, durationMinutes: number | null): void
+}
+
+export const AreaContext = createContext<AreaServices | null>(null)
+
+/** `null` ausserhalb des Kalender-Tabs */
+export const useAreas = (): AreaServices | null => useContext(AreaContext)
+
 export function useApp(): AppServices {
   const services = useContext(AppContext)
   if (!services) throw new Error('AppContext fehlt')

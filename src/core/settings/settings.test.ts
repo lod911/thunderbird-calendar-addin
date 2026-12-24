@@ -81,6 +81,14 @@ describe('Einstellungen', () => {
     })
   })
 
+  it('schreibt das Datum der Tabelle als «Mo. 28. Dezember 2027», solange nichts anderes gewählt ist (V156)', () => {
+    expect(parseSettings({}).findTimeDateFormat).toBe('shortMonth')
+    expect(parseSettings({ findTimeDateFormat: 'numeric' }).findTimeDateFormat).toBe('numeric')
+    expect(parseSettings({ findTimeDateFormat: 'amerikanisch' }).findTimeDateFormat).toBe(
+      'shortMonth',
+    )
+  })
+
   it('verwirft ein Fenster für freie Zeit, das nicht aufgeht', () => {
     expect(parseSettings({ findTimeFrom: 1020, findTimeTo: 480 })).toMatchObject({
       findTimeFrom: 480,

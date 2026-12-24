@@ -53,6 +53,16 @@ const ENTRIES = ics(
     'ORGANIZER;CN=Olga Organisatorin:mailto:olga@example.com',
     'ATTENDEE;CN=Ben Muster;PARTSTAT=ACCEPTED:mailto:ben.muster@example.com',
   ),
+  event('frei', 10, 'TRANSP:TRANSPARENT'),
+  event('abgesagt', 10, 'STATUS:CANCELLED'),
+  ...['DECLINED', 'TENTATIVE', 'NEEDS-ACTION'].map((answer) =>
+    event(
+      `antwort-${answer.toLowerCase()}`,
+      10,
+      'ORGANIZER;CN=Olga Organisatorin:mailto:olga@example.com',
+      `ATTENDEE;CN=Ben Muster;PARTSTAT=${answer}:mailto:ben.muster@example.com`,
+    ),
+  ),
 )
 
 const NOTIFY = true
@@ -61,6 +71,7 @@ let thunderbird: RunningThunderbird
 let client: CalendarClient
 let calendarId: string
 let roles: Record<string, Pick<Item, 'isOrganizer' | 'isInvitation'>>
+let marks: Record<string, Pick<Item, 'ownStatus' | 'isFree' | 'isCancelled'>>
 
 const call = <T>(name: string, ...args: unknown[]) =>
   client.api<T>(`${name}(${args.map((arg) => JSON.stringify(arg)).join(', ')})`)
@@ -79,6 +90,12 @@ beforeAll(async () => {
     (read[0]?.items ?? []).map(({ id, isOrganizer, isInvitation }) => [
       id,
       { isOrganizer, isInvitation },
+    ]),
+  )
+  marks = Object.fromEntries(
+    (read[0]?.items ?? []).map(({ id, ownStatus, isFree, isCancelled }) => [
+      id,
+      { ownStatus, isFree, isCancelled },
     ]),
   )
 })
@@ -103,6 +120,27 @@ describe('Rolle des Benutzers, damit die Oberfläche vor dem Speichern fragen ka
   it('kennzeichnet fremde Termine und Termine ohne Eingeladene nicht', () => {
     expect(roles.fremd).toEqual({ isOrganizer: false, isInvitation: false })
     expect(roles.allein).toEqual({ isOrganizer: false, isInvitation: false })
+  })
+})
+
+describe('Was für «besetzt» gebraucht wird (V151)', () => {
+  it('liefert die eigene Antwort auf eine Einladung', () => {
+    expect(marks.eingeladen?.ownStatus).toBe('accepted')
+    expect(marks['antwort-declined']?.ownStatus).toBe('declined')
+    expect(marks['antwort-tentative']?.ownStatus).toBe('tentative')
+    expect(marks['antwort-needs-action']?.ownStatus).toBe('pending')
+  })
+
+  it('liefert keine eigene Antwort, wo der Benutzer nicht eingeladen ist', () => {
+    expect(marks.verschieben?.ownStatus).toBeNull()
+    expect(marks.fremd?.ownStatus).toBeNull()
+    expect(marks.allein?.ownStatus).toBeNull()
+  })
+
+  it('kennzeichnet als «frei» markierte und abgesagte Termine', () => {
+    expect(marks.frei).toEqual({ ownStatus: null, isFree: true, isCancelled: false })
+    expect(marks.abgesagt).toEqual({ ownStatus: null, isFree: false, isCancelled: true })
+    expect(marks.allein).toEqual({ ownStatus: null, isFree: false, isCancelled: false })
   })
 })
 

@@ -1,4 +1,5 @@
 // Welche Kalender zur Wahl stehen und welche Einträge gezeigt werden.
+import { isDeclined } from './busy'
 import type { Calendar, Item, ItemType } from './types'
 
 /** Die Kalender der Seitenleiste: alle, die in Thunderbird eingeschaltet sind */
@@ -34,7 +35,6 @@ export const inheritedHiddenIds = (calendars: Calendar[], hiddenIds: string[]): 
   ]),
 ]
 
+/** Ohne ausgeblendete Kalender und ohne Einladungen, die der User abgesagt hat (V151) */
 export const visibleItems = (items: Item[], hiddenCalendarIds: string[]): Item[] =>
-  hiddenCalendarIds.length === 0
-    ? items
-    : items.filter((item) => !hiddenCalendarIds.includes(item.calendarId))
+  items.filter((item) => !hiddenCalendarIds.includes(item.calendarId) && !isDeclined(item))

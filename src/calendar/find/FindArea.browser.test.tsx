@@ -1,0 +1,477 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { calendar, item } from '../../../tests/support/items'
+import { moveTo, type Point, press, release } from '../../../tests/support/pointer'
+import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+import type { Item } from '../../core/calendar/types'
+
+let app: RenderedApp
+afterEach(() => app?.unmount())
+
+const HOUR_PX = 44
+const FROM_MINUTE = 8 * 60
+const TUESDAY = '2027-01-12'
+
+const meeting = () =>
+  item({ id: 'sitzung', title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
+const find = (items: Item[] = [], options: AppOptions = {}) =>
+  renderApp({ items, ...options, settings: { startArea: 'findTime', ...options.settings } })
+
+const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
+  const found = app.$<T>(selector)
+  if (!found) throw new Error(`Nicht gefunden: ${selector}`)
+  return found
+}
+const texts = (selector: string) => app.$$(selector).map((el) => el.textContent)
+const column = (date: string) => element(`.zg .fc[data-date="${date}"]`)
+/** Punkt in der Spalte des Tages, `minute` Minuten nach Mitternacht */
+function inDay(date: string, minute: number, fromMinute = FROM_MINUTE): Point {
+  const rect = column(date).getBoundingClientRect()
+  return { x: rect.left + rect.width / 2, y: rect.top + ((minute - fromMinute) / 60) * HOUR_PX }
+}
+async function hover(date: string, minute: number): Promise<void> {
+  moveTo(inDay(date, minute))
+  await app.settled()
+}
+async function clickAt(date: string, minute: number): Promise<void> {
+  const point = inDay(date, minute)
+  const rect = column(date).getBoundingClientRect()
+  press(column(date), { x: point.x - rect.left, y: point.y - rect.top })
+  release(point)
+  await app.settled()
+}
+async function drag(date: string, fromMinute: number, toMinute: number): Promise<void> {
+  const [from, to] = [inDay(date, fromMinute), inDay(date, toMinute)]
+  const rect = column(date).getBoundingClientRect()
+  press(column(date), { x: from.x - rect.left, y: from.y - rect.top })
+  moveTo({ x: from.x, y: (from.y + to.y) / 2 })
+  moveTo(to)
+  release(to)
+  await app.settled()
+}
+const proposals = () => texts('.zs ol li .what')
+
+describe('Bereich Zeit finden: Kopfzeile (V44)', () => {
+  it('zeigt die Woche mit Kalenderwoche und blättert wochenweise', async () => {
+    app = await find()
+
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect(app.text('.tb .ttl')).toBe('11.–17. Januar · KW 2')
+
+    await app.click('.tb [aria-label="Nächste Woche"]')
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+
+    await app.click('.tb [aria-label="Vorige Woche"]')
+    await app.click('.tb [aria-label="Vorige Woche"]')
+    expect(app.text('.tb .ttl')).toBe('4.–10. Januar · KW 1')
+  })
+
+  it('bietet die Dauer von 5 Minuten bis 2 Stunden, gewählt ist die Standard-Dauer (E6)', async () => {
+    app = await find([], { settings: { findTimeDuration: 30 } })
+
+    expect(app.text('.tb .durlab')).toBe('Dauer')
+    expect(texts('.tb select[data-act="duration"] option')).toEqual([
+      '5 Min',
+      '15 Min',
+      '30 Min',
+      '45 Min',
+      '1 h',
+      '1 h 30',
+      '2 h',
+    ])
+    expect(element('.tb select[data-act="duration"]').getAttribute('aria-label')).toBe(
+      'Dauer des Termins',
+    )
+    expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('30')
+  })
+})
+
+describe('Bereich Zeit finden: Raster (V44)', () => {
+  it('zeigt sieben Tage und nur den Tag gemäss Einstellung', async () => {
+    app = await find()
+
+    expect(app.$$('.zg .fc').map((el) => el.dataset.date)).toEqual([
+      '2027-01-11',
+      '2027-01-12',
+      '2027-01-13',
+      '2027-01-14',
+      '2027-01-15',
+      '2027-01-16',
+      '2027-01-17',
+    ])
+    expect(column(TUESDAY).getBoundingClientRect().height).toBe(9 * HOUR_PX)
+    expect(texts('.zg .tgh span')).toEqual([
+      '09:00',
+      '10:00',
+      '11:00',
+      '12:00',
+      '13:00',
+      '14:00',
+      '15:00',
+      '16:00',
+    ])
+  })
+
+  it('richtet sich nach «Zeit finden: Tag von … bis …»', async () => {
+    app = await find([], { settings: { findTimeFrom: 7 * 60, findTimeTo: 19 * 60 } })
+
+    expect(column(TUESDAY).getBoundingClientRect().height).toBe(12 * HOUR_PX)
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual(['frei 07:00–19:00'])
+    expect(element(`.zg .dh[data-date="${TUESDAY}"]`).title).toBe(
+      'Ganzen Tag vorschlagen (07:00–19:00)',
+    )
+  })
+
+  it('zeigt freie Zeit grün und besetzte Zeit grau mit Titel', async () => {
+    app = await find([meeting()])
+
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual([
+      'frei 08:00–09:00',
+      'frei 10:00–17:00',
+    ])
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .busy`)).toEqual(['Sitzung'])
+    const busy = element(`.zg .fc[data-date="${TUESDAY}"] .busy`)
+    expect(busy.title).toBe('Sitzung')
+    expect(busy.style.top).toBe(`${HOUR_PX}px`)
+  })
+
+  it('zeigt keine Lücke, die kürzer ist als die gewählte Dauer', async () => {
+    const second = item({ id: 'b', title: 'Telefon', startMs: at(12, 10, 30), endMs: at(12, 12) })
+    app = await find([meeting(), second])
+
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual([
+      'frei 08:00–09:00',
+      'frei 12:00–17:00',
+    ])
+
+    const select = element('.tb select[data-act="duration"]') as HTMLSelectElement
+    select.value = '30'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await app.settled()
+
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual([
+      'frei 08:00–09:00',
+      'frei 10:00–10:30',
+      'frei 12:00–17:00',
+    ])
+  })
+
+  it('dämpft das Wochenende und zeigt dort keine freie Zeit', async () => {
+    app = await find()
+
+    expect(app.$$('.zg .fc.we').map((el) => el.dataset.date)).toEqual(['2027-01-16', '2027-01-17'])
+    expect(app.$$('.zg .fc.we .gap')).toHaveLength(0)
+  })
+
+  it('zählt nur Kalender mit Haken (SE 14)', async () => {
+    const calendars = [calendar({ id: 'arbeit', name: 'Arbeit' }), calendar({ id: 'privat' })]
+    const hidden = item({ ...meeting(), calendarId: 'privat' })
+    app = await find([hidden], { calendars, settings: { hiddenCalendarIds: ['privat'] } })
+
+    expect(app.$$('.zg .busy')).toHaveLength(0)
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual(['frei 08:00–17:00'])
+  })
+
+  it('nennt Ganztägiges beim Wochentag; es belegt keine Zeit', async () => {
+    const fair = item({
+      id: 'messe',
+      title: 'Messe',
+      startMs: at(12),
+      endMs: at(13),
+      isAllDay: true,
+    })
+    app = await find([fair])
+
+    expect(app.text(`.zg .dh[data-date="${TUESDAY}"] .ad`)).toBe('ganztägig: Messe')
+    expect(app.$$(`.zg .dh[data-date="2027-01-13"] .ad`)).toHaveLength(0)
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual(['frei 08:00–17:00'])
+  })
+})
+
+describe('Bereich Zeit finden: Rahmen und Vorschläge (E13 bis E15)', () => {
+  it('führt einen Rahmen in der gewählten Dauer mit der Maus', async () => {
+    app = await find()
+
+    await hover(TUESDAY, 10 * 60 + 44)
+
+    expect(texts('.zg .pv')).toEqual(['10:30–11:30'])
+    expect(element('.zg .pv').closest('.fc')?.getAttribute('data-date')).toBe(TUESDAY)
+    expect(element('.zg .pv').style.top).toBe(`${2.5 * HOUR_PX}px`)
+  })
+
+  it('färbt den Rahmen rot, wo schon ein Termin steht, und nennt ihn', async () => {
+    app = await find([meeting()])
+
+    await hover(TUESDAY, 9 * 60 + 10)
+
+    expect(texts('.zg .pv.bad')).toEqual(['09:00–10:00 · besetzt: Sitzung'])
+  })
+
+  it('setzt mit einem Klick die gewählte Dauer', async () => {
+    app = await find()
+    expect(app.text('.zs .dayp')).toBe(
+      'Noch keine Zeit gewählt. Du kannst beliebig viele vorschlagen, auch über mehrere Wochen.',
+    )
+
+    await clickAt(TUESDAY, 10 * 60 + 44)
+
+    expect(texts('.zg .slot .tm')).toEqual(['10:30–11:30'])
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:30–11:30'])
+    expect(app.$$('.zs .dayp')).toHaveLength(0)
+  })
+
+  it('schreibt die Zeit im Vorschlag in der Schrift auf der Akzentfarbe, nicht gedämpft', async () => {
+    app = await find()
+
+    await clickAt(TUESDAY, 10 * 60)
+
+    const colour = (selector: string) => getComputedStyle(element(selector)).color
+    expect(colour('.zg .slot .tm')).toBe(colour('.zg .slot'))
+  })
+
+  it('zeichnet mit Ziehen eine eigene Zeitspanne', async () => {
+    app = await find()
+
+    await drag(TUESDAY, 13 * 60 + 5, 14 * 60 + 40)
+
+    expect(proposals()).toEqual(['Di. 12. Januar, 13:00–14:45'])
+  })
+
+  it('zeigt beim Ziehen den Rahmen der gezogenen Zeitspanne', async () => {
+    app = await find()
+    const [from, to] = [inDay(TUESDAY, 13 * 60 + 5), inDay(TUESDAY, 14 * 60 + 40)]
+    const rect = column(TUESDAY).getBoundingClientRect()
+
+    press(column(TUESDAY), { x: from.x - rect.left, y: from.y - rect.top })
+    moveTo(to)
+    await app.settled()
+
+    expect(texts('.zg .pv')).toEqual(['13:00–14:45'])
+    release(to)
+    await app.settled()
+    expect(app.$$('.zg .pv')).toHaveLength(0)
+  })
+
+  it('schlägt mit einem Klick auf den Wochentag den ganzen Tag vor', async () => {
+    app = await find()
+    expect(element(`.zg .dh[data-date="${TUESDAY}"]`).title).toBe(
+      'Ganzen Tag vorschlagen (08:00–17:00)',
+    )
+
+    await app.click(`.zg .dh[data-date="${TUESDAY}"]`)
+
+    expect(proposals()).toEqual(['Di. 12. Januar, 08:00–17:00'])
+  })
+
+  it('lässt besetzte Zeit wählen und zeigt die Überschneidung rot (E14)', async () => {
+    app = await find([meeting()])
+
+    await clickAt(TUESDAY, 9 * 60 + 10)
+
+    expect(app.$$('.zg .slot.bad')).toHaveLength(1)
+    expect(texts('.zs ol li .bad')).toEqual(['überschneidet sich mit Sitzung'])
+  })
+
+  it('nimmt keinen zweiten Vorschlag am selben Ort auf', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60 + 40)
+
+    await app.click(`.zg .dh[data-date="${TUESDAY}"]`)
+
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:30–11:30'])
+    expect(app.text('.toast .msg')).toBe('Dort steht schon ein Vorschlag.')
+  })
+
+  it('entfernt einen Vorschlag mit dem Kreuz, in der Liste und im Raster', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60 + 40)
+    await clickAt('2027-01-13', 14 * 60 + 10)
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:30–11:30', 'Mi. 13. Januar, 14:00–15:00'])
+
+    await app.click('.zs ol li:first-child [aria-label="Entfernen"]')
+    expect(proposals()).toEqual(['Mi. 13. Januar, 14:00–15:00'])
+
+    await app.click('.zg .slot [aria-label="Vorschlag entfernen"]')
+    expect(proposals()).toEqual([])
+    expect(app.$$('.zg .slot')).toHaveLength(0)
+  })
+
+  it('sammelt Vorschläge über mehrere Wochen', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60 + 40)
+
+    await app.click('.tb [aria-label="Nächste Woche"]')
+    expect(app.$$('.zg .slot')).toHaveLength(0)
+    await clickAt('2027-01-18', 8 * 60 + 5)
+
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:30–11:30', 'Mo. 18. Januar, 08:00–09:00'])
+  })
+
+  it('behält Woche, Dauer und Vorschläge beim Wechsel in einen anderen Bereich', async () => {
+    app = await find()
+    await app.click('.tb [aria-label="Nächste Woche"]')
+    await clickAt('2027-01-18', 8 * 60 + 5)
+
+    await app.click('.tb .seg [data-area="plan"]')
+    await app.click('.tb .seg [data-area="findTime"]')
+
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+    expect(proposals()).toEqual(['Mo. 18. Januar, 08:00–09:00'])
+  })
+
+  it('erklärt rechts, wie es geht', async () => {
+    app = await find()
+
+    expect(app.text('.zs h2')).toBe('Vorgeschlagene Zeiten')
+    expect(app.text('.zs .how')).toBe(
+      'Ein Klick setzt die gewählte Dauer, Ziehen zeichnet eine eigene Zeitspanne. Ein Klick auf den Wochentag schlägt den ganzen Tag vor (08:00–17:00). Grün ist frei, ein roter Rahmen heisst: dort steht schon ein Termin.',
+    )
+  })
+
+  it('führt mit einem Klick auf einen Tag der Monatsleiste in dessen Woche', async () => {
+    app = await find()
+
+    await app.click('.side .mini .md:not(.o)[data-date="2027-01-20"]')
+
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+  })
+})
+
+describe('Bereich Zeit finden: Vergangenes und Wochenende (V152)', () => {
+  it('dämpft vergangene Tage und zeigt dort keine freie Zeit', async () => {
+    app = await find()
+
+    expect(app.$$('.zg .fc.past').map((el) => el.dataset.date)).toEqual(['2027-01-11'])
+    expect(app.$$('.zg .fc.past .gap')).toHaveLength(0)
+  })
+
+  it('lässt Vergangenes nicht wählen: kein Rahmen, kein Vorschlag, kein ganzer Tag', async () => {
+    app = await find()
+
+    await hover('2027-01-11', 10 * 60)
+    expect(app.$$('.zg .pv')).toHaveLength(0)
+
+    await clickAt('2027-01-11', 10 * 60)
+    await clickAt(TUESDAY, 8 * 60 + 10)
+    expect(proposals()).toEqual([])
+
+    expect((element('.zg .dh[data-date="2027-01-11"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(app.$$('.toast')).toHaveLength(0)
+  })
+
+  it('lässt die laufende Stunde und den ganzen heutigen Tag wählen', async () => {
+    app = await find()
+
+    await clickAt(TUESDAY, 9 * 60 + 10)
+    expect(proposals()).toEqual(['Di. 12. Januar, 09:00–10:00'])
+
+    await app.click('.zs ol li [aria-label="Entfernen"]')
+    await app.click(`.zg .dh[data-date="${TUESDAY}"]`)
+    expect(proposals()).toEqual(['Di. 12. Januar, 08:00–17:00'])
+  })
+
+  it('lässt am Wochenende wählen, obwohl dort nichts grün ist', async () => {
+    app = await find()
+
+    await clickAt('2027-01-16', 10 * 60 + 10)
+
+    expect(proposals()).toEqual(['Sa. 16. Januar, 10:00–11:00'])
+  })
+})
+
+describe('Bereich Zeit finden: ohne Maus (V153)', () => {
+  it('eine freie Lücke ist ein Knopf: Er setzt den Vorschlag an ihren Anfang', async () => {
+    app = await find([meeting()])
+    const gaps = app.$$(`.zg .fc[data-date="${TUESDAY}"] button.gap`)
+    expect(gaps.map((gap) => gap.getAttribute('aria-label'))).toEqual([
+      'frei 08:00–09:00: Vorschlag an den Anfang setzen',
+      'frei 10:00–17:00: Vorschlag an den Anfang setzen',
+    ])
+
+    gaps[1]?.focus()
+    gaps[1]?.click()
+    await app.settled()
+
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:00–11:00'])
+  })
+
+  it('der Wochentag und jedes Kreuz sind Knöpfe', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60 + 40)
+
+    expect(element(`.zg .dh[data-date="${TUESDAY}"]`).tagName).toBe('BUTTON')
+    expect(element('.zg .slot [aria-label="Vorschlag entfernen"]').tagName).toBe('BUTTON')
+    expect(element('.zs ol li [aria-label="Entfernen"]').tagName).toBe('BUTTON')
+  })
+})
+
+describe('Knopf «Zeit finden» im seitlichen Feld (V33, V153)', () => {
+  const long = () =>
+    item({ id: 'workshop', title: 'Workshop', startMs: at(20, 13), endMs: at(20, 14, 40) })
+  const plan = (items: Item[]) => renderApp({ items, settings: { findTimeDuration: 30 } })
+  const openItem = async (id: string) => {
+    const block = element(`[data-item="${id}"]`)
+    press(block)
+    release({ x: block.getBoundingClientRect().left + 8, y: block.getBoundingClientRect().top + 6 })
+    await app.settled()
+  }
+
+  it('schliesst das Feld und öffnet die Woche des Termins mit seiner Dauer', async () => {
+    app = await plan([meeting()])
+    await openItem('sitzung')
+
+    await app.click('.panel [data-act="find-time"]')
+
+    expect(app.$('.panel')).toBeNull()
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect(app.text('.tb .ttl')).toBe('11.–17. Januar · KW 2')
+    expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('60')
+  })
+
+  it('nimmt die nächste Dauer der Liste und die Woche des Termins', async () => {
+    app = await plan([long()])
+    await app.click('.tb [aria-label="Weiter"]')
+    await openItem('workshop')
+
+    await app.click('.panel [data-act="find-time"]')
+
+    expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
+    expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('90')
+  })
+
+  it('verlangt bei ungespeicherten Änderungen zuerst «Speichern»', async () => {
+    app = await plan([meeting()])
+    await openItem('sitzung')
+    const title = element<HTMLInputElement>('.panel [data-f="title"]')
+    title.value = 'Sitzung neu'
+    title.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await app.settled()
+
+    await app.click('.panel [data-act="find-time"]')
+
+    expect(app.text('.panel [data-note="find-unsaved"]')).toBe(
+      'Bitte zuerst speichern, dann Zeit finden.',
+    )
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Planen')
+    expect(app.$('.panel')).not.toBeNull()
+  })
+
+  it('fehlt bei einer Aufgabe', async () => {
+    const task = item({ id: 'belege', type: 'task', startMs: at(12, 14), endMs: at(12, 14, 30) })
+    app = await plan([task])
+    await openItem('belege')
+
+    expect(app.$('.panel')).not.toBeNull()
+    expect(app.$('.panel [data-act="find-time"]')).toBeNull()
+  })
+
+  it('steht beim neuen Termin und nimmt dort die Standard-Dauer', async () => {
+    app = await plan([])
+    await app.click('.tb [data-act="new-event"]')
+
+    await app.click('.panel [data-act="find-time"]')
+
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('30')
+  })
+})

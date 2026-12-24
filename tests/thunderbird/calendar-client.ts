@@ -246,6 +246,38 @@ export class CalendarClient {
     `)
   }
 
+  /**
+   * Drückt die Maus an einem Punkt im Element (`at` Pixel von seiner linken oberen Ecke) und
+   * lässt sie dort wieder los, oder zieht vorher nach `to`.
+   */
+  pressAt(
+    selector: string,
+    at: { x: number; y: number },
+    to: { x: number; y: number } = at,
+  ): Promise<void> {
+    return this.page(`
+      const [selector, at, to] = ${JSON.stringify([selector, at, to])};
+      const doc = content.document;
+      const el = doc.querySelector(selector);
+      if (!el) throw new Error('Nicht gefunden: ' + selector);
+      const rect = el.getBoundingClientRect();
+      const fire = (type, offset) => {
+        const point = { x: rect.left + offset.x, y: rect.top + offset.y };
+        (doc.elementFromPoint(point.x, point.y) ?? el).dispatchEvent(new content.PointerEvent(type, {
+          bubbles: true, cancelable: true, clientX: point.x, clientY: point.y,
+          button: 0, pointerId: 1, isPrimary: true,
+        }));
+      };
+      fire('pointermove', at);
+      fire('pointerdown', at);
+      if (to.x !== at.x || to.y !== at.y) {
+        fire('pointermove', { x: (at.x + to.x) / 2, y: (at.y + to.y) / 2 });
+        fire('pointermove', to);
+      }
+      fire('pointerup', to);
+    `)
+  }
+
   /** Schreibt in ein Eingabefeld oder wählt in einer Auswahlliste, wie es der User täte */
   fill(selector: string, value: string): Promise<void> {
     return this.page(`

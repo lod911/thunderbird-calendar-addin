@@ -1,4 +1,5 @@
 // Besetzte und freie Zeit eines Tages: für das Overlay «Wann?» und den Bereich «Zeit finden».
+import { isBusy } from '../calendar/busy'
 import type { Item } from '../calendar/types'
 import { isBar, isScheduled } from '../layout/day-grid'
 import { DAY_MS, MINUTE_MS, MINUTES_PER_DAY, startOfDay } from '../time/days'
@@ -31,6 +32,7 @@ function onDay(items: Item[], dayMs: number, type: Item['type']): Interval[] {
   const intervals: Interval[] = []
   for (const item of items) {
     if (item.type !== type || !isScheduled(item) || isBar(item)) continue
+    if (type === 'event' && !isBusy(item)) continue
     // Auch eine Aufgabe ohne Dauer (Beginn gleich Ende) gehört zu ihrem Tag
     const touchesDay = item.startMs < day + DAY_MS && (item.endMs > day || item.startMs >= day)
     if (!touchesDay) continue

@@ -1,6 +1,7 @@
 // Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
 import { CALENDAR_SPACE } from '../background/calendar-space'
 import type { Item } from '../core/calendar/types'
+import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
 import type { MailSource } from '../core/mail/excerpt'
 import {
   failedBecause,
@@ -21,8 +22,14 @@ interface MailApi {
     query(info: { headerMessageId: string }): Promise<{ messages: { id: number }[] }>
   }
   compose: {
-    beginReply(messageId: number, replyType: 'replyToSender'): Promise<unknown>
+    beginNew(): Promise<{ id: number }>
+    beginReply(messageId: number, replyType: 'replyToSender'): Promise<{ id: number }>
     beginForward(messageId: number): Promise<unknown>
+    getComposeDetails(tabId: number): Promise<ComposeBody>
+    setComposeDetails(
+      tabId: number,
+      details: { body?: string; plainTextBody?: string },
+    ): Promise<void>
   }
   messengerUtilities: { convertToPlainText(html: string): Promise<string> }
   messageDisplay: {
@@ -91,6 +98,38 @@ export const replyToMail = (headerMessageId: string): Promise<MailOutcome> =>
 /** Öffnet Thunderbirds Fenster zum Verfassen mit der weitergeleiteten Mail */
 export const forwardMail = (headerMessageId: string): Promise<MailOutcome> =>
   compose(headerMessageId, (id) => api().compose.beginForward(id))
+
+/**
+ * Setzt die Tabelle an den Anfang des Textes im Fenster zum Verfassen. Was Thunderbird schon
+ * hineingeschrieben hat (Zitat, Signatur), bleibt stehen. Ob HTML oder reiner Text, bestimmt
+ * das Fenster: Es folgt der Einstellung des Mailkontos (V154).
+ */
+async function insertTable(tabId: number, table: MailTable): Promise<void> {
+  const { compose } = api()
+  const next = withTable(await compose.getComposeDetails(tabId), table)
+  // Ohne erkennbaren Anfang bleibt nur der Weg, den Text zu ersetzen; Empfänger und
+  // «Re: Betreff» einer Antwort bleiben dabei (V155).
+  await compose.setComposeDetails(tabId, next ?? { body: table.html, plainTextBody: table.text })
+}
+
+/** Öffnet eine neue Mail ohne Empfänger und Betreff, mit der Tabelle am Anfang (V155) */
+export async function composeTable(table: MailTable): Promise<MailOutcome> {
+  try {
+    if (!(await api().calendarData.hasSender())) return MAIL_NO_SENDER
+    const tab = await api().compose.beginNew()
+    await insertTable(tab.id, table)
+    return MAIL_DONE
+  } catch (error) {
+    return failedBecause(error)
+  }
+}
+
+/** Öffnet die Antwort an den Absender, mit der Tabelle über dem Zitat (V154) */
+export const replyWithTable = (headerMessageId: string, table: MailTable): Promise<MailOutcome> =>
+  compose(headerMessageId, async (id) => {
+    const tab = await api().compose.beginReply(id, 'replyToSender')
+    await insertTable(tab.id, table)
+  })
 
 const SHOW_KEY = 'showItem'
 
