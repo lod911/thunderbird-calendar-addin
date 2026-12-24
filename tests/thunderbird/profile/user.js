@@ -16,11 +16,21 @@ user_pref("network.online", false);
 user_pref("devtools.console.stdout.chrome", true);
 user_pref("devtools.console.stdout.content", true);
 
-// Lokale Ordner, kein Konto mit Server.
-user_pref("mail.accountmanager.accounts", "account1");
+// Lokale Ordner und ein Testkonto ohne Server. Die Identität id1 braucht es, damit Thunderbird
+// eine Einladung als solche erkennt.
+user_pref("mail.accountmanager.accounts", "account2,account1");
+user_pref("mail.accountmanager.defaultaccount", "account2");
 user_pref("mail.accountmanager.localfoldersserver", "server1");
 user_pref("mail.account.account1.server", "server1");
 user_pref("mail.server.server1.type", "none");
 user_pref("mail.server.server1.hostname", "Local Folders");
 user_pref("mail.server.server1.userName", "nobody");
 user_pref("mail.server.server1.name", "Lokale Ordner");
+user_pref("mail.account.account2.server", "server2");
+user_pref("mail.account.account2.identities", "id1");
+user_pref("mail.server.server2.type", "none");
+user_pref("mail.server.server2.hostname", "test.example.com");
+user_pref("mail.server.server2.userName", "ben");
+user_pref("mail.server.server2.name", "Testkonto");
+user_pref("mail.identity.id1.useremail", "ben.muster@example.com");
+user_pref("mail.identity.id1.fullName", "Ben Muster");

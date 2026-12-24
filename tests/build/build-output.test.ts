@@ -34,6 +34,16 @@ describe('Build-Ergebnis', () => {
     }
   })
 
+  it('enthält Schema und Skript jedes Experiments', () => {
+    const { experiment_apis } = JSON.parse(readFileSync(builtFile('manifest.json'), 'utf8')) as {
+      experiment_apis: Record<string, { schema: string; parent: { script: string } }>
+    }
+    for (const { schema, parent } of Object.values(experiment_apis)) {
+      expect(existsSync(builtFile(schema)), schema).toBe(true)
+      expect(existsSync(builtFile(parent.script)), parent.script).toBe(true)
+    }
+  })
+
   it('enthält die Seite des Kalender-Tabs', () => {
     expect(existsSync(builtFile('calendar/calendar.html'))).toBe(true)
   })

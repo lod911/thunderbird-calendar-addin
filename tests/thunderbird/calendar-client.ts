@@ -10,6 +10,7 @@ const CALENDAR_PAGE = '/calendar/calendar.html'
 
 // Hilfen, die den Skripten im Innern von Thunderbird vorangestellt werden
 const PRELUDE = `
+  const { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs');
   const mainWindow = () => Services.wm.getMostRecentWindow('mail:3pane');
   const tabmail = () => mainWindow().document.getElementById('tabmail');
   const spaceButton = () => mainWindow().document.getElementById(${JSON.stringify(SPACE_BUTTON)});
@@ -63,7 +64,11 @@ export class CalendarClient {
     )
   }
 
-  async waitFor<T>(what: string, check: () => Promise<T>, timeoutMs = 20_000): Promise<T> {
+  async waitFor<T>(
+    what: string,
+    check: () => Promise<T>,
+    timeoutMs = 20_000,
+  ): Promise<NonNullable<T>> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
       const value = await check().catch(() => null)
@@ -103,6 +108,87 @@ export class CalendarClient {
 
   calendarTabCount(): Promise<number> {
     return this.chrome(`${PRELUDE} return tabmail().tabInfo.filter(isCalendarTab).length;`)
+  }
+
+  /**
+   * Ruft `messenger.calendarData.<call>` in der Seite des Kalender-Tabs auf, z. B.
+   * `api('getItems(0, 1)')`. Der Tab muss offen sein.
+   */
+  async api<T>(call: string, timeoutMs = 30_000): Promise<T> {
+    const json = await this.page<string>(
+      `const page = content.wrappedJSObject;
+       return page.JSON.stringify((await page.messenger.calendarData.${call}) ?? null);`,
+      timeoutMs,
+    )
+    return JSON.parse(json) as T
+  }
+
+  /** Sammelt ab jetzt die Meldungen des Ereignisses, abzuholen mit `events()` */
+  async watch(event: 'onChange' | 'onCalendarChange'): Promise<void> {
+    await this.page(`
+      const page = content.wrappedJSObject;
+      page.testEvents ??= new page.Object();
+      page.testEvents.${event} = new page.Array();
+      const listener = (change) => page.testEvents.${event}.push(page.JSON.stringify(change));
+      page.messenger.calendarData.${event}.addListener(Cu.exportFunction(listener, content));
+    `)
+  }
+
+  async events<T>(event: 'onChange' | 'onCalendarChange'): Promise<T[]> {
+    const json = await this.page<string[]>(
+      `return [...content.wrappedJSObject.testEvents.${event}];`,
+    )
+    return json.map((entry) => JSON.parse(entry) as T)
+  }
+
+  /** Legt einen lokalen Kalender an und liefert seine Kennung */
+  createCalendar(name: string, color = '#8250df'): Promise<string> {
+    return this.chrome(
+      `${PRELUDE}
+      const [name, color] = arguments;
+      const calendar = cal.manager.createCalendar('storage', Services.io.newURI('moz-storage-calendar://'));
+      calendar.name = name;
+      cal.manager.registerCalendar(calendar);
+      calendar.setProperty('color', color);
+      // Die Identität des Testkontos, damit Einladungen erkannt werden
+      calendar.setProperty('imip.identity.key', 'id1');
+      return calendar.id;`,
+      [name, color],
+    )
+  }
+
+  /** Legt die Einträge eines iCalendar-Texts im Kalender an, wie es der alte Kalender täte */
+  addIcs(calendarId: string, ics: string): Promise<number> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, ics] = arguments;
+      const calendar = cal.manager.getCalendarById(calendarId);
+      const parser = Cc['@mozilla.org/calendar/ics-parser;1'].createInstance(Ci.calIIcsParser);
+      parser.parseString(ics);
+      const items = parser.getItems();
+      for (const item of items) await calendar.addItem(item);
+      return items.length;`,
+      [calendarId, ics],
+      120_000,
+    )
+  }
+
+  /** Liefert den Eintrag als iCalendar-Text, so wie Thunderbird ihn gespeichert hat */
+  storedIcs(calendarId: string, itemId: string): Promise<string | null> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, itemId] = arguments;
+      const item = await cal.manager.getCalendarById(calendarId).getItem(itemId);
+      return item ? item.icalString : null;`,
+      [calendarId, itemId],
+    )
+  }
+
+  setCalendarReadOnly(calendarId: string, isReadOnly: boolean): Promise<void> {
+    return this.chrome(
+      `${PRELUDE} cal.manager.getCalendarById(arguments[0]).readOnly = arguments[1];`,
+      [calendarId, isReadOnly],
+    )
   }
 
   /** Ist das Add-in geladen und eingeschaltet? */

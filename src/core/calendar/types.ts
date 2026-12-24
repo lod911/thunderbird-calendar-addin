@@ -1,0 +1,86 @@
+// Die einfachen Objekte, die zwischen dem Experiment calendarData und dem Add-in reisen.
+// Die Daten gehören Thunderbird; diese Objekte sind nur ein Abbild.
+
+/** Ablage in Thunderbird, in der Einträge liegen */
+export interface Calendar {
+  id: string
+  name: string
+  color: string
+  /** Art der Ablage in Thunderbird: `storage` (lokal), `caldav`, `ics` … */
+  type: string
+  /** Schreibgeschützt, abgeschaltet oder ohne Netz nicht beschreibbar */
+  isReadOnly: boolean
+  isDisabled: boolean
+  supportsTasks: boolean
+  /** Der Server benachrichtigt Eingeladene von sich aus, wenn sich ein Termin ändert */
+  notifiesAttendees: boolean
+}
+
+export type ItemType = 'event' | 'task'
+export type AttendeeStatus = 'accepted' | 'declined' | 'tentative' | 'pending'
+
+export interface Reminder {
+  minutesBefore: number
+}
+
+export interface Attendee {
+  name: string
+  email: string
+  status: AttendeeStatus
+}
+
+/** Termin oder Aufgabe. Zeiten in Millisekunden seit 1970 (UTC). */
+export interface Item {
+  id: string
+  calendarId: string
+  type: ItemType
+  title: string
+  /** `null` nur bei einer ungeplanten Aufgabe */
+  startMs: number | null
+  /**
+   * Ende, bei ganztägigen Einträgen die Mitternacht nach dem letzten Tag (exklusiv).
+   * Eine Aufgabe mit nur einem Datum hat Beginn und Ende gleich.
+   */
+  endMs: number | null
+  /** Datum ohne Uhrzeit: Beginn und Ende sind Mitternacht in der Zeitzone des Users */
+  isAllDay: boolean
+  /** Zeitzone des Beginns, z. B. `Europe/Zurich`, `UTC` oder `floating` */
+  timezone: string | null
+  isCompleted: boolean
+  percentComplete: number
+  /** Kennung des Vorkommens innerhalb seiner Serie, sonst `null` */
+  recurrenceId: string | null
+  /** Der Eintrag wiederholt sich (als Vorkommen oder als ganze Serie) */
+  isSeries: boolean
+  location: string
+  descriptionText: string
+  descriptionHtml: string
+  reminders: Reminder[]
+  attendees: Attendee[]
+  /** Der User ist eingeladen, nicht Organisator */
+  isInvitation: boolean
+  lastModifiedMs: number | null
+  /** Kalender nicht beschreibbar oder Eintrag nicht änderbar */
+  isReadOnly: boolean
+}
+
+/** Ergebnis des Lesens je Kalender; ein Fehler betrifft nur seinen Kalender */
+export interface CalendarItems {
+  calendarId: string
+  items: Item[]
+  durationMs: number
+  error: string | null
+}
+
+export type TaskFilter = 'open' | 'all'
+
+export interface Change {
+  what: 'added' | 'modified' | 'deleted'
+  /** Bei einer Serie der ganze Eintrag, nicht das einzelne Vorkommen */
+  item: Item
+}
+
+export interface CalendarChange {
+  what: 'added' | 'removed' | 'modified' | 'reloaded'
+  calendarId: string
+}

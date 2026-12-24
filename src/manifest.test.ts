@@ -48,6 +48,19 @@ describe('manifest.json', () => {
     expect(manifest.host_permissions).toBeUndefined()
   })
 
+  it('bringt das Experiment calendarData für den Zugriff auf den Kalender mit', () => {
+    expect(manifest.experiment_apis).toEqual({
+      calendarData: {
+        schema: 'experiment/calendar-data.json',
+        parent: {
+          scopes: ['addon_parent'],
+          script: 'experiment/calendar-data.js',
+          paths: [['calendarData']],
+        },
+      },
+    })
+  })
+
   it('lädt in Add-in-Seiten keine Bilder oder Skripte von aussen (offline)', () => {
     const csp = (manifest.content_security_policy as { extension_pages: string }).extension_pages
     expect(csp).toContain("script-src 'self'")

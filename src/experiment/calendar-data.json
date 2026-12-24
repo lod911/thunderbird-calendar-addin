@@ -1,0 +1,36 @@
+[
+  {
+    "namespace": "calendarData",
+    "description": "Kalender von Thunderbird lesen und Änderungen erfahren",
+    "functions": [
+      { "name": "listCalendars", "type": "function", "async": true, "parameters": [] },
+      {
+        "name": "getItems",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "startMs", "type": "number" },
+          { "name": "endMs", "type": "number" }
+        ]
+      },
+      {
+        "name": "getTasks",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "filter", "type": "string", "enum": ["open", "all"] }]
+      }
+    ],
+    "events": [
+      {
+        "name": "onChange",
+        "type": "function",
+        "parameters": [{ "name": "change", "type": "object", "additionalProperties": true }]
+      },
+      {
+        "name": "onCalendarChange",
+        "type": "function",
+        "parameters": [{ "name": "change", "type": "object", "additionalProperties": true }]
+      }
+    ]
+  }
+]
