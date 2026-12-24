@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-24",
+    "changes": [
+      "Knopf «Aufgabe / Termin» bei der Mail: Ein kleines Fenster öffnet sich mit dem vorausgefüllten Eintrag. Ein Datum im Mailtext wird als Vorschlag erkannt, auf Deutsch und Englisch.",
+      "Der Eintrag merkt sich die Mail: «Mail öffnen» führt zurück zu ihr. Wie viel von der Mail im Kalender steht, lässt sich je Server-Kalender wählen.",
+      "Bereich «Heute»: Überfälliges, Aufgaben und Termine des Tages und heute Erledigtes in einer Liste, daneben der gewählte Eintrag mit Notiz und Original-Mail. Aufgaben lassen sich abhaken oder mit einem Klick verschieben.",
+      "Aus dem Bereich «Heute» lässt sich auf die Original-Mail antworten oder sie weiterleiten. Dafür braucht Linus-Kalender neu das Recht, das Fenster zum Verfassen zu öffnen; gesendet wird nichts von selbst.",
+      "Erinnerung als eigenes kleines Fenster mit Notiz, Mail, «Erledigt» und den Verschiebe-Knöpfen. Es erscheint erst, wenn Linus-Kalender den alten Kalender ablöst (folgt in einer späteren Fassung)."
+    ]
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-24",
     "changes": [
