@@ -17,7 +17,13 @@ const PRELUDE = `
   const tabmail = () => mainWindow().document.getElementById('tabmail');
   const spaceButton = () => mainWindow().document.getElementById(${JSON.stringify(SPACE_BUTTON)});
   const isCalendarTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}));
+  const mailWindow = () => [...Services.wm.getEnumerator('mail:extensionPopup')].find((win) =>
+    win.document.querySelector('browser')?.currentURI?.spec.includes(${JSON.stringify(`${CALENDAR_PAGE}?mail=`)}));
+  const pause = (ms) => new Promise((resolve) => mainWindow().setTimeout(resolve, ms));
 `
+
+const MAIL_BUTTON = 'calendar-addin_lod911-messageDisplayAction-toolbarbutton'
+const MAIL_FOLDER = 'Post'
 
 /** Eine Mitteilung an Eingeladene, wie Thunderbird sie verschicken wollte */
 export interface SentInvitation {
@@ -30,7 +36,18 @@ export interface SentInvitation {
   statuses: string[]
 }
 
+/** Eine erfundene Mail für den Testordner */
+export interface TestMail {
+  messageId: string
+  subject: string
+  from: string
+  date: Date
+  body: string
+}
+
 export class CalendarClient {
+  private target: 'tab' | 'mailWindow' = 'tab'
+
   constructor(private readonly thunderbird: RunningThunderbird) {}
 
   /** Skript im Innern von Thunderbird; `body` ist der Körper einer async-Funktion */
@@ -50,10 +67,13 @@ export class CalendarClient {
     )
     return this.chrome<T>(
       `
-      const [body, timeoutMs] = arguments;
-      const win = Services.wm.getMostRecentWindow('mail:3pane');
-      const browser = win.document.getElementById('tabmail').currentTabInfo.browser;
-      if (!browser) throw new Error('Der gezeigte Tab hat keine Seite');
+      ${PRELUDE}
+      const [body, timeoutMs, target] = arguments;
+      const win = mainWindow();
+      const browser = target === 'mailWindow'
+        ? mailWindow()?.document.querySelector('browser')
+        : tabmail().currentTabInfo.browser;
+      if (!browser) throw new Error('Keine Seite: ' + target);
       const mm = browser.messageManager;
       const topic = 'test:' + Math.random().toString(36).slice(2);
       const result = await new Promise((resolve) => {
@@ -72,9 +92,22 @@ export class CalendarClient {
       if (!result.ok) throw new Error('Fehler in der Seite: ' + result.error);
       return JSON.parse(result.value);
       `,
-      [ascii, timeoutMs - 2000],
+      [ascii, timeoutMs - 2000, this.target],
       timeoutMs,
     )
+  }
+
+  /**
+   * Alles, was sonst die Seite des gezeigten Tabs meint (`texts`, `click`, `fill` …), meint in
+   * `run` das kleine Fenster bei der Mail.
+   */
+  async inMailWindow<T>(run: () => Promise<T>): Promise<T> {
+    this.target = 'mailWindow'
+    try {
+      return await run()
+    } finally {
+      this.target = 'tab'
+    }
   }
 
   async waitFor<T>(
@@ -502,6 +535,165 @@ export class CalendarClient {
     return this.chrome(
       `${PRELUDE} cal.manager.getCalendarById(arguments[0]).readOnly = arguments[1];`,
       [calendarId, isReadOnly],
+    )
+  }
+
+  /** Legt die Mail in den Ordner «Post» der lokalen Ordner; nichts wird gesendet oder empfangen */
+  addMail(mail: TestMail): Promise<void> {
+    const text = [
+      `From - ${mail.date.toUTCString()}`,
+      `Message-ID: <${mail.messageId}>`,
+      `Date: ${mail.date.toUTCString()}`,
+      `From: ${mail.from}`,
+      'To: Ben Muster <ben.muster@example.com>',
+      `Subject: ${mail.subject}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: 8bit',
+      '',
+      mail.body,
+      '',
+    ].join('\r\n')
+    return this.chrome(
+      `
+      const [name, text] = arguments;
+      const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const root = MailServices.accounts.localFoldersServer.rootFolder;
+      if (!root.containsChildNamed(name)) root.createSubfolder(name, null);
+      const folder = root.getChildNamed(name).QueryInterface(Ci.nsIMsgLocalMailFolder);
+      // Der Ordner speichert Bytes: Umlaute als UTF-8
+      folder.addMessage(String.fromCharCode(...new TextEncoder().encode(text)));
+      `,
+      [MAIL_FOLDER, text],
+    )
+  }
+
+  /** Zeigt im Mail-Tab die Mail mit diesem Betreff aus dem Ordner «Post» */
+  async showMail(subject: string): Promise<void> {
+    await this.chrome(
+      `${PRELUDE}
+      const [name, subject] = arguments;
+      const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const folder = MailServices.accounts.localFoldersServer.rootFolder.getChildNamed(name);
+      tabmail().switchToTab(0);
+      const about3Pane = tabmail().currentAbout3Pane;
+      about3Pane.displayFolder(folder.URI);
+      for (let round = 0; round < 50; round += 1) {
+        const view = about3Pane.gDBView;
+        const count = view?.rowCount ?? 0;
+        for (let row = 0; row < count; row += 1) {
+          if (view.getMsgHdrAt(row).mime2DecodedSubject === subject) {
+            about3Pane.threadTree.selectedIndex = row;
+            return;
+          }
+        }
+        await pause(200);
+      }
+      throw new Error('Mail nicht gefunden: ' + subject);`,
+      [MAIL_FOLDER, subject],
+    )
+    await this.waitFor('Mail gezeigt', () =>
+      this.chrome<boolean>(
+        `${PRELUDE}
+        const about = tabmail().currentAbout3Pane.messageBrowser.contentWindow;
+        return about.gMessage?.mime2DecodedSubject === arguments[0]
+          && Boolean(about.document.getElementById(${JSON.stringify(MAIL_BUTTON)}));`,
+        [subject],
+      ),
+    )
+  }
+
+  /** Löscht die gezeigte Mail endgültig, ohne Papierkorb */
+  deleteShownMail(): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      const about = tabmail().currentAbout3Pane.messageBrowser.contentWindow;
+      const header = about.gMessage;
+      header.folder.deleteMessages([header], null, true, false, null, false);
+      await pause(500);`,
+    )
+  }
+
+  /** Beschriftung des Knopfs bei der Mail und die Zeilen seines Menüs */
+  mailAction(): Promise<{ label: string; items: string[] }> {
+    return this.chrome(
+      `${PRELUDE}
+      const about = tabmail().currentAbout3Pane.messageBrowser.contentWindow;
+      const button = about.document.getElementById(${JSON.stringify(MAIL_BUTTON)});
+      const popup = button.querySelector('menupopup');
+      const shown = new Promise((resolve) => popup.addEventListener('popupshown', resolve, { once: true }));
+      popup.openPopup(button, 'after_start');
+      await shown;
+      const items = [...popup.querySelectorAll('menuitem')].map((item) => item.label);
+      const hidden = new Promise((resolve) => popup.addEventListener('popuphidden', resolve, { once: true }));
+      popup.hidePopup();
+      await hidden;
+      return { label: button.label, items };`,
+    )
+  }
+
+  /** Öffnet das Menü des Knopfs bei der Mail und wählt die Zeile; wartet auf das Fenster */
+  async chooseMailAction(label: string): Promise<void> {
+    await this.chrome(
+      `${PRELUDE}
+      const about = tabmail().currentAbout3Pane.messageBrowser.contentWindow;
+      const button = about.document.getElementById(${JSON.stringify(MAIL_BUTTON)});
+      const popup = button.querySelector('menupopup');
+      const shown = new Promise((resolve) => popup.addEventListener('popupshown', resolve, { once: true }));
+      popup.openPopup(button, 'after_start');
+      await shown;
+      const item = [...popup.querySelectorAll('menuitem')].find((entry) => entry.label === arguments[0]);
+      if (!item) throw new Error('Zeile fehlt: ' + arguments[0]);
+      popup.activateItem(item);`,
+      [label],
+    )
+    await this.waitFor('Fenster bei der Mail', () => this.isMailWindowOpen())
+    await this.inMailWindow(() =>
+      this.waitFor('Fenster bei der Mail geladen', () =>
+        this.page<boolean>('return content.document.querySelector("main") !== null'),
+      ),
+    )
+  }
+
+  isMailWindowOpen(): Promise<boolean> {
+    return this.chrome(`${PRELUDE} return Boolean(mailWindow());`)
+  }
+
+  /** Innere Breite des Fensters bei der Mail */
+  mailWindowWidth(): Promise<number> {
+    return this.chrome(`${PRELUDE} return mailWindow().innerWidth;`)
+  }
+
+  /** Bild des Fensters bei der Mail, zum Ansehen nach dem Lauf */
+  async screenshotMailWindow(name: string): Promise<string> {
+    const { marionette } = this.thunderbird
+    const before = await marionette.send<{ value: string }>('WebDriver:GetWindowHandle')
+    const handles = await marionette.send<string[]>('WebDriver:GetWindowHandles')
+    try {
+      for (const handle of handles) {
+        await marionette.send('WebDriver:SwitchToWindow', { handle, focus: false })
+        const isMail = await this.chrome<boolean>(
+          `return document.documentElement.getAttribute('windowtype') === 'mail:extensionPopup';`,
+        )
+        if (!isMail) continue
+        const shot = await marionette.send<{ value: string }>('WebDriver:TakeScreenshot', {
+          full: true,
+        })
+        const file = path.join(ARTIFACTS_DIR, 'bilder', name)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, Buffer.from(shot.value, 'base64'))
+        return file
+      }
+      throw new Error('Fenster bei der Mail nicht gefunden')
+    } finally {
+      await marionette.send('WebDriver:SwitchToWindow', { handle: before.value, focus: false })
+    }
+  }
+
+  /** Wie viele Tabs zeigen eine einzelne Mail? */
+  messageTabCount(): Promise<number> {
+    return this.chrome(
+      `${PRELUDE} return tabmail().tabInfo.filter((tab) => tab.mode.name === 'mailMessageTab').length;`,
     )
   }
 

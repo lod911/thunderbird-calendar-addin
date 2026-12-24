@@ -1,9 +1,16 @@
 // Stellt den Kalender-Tab mit einer Attrappe von calendarData in den Browser der Tests.
 import { render } from 'preact'
-import type { AboutServices } from '../../src/calendar/app-context'
+import type {
+  AboutServices,
+  MailServices,
+  MailWindowServices,
+  ShowRequest,
+} from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
-import type { Calendar, Item } from '../../src/core/calendar/types'
+import { MailWindow } from '../../src/calendar/mail/MailWindow'
+import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
+import type { MailSource } from '../../src/core/mail/excerpt'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import { installFakeMessenger } from './fake-messenger'
@@ -20,6 +27,10 @@ export interface RenderedApp {
   source: FakeSource
   store: CalendarStore
   about: FakeAbout
+  mail: FakeMail
+  win: FakeMailWindow
+  /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
+  show(item: Item): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -40,6 +51,24 @@ export interface AppOptions {
   version?: string
   /** Was die Seite «Releases» liefert; ein Fehler steht für «kein Netz» */
   published?: ChangelogEntry[] | Error
+  /** Statt des Kalender-Tabs das kleine Fenster bei der Mail; ein Fehler: Mail nicht lesbar */
+  fromMail?: { source: MailSource | Error; type: ItemType }
+}
+
+/** Attrappe von Thunderbirds Mails */
+export interface FakeMail extends MailServices {
+  /** Die Kennungen der Mails, die aufgegangen wären */
+  opened: string[]
+  /** Die Mail ist nirgends mehr vorhanden */
+  isGone: boolean
+}
+
+/** Attrappe des kleinen Fensters bei der Mail */
+export interface FakeMailWindow extends MailWindowServices {
+  shown: Item[]
+  /** Jeder Wechsel zwischen schmal und breit */
+  wide: boolean[]
+  closed: number
 }
 
 /** Attrappe der Dienste für «Change-Log», «3rd-Party Libraries» und «Über» */
@@ -58,7 +87,26 @@ export async function renderApp({
   height = 800,
   version = '0.2.0',
   published = [],
+  fromMail,
 }: AppOptions = {}): Promise<RenderedApp> {
+  const mail: FakeMail = {
+    opened: [],
+    isGone: false,
+    open: async (messageId) => {
+      mail.opened.push(messageId)
+      return !mail.isGone
+    },
+  }
+  const win: FakeMailWindow = {
+    shown: [],
+    wide: [],
+    closed: 0,
+    showInCalendar: (shown) => void win.shown.push(shown),
+    setWide: (isWide) => void win.wide.push(isWide),
+    close: () => {
+      win.closed += 1
+    },
+  }
   const about: FakeAbout = {
     version,
     opened: [],
@@ -79,20 +127,28 @@ export async function renderApp({
   const store = new CalendarStore(source, { reloadDelayMs: 0, now: () => NOW })
   let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
   const now = () => NOW
-  const draw = () =>
+  let shown: ShowRequest | null = null
+  const draw = () => {
+    const shared = {
+      store,
+      settings: current,
+      now,
+      about,
+      mail,
+      onSettingsChange: (next: Settings) => {
+        current = next
+        draw()
+      },
+    }
     render(
-      <CalendarApp
-        store={store}
-        settings={current}
-        now={now}
-        about={about}
-        onSettingsChange={(next) => {
-          current = next
-          draw()
-        }}
-      />,
+      fromMail ? (
+        <MailWindow {...shared} window={win} source={fromMail.source} type={fromMail.type} />
+      ) : (
+        <CalendarApp {...shared} shown={shown} />
+      ),
       root,
     )
+  }
   const settled = async () => {
     // Preact führt Effekte erst nach dem Zeichnen aus, spätestens nach 35 ms
     await new Promise<void>((resolve) => setTimeout(resolve, 45))
@@ -112,6 +168,13 @@ export async function renderApp({
     source,
     store,
     about,
+    mail,
+    win,
+    show: async (item) => {
+      shown = { ref: item, startMs: item.startMs, at: Date.now() }
+      draw()
+      await settled()
+    },
     settings: () => current,
     settled,
     $: (selector) => root.ownerDocument.querySelector(`#app ${selector}`),

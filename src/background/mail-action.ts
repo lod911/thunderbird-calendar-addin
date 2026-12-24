@@ -1,0 +1,69 @@
+// Der Knopf «Aufgabe / Termin» bei der Mail (V134) und das kleine Fenster, das er öffnet (V135).
+import type { ItemType } from '../core/calendar/types'
+import { mailRequestQuery } from '../core/mail/request'
+import { CALENDAR_PAGE } from './calendar-space'
+
+/** Grösse des Fensters, solange nur das Feld darin steht */
+export const MAIL_WINDOW = { width: 480, height: 760 } as const
+
+export interface MenusApi {
+  removeAll(): Promise<void>
+  create(properties: { id: string; title: string; contexts: string[] }): unknown
+}
+
+/** Der Teil von Thunderbird, den der Knopf braucht */
+export interface MailActionApi {
+  /** Die Nummer der Mail, die der Tab zeigt; `null`: keine oder mehrere */
+  displayedMessage(tabId: number): Promise<number | null>
+  openWindow(options: {
+    type: 'popup'
+    url: string
+    width: number
+    height: number
+  }): Promise<number>
+  closeWindow(windowId: number): Promise<void>
+  rememberedWindow(): Promise<number | null>
+  rememberWindow(windowId: number): Promise<void>
+}
+
+const MENU_IDS: Record<ItemType, string> = { task: 'mail-task', event: 'mail-event' }
+
+/**
+ * Thunderbird lässt je Add-in nur einen Knopf bei der Mail zu. Er trägt darum ein Menü mit den
+ * zwei Zeilen «Aufgabe» und «Termin».
+ */
+export async function installMailMenu(
+  menus: MenusApi,
+  labels: Record<ItemType, string>,
+): Promise<void> {
+  await menus.removeAll()
+  for (const type of ['task', 'event'] as const) {
+    menus.create({
+      id: MENU_IDS[type],
+      title: labels[type],
+      contexts: ['message_display_action_menu'],
+    })
+  }
+}
+
+export const typeOfMenu = (menuItemId: string | number): ItemType | null =>
+  menuItemId === MENU_IDS.task ? 'task' : menuItemId === MENU_IDS.event ? 'event' : null
+
+/** Öffnet das Fenster mit dem Feld zur Mail, die der Tab zeigt. Es gibt höchstens eines. */
+export async function openMailWindow(
+  api: MailActionApi,
+  tabId: number,
+  type: ItemType,
+): Promise<void> {
+  const messageId = await api.displayedMessage(tabId)
+  if (messageId === null) return
+  const earlier = await api.rememberedWindow()
+  // Das frühere Fenster ist meist längst zu
+  if (earlier !== null) await api.closeWindow(earlier).catch(() => {})
+  const windowId = await api.openWindow({
+    type: 'popup',
+    url: CALENDAR_PAGE + mailRequestQuery({ messageId, type }),
+    ...MAIL_WINDOW,
+  })
+  await api.rememberWindow(windowId)
+}

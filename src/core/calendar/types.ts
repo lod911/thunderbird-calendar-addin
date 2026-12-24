@@ -41,6 +41,25 @@ export interface Attendee {
   isOrganizer?: boolean
 }
 
+/** Lesbarer Auszug einer Mail am Eintrag: nur Text, keine aktiven Inhalte */
+export interface MailExcerpt {
+  from: string
+  sentMs: number
+  subject: string
+  /** Leer in der Stufe «Nur Absender, Datum und Betreff» */
+  text: string
+  /** Namen der Anhänge; sie selbst bleiben in der Mail */
+  attachments: string[]
+}
+
+/** Mailverweis: die Mail, aus der der Eintrag entstand */
+export interface MailLink {
+  /** Kennung der Mail (Message-ID, ohne spitze Klammern); übersteht Verschieben und Archivieren */
+  messageId: string
+  /** `null`: Nur der Verweis ist gespeichert */
+  excerpt: MailExcerpt | null
+}
+
 /**
  * Wiederholung, wie das seitliche Feld sie anbietet. `custom`: eine Regel, die in Thunderbird
  * angelegt wurde und hier nicht abgebildet ist; sie bleibt unverändert.
@@ -76,8 +95,11 @@ export interface Item {
   /** Letzter Tag der Serie (Mitternacht an seinem Beginn); `null`: ohne Ende */
   repeatUntilMs: number | null
   location: string
+  /** Die eigene Notiz; der Auszug einer Mail steht in `mail`, nicht hier */
   descriptionText: string
   descriptionHtml: string
+  /** Mailverweis und Auszug, wenn der Eintrag aus einer Mail entstand */
+  mail: MailLink | null
   reminders: Reminder[]
   attendees: Attendee[]
   /** Der User ist eingeladen, nicht Organisator: Löschen kann dem Organisator absagen */
@@ -104,12 +126,14 @@ export type ItemRef = Pick<Item, 'calendarId' | 'id' | 'recurrenceId'>
 
 /**
  * Änderungsauftrag: nur die genannten Felder werden gesetzt, alles andere am Eintrag bleibt.
- * `startMs` und `endMs` beide `null` machen eine Aufgabe ungeplant.
+ * `startMs` und `endMs` beide `null` machen eine Aufgabe ungeplant. `mail` reist immer zusammen
+ * mit der Beschreibung: Der Auszug steht für andere Geräte auch in ihrem Text.
  */
 export type ItemChanges = Partial<
   Pick<
     Item,
     | 'title'
+    | 'mail'
     | 'startMs'
     | 'endMs'
     | 'isAllDay'

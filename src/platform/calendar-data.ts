@@ -14,6 +14,13 @@ import type {
   TaskFilter,
   WriteOptions,
 } from '../core/calendar/types'
+import type { Translate } from '../core/format/format'
+import {
+  changesToStored,
+  itemFromStored,
+  type StoredChanges,
+  type StoredItem,
+} from '../core/mail/excerpt'
 import { getMessage } from './i18n'
 
 interface ApiEvent<T> {
@@ -21,20 +28,42 @@ interface ApiEvent<T> {
   removeListener(listener: (value: T) => void): void
 }
 
+/** Jenseits der Grenze liegen Mailverweis und Auszug als zwei Texte am Eintrag */
+interface StoredItems extends Omit<CalendarItems, 'items'> {
+  items: StoredItem[]
+}
+type StoredDraft = StoredChanges & Pick<ItemDraft, 'calendarId' | 'type' | 'title'>
+
 interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
-  getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<CalendarItems[]>
-  getTasks(filter: TaskFilter): Promise<CalendarItems[]>
-  addItem(draft: ItemDraft, notify: boolean): Promise<Item>
-  modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope, notify: boolean): Promise<Item>
+  getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<StoredItems[]>
+  getTasks(filter: TaskFilter): Promise<StoredItems[]>
+  addItem(draft: StoredDraft, notify: boolean): Promise<StoredItem>
+  modifyItem(
+    ref: ItemRef,
+    changes: StoredChanges,
+    scope: SeriesScope,
+    notify: boolean,
+  ): Promise<StoredItem>
   deleteItem(ref: ItemRef, scope: SeriesScope, notify: boolean): Promise<void>
-  moveItem(ref: ItemRef, target: MoveTarget, changes: ItemChanges, notify: boolean): Promise<Item>
-  restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<Item>
-  onChange: ApiEvent<Change>
+  moveItem(
+    ref: ItemRef,
+    target: MoveTarget,
+    changes: StoredChanges,
+    notify: boolean,
+  ): Promise<StoredItem>
+  restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<StoredItem>
+  onChange: ApiEvent<{ what: Change['what']; item: StoredItem }>
   onCalendarChange: ApiEvent<CalendarChange>
 }
 
 const api = () => (messenger as unknown as { calendarData: CalendarDataApi }).calendarData
+
+const t: Translate = (key, ...values) => getMessage(key, values.map(String))
+const toItem = (stored: StoredItem): Item => itemFromStored(stored, t)
+const toItems = (perCalendar: StoredItems[]): CalendarItems[] =>
+  perCalendar.map((read) => ({ ...read, items: read.items.map(toItem) }))
+const toStored = (changes: ItemChanges): StoredChanges => changesToStored(changes, t)
 
 /** Meldet den Zuhörer an und liefert die Funktion, die ihn wieder abmeldet */
 function listen<T>(event: ApiEvent<T>, listener: (value: T) => void): () => void {
@@ -53,10 +82,13 @@ export const getItems = (
   endMs: number,
   calendarIds?: string[],
 ): Promise<CalendarItems[]> =>
-  calendarIds ? api().getItems(startMs, endMs, calendarIds) : api().getItems(startMs, endMs)
+  (calendarIds ? api().getItems(startMs, endMs, calendarIds) : api().getItems(startMs, endMs)).then(
+    toItems,
+  )
 
 /** Aufgaben ohne Rücksicht auf ihr Datum, auch die ungeplanten */
-export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> => api().getTasks(filter)
+export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> =>
+  api().getTasks(filter).then(toItems)
 
 /** Die Kennwörter, mit denen das Experiment einen Fehler beim Schreiben meldet */
 const ERROR_MESSAGES = {
@@ -95,13 +127,14 @@ const writing = <T>(call: Promise<T>): Promise<T> =>
   call.catch((error: unknown) => {
     throw toCalendarDataError(error)
   })
+const writingItem = (call: Promise<StoredItem>): Promise<Item> => writing(call).then(toItem)
 
 /**
  * Legt einen Eintrag an. Fehler kommen als `CalendarDataError`. Eingeladene bekommen bei allen
  * drei Schreibfunktionen nur mit `notify` eine Mitteilung.
  */
 export const addItem = (draft: ItemDraft, { notify = false }: NotifyOption = {}): Promise<Item> =>
-  writing(api().addItem(draft, notify))
+  writingItem(api().addItem(toStored(draft) as StoredDraft, notify))
 
 /**
  * Ändert nur die genannten Felder. Bei einem Vorkommen einer Serie bestimmt `scope`, ob die
@@ -112,7 +145,7 @@ export const modifyItem = (
   ref: ItemRef,
   changes: ItemChanges,
   { scope = 'all', notify = false }: WriteOptions = {},
-): Promise<Item> => writing(api().modifyItem(toRef(ref), changes, scope, notify))
+): Promise<Item> => writingItem(api().modifyItem(toRef(ref), toStored(changes), scope, notify))
 
 /** Löscht den Eintrag, bei einer Serie nur dieses oder alle Vorkommen */
 export const deleteItem = (
@@ -129,14 +162,14 @@ export const moveItem = (
   target: MoveTarget,
   changes: ItemChanges,
   { notify = false }: NotifyOption = {},
-): Promise<Item> => writing(api().moveItem(toRef(ref), target, changes, notify))
+): Promise<Item> => writingItem(api().moveItem(toRef(ref), target, toStored(changes), notify))
 
 /**
  * Holt die Fassung von vor dem Löschen, Umziehen oder Umwandeln zurück, samt allem, was
  * Linus-Kalender nicht kennt. `replacement` ist, was an die Stelle getreten ist; es verschwindet.
  */
 export const restoreItem = (ref: ItemRef, replacement?: ItemRef): Promise<Item> =>
-  writing(api().restoreItem(toRef(ref), replacement ? toRef(replacement) : null))
+  writingItem(api().restoreItem(toRef(ref), replacement ? toRef(replacement) : null))
 
 /** Auch ein ganzer Eintrag darf als Kennung dienen; über die Grenze gehen nur die drei Felder */
 const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
@@ -146,7 +179,8 @@ const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
 })
 
 /** Ein Eintrag wurde angelegt, geändert oder gelöscht, gleich von wem */
-export const onChange = (listener: (change: Change) => void) => listen(api().onChange, listener)
+export const onChange = (listener: (change: Change) => void) =>
+  listen(api().onChange, ({ what, item }) => listener({ what, item: toItem(item) }))
 
 /** Ein Kalender kam dazu, verschwand, änderte Name, Farbe oder Zustand, oder wurde neu geladen */
 export const onCalendarChange = (listener: (change: CalendarChange) => void) =>

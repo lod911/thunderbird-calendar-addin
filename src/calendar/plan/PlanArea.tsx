@@ -25,7 +25,7 @@ import { type Area, VIEWS, type View } from '../../core/settings/settings'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { useActions } from '../actions'
-import { t, useApp, useNow } from '../app-context'
+import { type ShowRequest, t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
@@ -41,6 +41,8 @@ import { WeekView } from './WeekView'
 interface Props {
   area: Area
   onArea(area: Area): void
+  /** «Im Kalender zeigen»: die Woche dieses Eintrags, er selbst gewählt */
+  shown?: ShowRequest | null
 }
 
 const VIEW_LABELS: Record<View, { label: string; icon: IconName }> = {
@@ -60,13 +62,19 @@ interface Picking {
 /** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
 const WHEEL_STEP_PX = 50
 
-export function PlanArea({ area, onArea }: Props) {
+export function PlanArea({ area, onArea, shown = null }: Props) {
   const { store, settings, now } = useApp()
   const nowMs = useNow(now)
   const [position, setPosition] = useState<PlanPosition>(() =>
     positionAt(settings.startView, now()),
   )
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (!shown) return
+    // Eine ungeplante Aufgabe steht in der Aufgabenliste; die Woche bleibt, wo sie ist
+    if (shown.startMs !== null) setPosition(positionAt('week', shown.startMs))
+    setSelectedKey(itemKey(shown.ref))
+  }, [shown])
   const [picking, setPicking] = useState<Picking | null>(null)
   const actions = useActions()
   const panel = usePanel()

@@ -137,6 +137,18 @@ function describeRepeat(parent) {
   return { repeat, repeatUntilMs: rule.untilDate ? dayOf(toMs(rule.untilDate)) : null }
 }
 
+/**
+ * Mailverweis (Message-ID) und Auszug der Mail, aus der der Eintrag entstand. Den Auszug liefert
+ * das Add-in prozentkodiert; hier wird er nur abgelegt.
+ */
+const MAIL_ID = 'X-LINUS-MAIL-ID'
+const MAIL_EXCERPT = 'X-LINUS-MAIL-EXCERPT'
+
+function setText(item, name, value) {
+  if (value) item.setProperty(name, value)
+  else item.deleteProperty(name)
+}
+
 function describeItem(item) {
   const isTask = item.isTodo()
   const start = isTask ? item.entryDate : item.startDate
@@ -162,6 +174,8 @@ function describeItem(item) {
     location: item.getProperty('LOCATION') ?? '',
     descriptionText: item.descriptionText ?? '',
     descriptionHtml: item.descriptionHTML ?? '',
+    mailId: item.getProperty(MAIL_ID) ?? '',
+    mailExcerpt: item.getProperty(MAIL_EXCERPT) ?? '',
     reminders: describeReminders(item, startMs, endMs),
     attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
@@ -254,6 +268,8 @@ const CHANGEABLE = new Set([
   'location',
   'descriptionText',
   'descriptionHtml',
+  'mailId',
+  'mailExcerpt',
   'reminders',
   'isCompleted',
   'percentComplete',
@@ -382,6 +398,8 @@ function applyChanges(item, changes, calendar = item.calendar) {
   }
   if ('descriptionHtml' in changes) setDescription(item, changes.descriptionHtml, '')
   else if ('descriptionText' in changes) setDescription(item, '', changes.descriptionText)
+  if ('mailId' in changes) setText(item, MAIL_ID, changes.mailId)
+  if ('mailExcerpt' in changes) setText(item, MAIL_EXCERPT, changes.mailExcerpt)
   if ('reminders' in changes) applyReminders(item, changes.reminders)
   if (item.isTodo()) {
     if ('isCompleted' in changes) item.isCompleted = changes.isCompleted
@@ -603,6 +621,8 @@ function converted(old, type) {
     old.getPropertyParameter('DESCRIPTION', 'ALTREP') || old.getProperty('X-ALT-DESC')
   if (isFormatted) setDescription(item, old.descriptionHTML, '')
   else if (old.descriptionText) setDescription(item, '', old.descriptionText)
+  setText(item, MAIL_ID, old.getProperty(MAIL_ID))
+  setText(item, MAIL_EXCERPT, old.getProperty(MAIL_EXCERPT))
   for (const alarm of old.getAlarms()) item.addAlarm(alarm.clone())
   item.setCategories(old.getCategories())
   item.priority = old.priority

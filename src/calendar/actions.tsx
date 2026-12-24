@@ -14,16 +14,19 @@ import {
 } from '../core/write/question'
 import { t, useApp } from './app-context'
 import { AskDialog } from './feedback/AskDialog'
-import { type ToastState, ToastView } from './feedback/Toast'
+import { type ToastAction, type ToastState, ToastView } from './feedback/Toast'
 
 export interface ToastOptions {
   undo?: () => void
+  /** Ein zweiter Knopf, etwa «Im Kalender zeigen» */
+  more?: ToastAction | undefined
   isError?: boolean
 }
 
 export interface Actions {
   /** Ein Eintrag, der schon am neuen Ort steht, während noch gefragt wird */
   pending: Item | null
+  isToastShown: boolean
   toast(message: string, options?: ToastOptions): void
   ask(question: Question): Promise<Answer | null>
   /** Ändert den Eintrag. `false`: Der User hat abgebrochen oder das Speichern ist gescheitert. */
@@ -33,8 +36,14 @@ export interface Actions {
   /**
    * Legt einen Eintrag an.
    * @param preview Der Eintrag, wie er aussehen wird: für die Frage nach der Einladung
+   * @param more Ein zweiter Knopf in der Meldung zum gespeicherten Eintrag
    */
-  create(draft: ItemDraft, preview: Item, message: Describe): Promise<boolean>
+  create(
+    draft: ItemDraft,
+    preview: Item,
+    message: Describe,
+    more?: (saved: Item) => ToastAction,
+  ): Promise<boolean>
   remove(item: Item): Promise<boolean>
   /** Bringt den Eintrag in einen anderen Kalender, in die andere Art oder beides */
   move(item: Item, target: MoveTarget, changes: ItemChanges, message: Describe): Promise<boolean>
@@ -78,6 +87,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       message,
       isError: options.isError ?? false,
       undo: options.undo,
+      more: options.more,
     })
   }, [])
 
@@ -154,6 +164,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       run: (options: WriteOptions) => Promise<T>,
       message: (result: T) => string,
       undo: (result: T) => Promise<unknown>,
+      more?: (result: T) => ToastAction,
     ): Promise<boolean> => {
       const failed = (error: unknown) =>
         toast(t('saveFailed', title, errorText(error)), { isError: true })
@@ -161,8 +172,9 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       if (!answer) return false
       try {
         const result = await run(writeOptions(question, answer))
-        if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'))
-        else toast(message(result), { undo: () => void undo(result).catch(failed) })
+        const extra = { more: more?.(result) }
+        if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'), extra)
+        else toast(message(result), { undo: () => void undo(result).catch(failed), ...extra })
         return true
       } catch (error) {
         failed(error)
@@ -173,13 +185,14 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   )
 
   const create = useCallback(
-    (draft: ItemDraft, preview: Item, message: Describe) =>
+    (draft: ItemDraft, preview: Item, message: Describe, more?: (saved: Item) => ToastAction) =>
       write(
         draft.title,
         questionFor(preview, store.calendar(draft.calendarId), 'create'),
         (options) => store.add(draft, options),
         message,
         (saved) => store.remove(saved),
+        more,
       ),
     [store, write],
   )
@@ -218,8 +231,18 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   )
 
   const actions = useMemo<Actions>(
-    () => ({ pending, toast, ask, change, toggleDone, create, remove, move }),
-    [pending, toast, ask, change, toggleDone, create, remove, move],
+    () => ({
+      pending,
+      isToastShown: toastState !== null,
+      toast,
+      ask,
+      change,
+      toggleDone,
+      create,
+      remove,
+      move,
+    }),
+    [pending, toastState, toast, ask, change, toggleDone, create, remove, move],
   )
 
   return (
@@ -233,6 +256,10 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
           onUndo={() => {
             setToast(null)
             toastState.undo?.()
+          }}
+          onMore={() => {
+            setToast(null)
+            toastState.more?.run()
           }}
         />
       )}

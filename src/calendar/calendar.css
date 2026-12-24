@@ -1530,6 +1530,59 @@ body.dragging * {
   margin: 4px 0 8px;
 }
 
+.exc .xn {
+  margin: 4px 0 8px;
+}
+
+.exc .frow,
+.maillink .frow {
+  flex-wrap: wrap;
+}
+
+.exc [data-note] svg.i {
+  vertical-align: -3px;
+  margin-right: 2px;
+}
+
+.maillink {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Das kleine Fenster bei der Mail (V135): nur das Feld, über die ganze Breite */
+.mailwin {
+  height: 100%;
+}
+
+.mailwin .panel {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+  border-left: 0;
+  animation: none;
+}
+
+.mailwin .failed {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.mailwin .failed .emp {
+  flex: none;
+  padding-bottom: 12px;
+}
+
+/* Nach dem Speichern steht dort nur noch die Meldung: in der Mitte statt am unteren Rand */
+.mailwin ~ .toast {
+  bottom: auto;
+  top: 40%;
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}
+
 .badge {
   font-size: 11px;
   border: 1px solid var(--warn-line);
@@ -2092,6 +2145,24 @@ body.dragging * {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* «Auszug der Mail je Kalender»: je Kalender eine Zeile, rechtsbündig untereinander */
+.setd .row[data-row="excerpt"] {
+  align-items: flex-start;
+}
+
+.setd .row > .rc.col {
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 62%;
+  text-align: right;
+}
+
+.setd .per {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .setd .hint {

@@ -18,12 +18,35 @@ export interface AboutServices {
   loadPublishedChangelog(): Promise<ChangelogEntry[]>
 }
 
+/** Was ein Eintrag mit seiner Mail tun kann */
+export interface MailServices {
+  /**
+   * Öffnet die Mail in Thunderbird. Gesucht wird erst jetzt, über alle Konten und Ordner (V136).
+   * @returns `false`: Die Mail ist nirgends mehr vorhanden
+   */
+  open(messageId: string): Promise<boolean>
+}
+
+/** Nur im kleinen Fenster bei der Mail (V135) */
+export interface MailWindowServices {
+  /** Holt den Kalender-Tab nach vorn, zeigt die Woche des Eintrags und wählt ihn */
+  showInCalendar(item: Item): void
+  /** Das Overlay «Wann?» braucht Platz: Das Fenster wächst und schrumpft wieder */
+  setWide(isWide: boolean): void
+  close(): void
+}
+
+export type { ShowRequest } from '../core/mail/request'
+
 export interface AppServices {
   store: CalendarStore
   settings: Settings
   updateSettings(changes: Partial<Settings>): void
   now(): number
   about: AboutServices
+  mail: MailServices
+  /** `null` im Kalender-Tab */
+  mailWindow: MailWindowServices | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

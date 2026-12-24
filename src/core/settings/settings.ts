@@ -1,3 +1,5 @@
+import { EXCERPT_LEVELS, type ExcerptLevel, type ExcerptLevels } from '../mail/excerpt'
+
 /** Die Bereiche des Kalender-Tabs, in der Reihenfolge der Kopfzeile */
 export const AREAS = ['plan', 'findTime', 'today'] as const
 export type Area = (typeof AREAS)[number]
@@ -31,6 +33,8 @@ export interface Settings {
   findTimeTo: number
   /** Dauer eines neuen Vorschlags im Bereich «Zeit finden», in Minuten */
   findTimeDuration: number
+  /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
+  excerptLevels: ExcerptLevels
 }
 
 /** Die Dauern zur Wahl für einen Vorschlag bei «Zeit finden» */
@@ -62,6 +66,14 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
+  excerptLevels: {},
+}
+
+function excerptLevels(value: unknown): ExcerptLevels {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter(([, level]) => EXCERPT_LEVELS.includes(level as ExcerptLevel)),
+  ) as ExcerptLevels
 }
 
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
@@ -112,5 +124,6 @@ export function parseSettings(value: unknown): Settings {
     findTimeDuration: FIND_TIME_DURATIONS.includes(stored.findTimeDuration as number)
       ? (stored.findTimeDuration as number)
       : DEFAULT_SETTINGS.findTimeDuration,
+    excerptLevels: excerptLevels(stored.excerptLevels),
   }
 }

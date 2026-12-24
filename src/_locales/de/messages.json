@@ -337,5 +337,47 @@
   "findReasonVague": { "message": "ungefähre Angabe" },
   "findReasonQuoted": { "message": "aus zitierter Mail" },
   "findReasonPast": { "message": "vergangen" },
-  "findReasonPastQuoted": { "message": "vergangen, aus zitierter Mail" }
+  "findReasonPastQuoted": { "message": "vergangen, aus zitierter Mail" },
+
+  "mailActionTitle": { "message": "Aufgabe / Termin" },
+  "mailActionTask": { "message": "Aufgabe" },
+  "mailActionEvent": { "message": "Termin" },
+  "mailLoading": { "message": "Mail wird gelesen …" },
+  "mailUnreadable": { "message": "Die Mail liess sich nicht lesen. ($1)" },
+  "mailFindsTitle": { "message": "Im Mailtext gefunden (Vorschlag, bitte prüfen)" },
+  "mailNoFind": {
+    "message": "Im Mailtext wurde kein Datum gefunden. Vorgeschlagen ist der Standard: nächster Tag, $1."
+  },
+  "mailStandardAllDay": { "message": "ganztägig" },
+  "mailExcerptTitle": { "message": "Auszug der Mail" },
+  "mailExcerptCut": {
+    "message": "… gekürzt. Die ganze Mail steht über «Mail öffnen» bereit."
+  },
+  "mailExcerptToAttendees": { "message": "geht an alle Eingeladenen mit" },
+  "mailAttachmentKept": { "message": "Anhang, bleibt in der Mail: $1" },
+  "mailAttachmentsKept": { "message": "Anhänge, bleiben in der Mail: $1" },
+  "mailStaysInMail": { "message": "$1 bleibt in der Mail" },
+  "mailStayInMail": { "message": "$1 bleiben in der Mail" },
+  "mailOpen": { "message": "Mail öffnen" },
+  "mailGone": { "message": "Mail nicht mehr vorhanden" },
+  "mailExcerptRemove": { "message": "Auszug entfernen" },
+  "mailExcerptRestore": { "message": "Auszug wieder einfügen" },
+  "mailLinkOnlyWillBe": { "message": "Nur der Verweis auf die Mail wird gespeichert." },
+  "mailLinkOnlyIs": { "message": "Nur der Verweis auf die Mail ist gespeichert." },
+  "mailHeadersOnly": { "message": "Der Text der Mail wird in diesem Kalender nicht gespeichert." },
+  "mailShowInCalendar": { "message": "Im Kalender zeigen" },
+  "excerptAskTitle": { "message": "Mailtext in «$1» speichern?" },
+  "excerptAskText": {
+    "message": "Dieser Kalender liegt auf einem Server. Was soll von der Mail am Eintrag stehen?"
+  },
+  "excerptAskHint": { "message": "Später änderbar in den Einstellungen." },
+  "excerptAskRemember": { "message": "Merken" },
+  "excerptLevelAsk": { "message": "Beim nächsten Mal fragen" },
+  "excerptLevelFull": { "message": "Ganzer Text" },
+  "excerptLevelHeaders": { "message": "Nur Absender, Datum und Betreff" },
+  "excerptLevelLink": { "message": "Nur der Verweis auf die Mail" },
+  "settingsExcerpt": { "message": "Auszug der Mail je Kalender" },
+  "settingsExcerptLocal": {
+    "message": "In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server."
+  }
 }

@@ -1,5 +1,6 @@
 // K3.5: Der Dialog «Einstellungen» mit seinen vier Laschen (V37, V62, V69).
 import { afterEach, describe, expect, it } from 'vitest'
+import { calendar } from '../../../tests/support/items'
 import { type AppOptions, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
@@ -114,6 +115,7 @@ describe('Lasche «Allgemein»', () => {
       'Zeit finden: Tag von',
       'Startbereich',
       'Startansicht',
+      'Auszug der Mail je Kalender',
     ])
     expect(app.text(`${DIALOG} .hint`)).toBe(
       'Die Startzeiten gelten auch, wenn du einen Eintrag ohne Uhrzeit auf einen Tag ziehst. Der Standardkalender steht links unter «Neue Einträge landen in».',
@@ -190,6 +192,63 @@ describe('Lasche «Allgemein»', () => {
     expect(names.every((name) => name.length > 0)).toBe(true)
     expect(names).toContain('Tag beginnt')
     expect(names).toContain('Tag endet')
+  })
+})
+
+describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
+  const calendars = () => [
+    calendar(),
+    calendar({ id: 'cloud', name: 'Wolke', type: 'caldav' }),
+    calendar({ id: 'team', name: 'Team', type: 'caldav' }),
+    calendar({ id: 'holidays', name: 'Feiertage', type: 'ics', isReadOnly: true }),
+  ]
+  const excerpt = (id: string) =>
+    app.$<HTMLSelectElement>(`${DIALOG} select[data-excerpt="${id}"]`) as HTMLSelectElement
+  async function chooseExcerpt(id: string, label: string): Promise<void> {
+    const field = excerpt(id)
+    const option = [...field.options].find((candidate) => candidate.textContent === label)
+    if (!option) throw new Error(`«${label}» fehlt`)
+    field.value = option.value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    await app.settled()
+  }
+
+  it('zeigt je beschreibbarem Kalender auf einem Server eine Auswahl', async () => {
+    await opened({ calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } })
+
+    expect(
+      app
+        .$$<HTMLSelectElement>(`${DIALOG} select[data-excerpt]`)
+        .map((field) => [field.getAttribute('aria-label'), field.selectedOptions[0]?.textContent]),
+    ).toEqual([
+      ['Auszug der Mail: Wolke', 'Beim nächsten Mal fragen'],
+      ['Auszug der Mail: Team', 'Nur Absender, Datum und Betreff'],
+    ])
+    expect([...excerpt('cloud').options].map((option) => option.textContent)).toEqual([
+      'Beim nächsten Mal fragen',
+      'Ganzer Text',
+      'Nur Absender, Datum und Betreff',
+      'Nur der Verweis auf die Mail',
+    ])
+  })
+
+  it('merkt sich die Wahl sofort und fragt wieder, wenn sie zurückgestellt wird', async () => {
+    await opened({ calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } })
+
+    await chooseExcerpt('cloud', 'Nur der Verweis auf die Mail')
+    expect(app.settings().excerptLevels).toEqual({ team: 'headers', cloud: 'link' })
+
+    await chooseExcerpt('team', 'Beim nächsten Mal fragen')
+    expect(app.settings().excerptLevels).toEqual({ cloud: 'link' })
+  })
+
+  it('sagt ohne Kalender auf einem Server, dass lokal immer der ganze Text steht', async () => {
+    await opened()
+
+    expect(app.$(`${DIALOG} select[data-excerpt]`)).toBeNull()
+    expect(app.text(`${DIALOG} [data-row="excerpt"] .rc`)).toBe(
+      'In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server.',
+    )
   })
 })
 

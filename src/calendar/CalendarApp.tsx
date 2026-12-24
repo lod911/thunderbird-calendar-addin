@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { AREAS, type Area, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import { ActionsProvider } from './actions'
@@ -7,6 +7,9 @@ import {
   type AboutServices,
   AppContext,
   type AppServices,
+  type MailServices,
+  type MailWindowServices,
+  type ShowRequest,
   t,
   useApp,
   useStoreVersion,
@@ -25,12 +28,18 @@ const AREA_LABELS: Record<Area, string> = {
   today: 'areaToday',
 }
 
-interface Props {
+export interface ShellProps {
   store: CalendarStore
   settings: Settings
   onSettingsChange(settings: Settings): void
   about: AboutServices
+  mail: MailServices
   now?: () => number
+}
+
+interface Props extends ShellProps {
+  /** Ein Eintrag, den das Fenster bei der Mail im Kalender zeigen will */
+  shown?: ShowRequest | null
 }
 
 export interface ToolbarProps {
@@ -117,9 +126,17 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
   )
 }
 
-export function CalendarApp({ store, settings, onSettingsChange, about, now = Date.now }: Props) {
-  const [area, setArea] = useState(settings.startArea)
-  useStoreVersion(store)
+/** Speicher, Einstellungen, Meldungen und das seitliche Feld: für den Tab und das Fenster bei der Mail */
+export function AppShell({
+  store,
+  settings,
+  onSettingsChange,
+  about,
+  mail,
+  mailWindow = null,
+  now = Date.now,
+  children,
+}: ShellProps & { mailWindow?: MailWindowServices | null; children: ComponentChildren }) {
   const services = useMemo<AppServices>(
     () => ({
       store,
@@ -127,28 +144,43 @@ export function CalendarApp({ store, settings, onSettingsChange, about, now = Da
       updateSettings: (changes) => onSettingsChange({ ...settings, ...changes }),
       now,
       about,
+      mail,
+      mailWindow,
     }),
-    [store, settings, onSettingsChange, now, about],
+    [store, settings, onSettingsChange, now, about, mail, mailWindow],
   )
   return (
     <AppContext.Provider value={services}>
       <ActionsProvider>
-        <PanelProvider>
-          <main class="area" data-area={area}>
-            {area === 'plan' ? (
-              <PlanArea area={area} onArea={setArea} />
-            ) : (
-              <>
-                <Toolbar area={area} onArea={setArea} />
-                <div class="body">
-                  <p class="emp">{t('areaEmpty')}</p>
-                  <ItemPanel filter={(items) => items} />
-                </div>
-              </>
-            )}
-          </main>
-        </PanelProvider>
+        <PanelProvider>{children}</PanelProvider>
       </ActionsProvider>
     </AppContext.Provider>
+  )
+}
+
+export function CalendarApp({ shown = null, ...shell }: Props) {
+  const [area, setArea] = useState(shell.settings.startArea)
+  // Zeichnet alles neu, sobald sich im Speicher etwas ändert
+  useStoreVersion(shell.store)
+  // «Im Kalender zeigen» führt immer in den Bereich Planen
+  useEffect(() => {
+    if (shown) setArea('plan')
+  }, [shown])
+  return (
+    <AppShell {...shell}>
+      <main class="area" data-area={area}>
+        {area === 'plan' ? (
+          <PlanArea area={area} onArea={setArea} shown={shown} />
+        ) : (
+          <>
+            <Toolbar area={area} onArea={setArea} />
+            <div class="body">
+              <p class="emp">{t('areaEmpty')}</p>
+              <ItemPanel filter={(items) => items} />
+            </div>
+          </>
+        )}
+      </main>
+    </AppShell>
   )
 }

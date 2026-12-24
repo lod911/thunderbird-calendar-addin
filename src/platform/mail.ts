@@ -1,0 +1,96 @@
+// Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
+import { CALENDAR_SPACE } from '../background/calendar-space'
+import type { Item } from '../core/calendar/types'
+import type { MailSource } from '../core/mail/excerpt'
+import { parseShowRequest, type ShowRequest } from '../core/mail/request'
+import { type MailHeader, type MailTextPart, mailSourceOf } from '../core/mail/source'
+
+/** Was die Typen des Pakets noch nicht kennen */
+interface MailApi {
+  messages: {
+    get(messageId: number): Promise<MailHeader>
+    listInlineTextParts(messageId: number): Promise<MailTextPart[]>
+    listAttachments(messageId: number): Promise<{ name: string }[]>
+  }
+  messengerUtilities: { convertToPlainText(html: string): Promise<string> }
+  messageDisplay: {
+    open(properties: { headerMessageId: string; active: boolean }): Promise<unknown>
+  }
+  spaces: {
+    query(info: { name: string; isSelfOwned: boolean }): Promise<{ id: number }[]>
+    open(spaceId: number, windowId?: number): Promise<unknown>
+  }
+}
+const api = () => messenger as unknown as MailApi
+
+/** Liest Kopfdaten, Text und die Namen der Anhänge einer Mail */
+export async function readMail(messageId: number): Promise<MailSource> {
+  const { messages, messengerUtilities } = api()
+  const [header, parts, attachments] = await Promise.all([
+    messages.get(messageId),
+    messages.listInlineTextParts(messageId),
+    messages.listAttachments(messageId),
+  ])
+  return mailSourceOf(header, parts, attachments, (html) =>
+    messengerUtilities.convertToPlainText(html),
+  )
+}
+
+/**
+ * Öffnet die Mail in einem Tab. Thunderbird sucht sie dafür in allen Konten und Ordnern.
+ * @returns `false`: Die Mail ist nirgends mehr vorhanden
+ */
+export async function openMail(headerMessageId: string): Promise<boolean> {
+  try {
+    await api().messageDisplay.open({ headerMessageId, active: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const SHOW_KEY = 'showItem'
+
+/** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
+export async function showInCalendar(item: Item): Promise<void> {
+  const { calendarId, id, recurrenceId, startMs } = item
+  const request: ShowRequest = { ref: { calendarId, id, recurrenceId }, startMs, at: Date.now() }
+  await messenger.storage.local.set({ [SHOW_KEY]: request })
+  const windows = await messenger.windows.getAll({ windowTypes: ['normal'] })
+  const target = windows.find((candidate) => candidate.focused) ?? windows[0]
+  const [space] = await api().spaces.query({ name: CALENDAR_SPACE, isSelfOwned: true })
+  if (target?.id === undefined || !space) return
+  await api().spaces.open(space.id, target.id)
+  await messenger.windows.update(target.id, { focused: true })
+}
+
+/**
+ * Im Kalender-Tab: meldet jeden Wunsch «Im Kalender zeigen», auch einen, der kurz vor dem Öffnen
+ * des Tabs kam. Liefert die Funktion, die den Zuhörer wieder abmeldet.
+ */
+export function onShowRequest(listener: (request: ShowRequest) => void): () => void {
+  const take = (value: unknown) => {
+    const request = parseShowRequest(value, Date.now())
+    if (request) listener(request)
+  }
+  const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === 'local' && changes[SHOW_KEY]) take(changes[SHOW_KEY].newValue)
+  }
+  messenger.storage.onChanged.addListener(onChanged)
+  messenger.storage.local
+    .get(SHOW_KEY)
+    .then((stored) => take(stored[SHOW_KEY]))
+    .catch(() => {})
+  return () => messenger.storage.onChanged.removeListener(onChanged)
+}
+
+/** Das Fenster bei der Mail: breiter fürs Overlay «Wann?», danach wieder schmal */
+export async function resizeWindow(width: number): Promise<void> {
+  const current = await messenger.windows.getCurrent()
+  if (current.id !== undefined) await messenger.windows.update(current.id, { width })
+}
+
+export async function closeWindow(): Promise<void> {
+  const current = await messenger.windows.getCurrent()
+  if (current.id !== undefined) await messenger.windows.remove(current.id)
+}

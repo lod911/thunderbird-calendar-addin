@@ -90,4 +90,18 @@ describe('Einstellungen', () => {
       defaultCalendarId: null,
     })
   })
+
+  it('merkt sich je Kalender, was von einer Mail gespeichert wird (V72)', () => {
+    expect(DEFAULT_SETTINGS.excerptLevels).toEqual({})
+    expect(
+      parseSettings({ excerptLevels: { cloud: 'headers', work: 'link', home: 'full' } })
+        .excerptLevels,
+    ).toEqual({ cloud: 'headers', work: 'link', home: 'full' })
+  })
+
+  it('übergeht unbekannte Stufen: Dort wird wieder gefragt', () => {
+    expect(parseSettings({ excerptLevels: { cloud: 'alles', work: 3 } }).excerptLevels).toEqual({})
+    expect(parseSettings({ excerptLevels: ['full'] }).excerptLevels).toEqual({})
+    expect(parseSettings({ excerptLevels: 'full' }).excerptLevels).toEqual({})
+  })
 })

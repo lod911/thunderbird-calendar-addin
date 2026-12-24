@@ -8,8 +8,10 @@ import type {
   ItemChanges,
   ItemDraft,
   ItemType,
+  MailLink,
   Repeat,
 } from '../calendar/types'
+import type { Find } from '../detect/detect'
 import { overlapping } from '../drag/drop-rule'
 import { applyPick, type PickTarget } from '../pick/pick'
 import type { Settings } from '../settings/settings'
@@ -36,8 +38,11 @@ export interface Draft {
   location: string
   /** Adressen, wie sie im Feld stehen: mit Komma getrennt */
   attendees: string
+  /** Die eigene Notiz */
   descriptionText: string
   descriptionHtml: string
+  /** Mailverweis und Auszug; `excerpt: null`: Der User hat den Auszug entfernt */
+  mail: MailLink | null
   repeat: Repeat
   repeatUntilMs: number | null
 }
@@ -75,6 +80,7 @@ const EMPTY_ITEM: Item = {
   location: '',
   descriptionText: '',
   descriptionHtml: '',
+  mail: null,
   reminders: [],
   attendees: [],
   isInvitation: false,
@@ -125,6 +131,7 @@ export function newDraft(type: ItemType, context: DraftContext, at?: Partial<Tim
     attendees: '',
     descriptionText: '',
     descriptionHtml: '',
+    mail: null,
     repeat: 'none',
     repeatUntilMs: null,
   }
@@ -157,6 +164,7 @@ export function draftOf(item: Item): Draft {
       .join(', '),
     descriptionText: item.descriptionText,
     descriptionHtml: item.descriptionHtml,
+    mail: item.mail,
     repeat: item.repeat,
     repeatUntilMs: item.repeatUntilMs,
   }
@@ -254,6 +262,28 @@ export function withAllDay(draft: Draft, isAllDay: boolean, context: DraftContex
   const standard = standardOf(draft.type, context)
   const startMs = atMinutes(draft.startMs, standard === 'allDay' ? FALLBACK_START_MINUTE : standard)
   return { ...draft, isAllDay, startMs, endMs: startMs + lengthOf(draft) * MINUTE_MS }
+}
+
+/** Übernimmt Tag und Zeit eines Fundes aus dem Mailtext (V38, V138) */
+export function withFind(
+  draft: Draft,
+  { dayMs, startMinute, endMinute }: Pick<Find, 'dayMs' | 'startMinute' | 'endMinute'>,
+  context: DraftContext,
+): Draft {
+  // Ein Datum ohne Uhrzeit erhält die Standardzeit der Art
+  if (startMinute === null) {
+    return { ...draft, ...standardTimes(draft.type, dayMs, context, lengthOf(draft)) }
+  }
+  const hasEnd = endMinute !== null && endMinute > startMinute
+  const minutes = hasEnd ? endMinute - startMinute : lengthOf(draft)
+  const startMs = atMinutes(dayMs, startMinute)
+  return {
+    ...draft,
+    isAllDay: false,
+    startMs,
+    endMs: startMs + minutes * MINUTE_MS,
+    estimateMinutes: hasEnd ? minutes : draft.estimateMinutes,
+  }
 }
 
 export const withEstimate = (draft: Draft, minutes: number): Draft =>
@@ -391,11 +421,13 @@ export function draftItem(draft: Draft): ItemDraft {
     endMs: draft.endMs,
     isAllDay: draft.isAllDay,
     ...(isEvent && draft.location ? { location: draft.location } : {}),
+    // Mit einer Mail reist die Notiz immer mit, auch die leere: Der Auszug steht in ihrem Text
     ...(isFormatted(draft.descriptionHtml)
       ? { descriptionHtml: draft.descriptionHtml }
-      : draft.descriptionText
+      : draft.descriptionText || draft.mail
         ? { descriptionText: draft.descriptionText }
         : {}),
+    ...(draft.mail ? { mail: draft.mail } : {}),
     ...(draft.reminderMinutes !== null && draft.startMs !== null
       ? { reminders: reminders(draft.reminderMinutes) }
       : {}),
@@ -441,10 +473,12 @@ export function draftChanges(draft: Draft): DraftChanges {
   if (draft.endMs !== item.endMs) changes.endMs = draft.endMs
   if (draft.isAllDay !== item.isAllDay) changes.isAllDay = draft.isAllDay
   if (draft.type === 'event' && draft.location !== item.location) changes.location = draft.location
-  if (describedAnew(draft, item)) {
+  if (describedAnew(draft, item) || draft.mail !== item.mail) {
     // Andere Apps zeigen nur den Text: HTML erst, wenn wirklich etwas formatiert ist
     if (isFormatted(draft.descriptionHtml)) changes.descriptionHtml = draft.descriptionHtml
     else changes.descriptionText = draft.descriptionText
+    // Notiz und Mail reisen zusammen: Der Auszug steht auch im Text der Beschreibung
+    if (draft.mail || item.mail) changes.mail = draft.mail
   }
   // Mehrere Erinnerungen aus Thunderbird bleiben stehen, solange der Vorlauf im Feld gleich bleibt
   if (draft.reminderMinutes !== (item.reminders[0]?.minutesBefore ?? null)) {

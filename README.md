@@ -30,6 +30,17 @@ Zum Ausprobieren: `npm run build`, dann in Thunderbird unter *Add-ons und Themes
 - Schnell nach dem Laden, nichts doppelt oder uneinheitlich in der Oberfläche.
 - Keine Mischlösung: Linus-Kalender ersetzt den alten Tab ganz oder gar nicht.
 
+## Rechte
+
+Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat einen Grund:
+
+| Recht | Wozu |
+|---|---|
+| Voller Zugriff (Experiment) | Thunderbirds Kalender lesen und schreiben. Dafür gibt es keine andere Schnittstelle. |
+| `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
+| `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
+| `menus` | Das Menü am Knopf «Aufgabe / Termin» bei der Mail. |
+
 ## Lizenz
 
 GNU General Public License, Version 3 oder später. Siehe [LICENSE](LICENSE) und [NOTICE](NOTICE). Jede Kopie muss den Urhebervermerk aus `NOTICE` behalten, auch in der Oberfläche.

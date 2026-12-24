@@ -1,4 +1,6 @@
 // Lasche «Allgemein» (V37): Jede Zeile ist eine Auswahlliste, jede Änderung gilt sofort.
+import { writableCalendars } from '../../core/calendar/choice'
+import { EXCERPT_LEVELS, isServerCalendar } from '../../core/mail/excerpt'
 import {
   areaChoices,
   type Choice,
@@ -11,6 +13,7 @@ import {
 } from '../../core/settings/options'
 import type { Settings } from '../../core/settings/settings'
 import { t, useApp } from '../app-context'
+import { excerptLevelLabel } from '../panel/MailParts'
 
 interface PickProps<K extends keyof Settings> {
   name: K
@@ -52,6 +55,45 @@ function Row<K extends keyof Settings>({ title, ...pick }: PickProps<K> & { titl
   )
 }
 
+const ASK = 'ask'
+
+/** Je beschreibbarem Kalender auf einem Server: was von einer Mail am Eintrag steht (V72, V137) */
+function ExcerptRow() {
+  const { store, settings, updateSettings } = useApp()
+  const calendars = writableCalendars(store.calendars).filter(isServerCalendar)
+  const choose = (calendarId: string, value: string) => {
+    const { [calendarId]: _before, ...others } = settings.excerptLevels
+    const level = EXCERPT_LEVELS.find((candidate) => candidate === value)
+    updateSettings({ excerptLevels: level ? { ...others, [calendarId]: level } : others })
+  }
+  return (
+    <div class="row" data-row="excerpt">
+      <span class="rl">{t('settingsExcerpt')}</span>
+      <span class="rc col">
+        {calendars.length === 0 && <span class="muted">{t('settingsExcerptLocal')}</span>}
+        {calendars.map((calendar) => (
+          <label key={calendar.id} class="per">
+            <span class="nm">{calendar.name}</span>
+            <select
+              data-excerpt={calendar.id}
+              aria-label={`${t('mailExcerptTitle')}: ${calendar.name}`}
+              value={settings.excerptLevels[calendar.id] ?? ASK}
+              onChange={(event) => choose(calendar.id, event.currentTarget.value)}
+            >
+              <option value={ASK}>{t('excerptLevelAsk')}</option>
+              {EXCERPT_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {excerptLevelLabel(level)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </span>
+    </div>
+  )
+}
+
 export function GeneralTab() {
   return (
     <>
@@ -77,6 +119,7 @@ export function GeneralTab() {
       </div>
       <Row title={t('settingsStartArea')} name="startArea" choices={areaChoices(t)} />
       <Row title={t('settingsStartView')} name="startView" choices={viewChoices(t)} />
+      <ExcerptRow />
       <p class="hint">{t('settingsHint')}</p>
     </>
   )

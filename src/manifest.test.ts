@@ -44,8 +44,18 @@ describe('manifest.json', () => {
   })
 
   it('verlangt nur die Rechte, die es braucht, und keinen Zugriff auf Webseiten', () => {
-    expect(manifest.permissions).toEqual(['storage'])
+    // Jedes Recht steht mit seinem Grund im README (V133)
+    expect(manifest.permissions).toEqual(['storage', 'messagesRead', 'menus'])
     expect(manifest.host_permissions).toBeUndefined()
+  })
+
+  it('zeigt bei der Mail einen Knopf «Aufgabe / Termin» mit Menü (V134)', () => {
+    expect(manifest.message_display_action).toEqual({
+      default_title: '__MSG_mailActionTitle__',
+      default_label: '__MSG_mailActionTitle__',
+      default_icon: 'assets/icon.svg',
+      type: 'menu',
+    })
   })
 
   it('bringt das Experiment calendarData für den Zugriff auf den Kalender mit', () => {

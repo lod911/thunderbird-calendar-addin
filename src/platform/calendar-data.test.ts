@@ -151,8 +151,78 @@ describe('Hülle um calendarData', () => {
     for (const listener of api.onChange.listeners) listener(change)
     stop()
 
-    expect(seen).toEqual([change])
+    expect(seen).toEqual([{ what: 'added', item: { id: 'a', mail: null } }])
     expect(api.onChange.listeners.size).toBe(0)
+  })
+
+  describe('Mailverweis und Auszug', () => {
+    const excerpt = {
+      from: 'Petra Keller <petra.keller@example.com>',
+      sentMs: new Date(2027, 0, 11, 16, 5).getTime(),
+      subject: 'Offerte Umbau',
+      text: 'Bitte bis Freitag.',
+      attachments: [],
+    }
+    const mail = { messageId: 'offerte-17@example.com', excerpt }
+    const BLOCK =
+      '--- Auszug der Mail ---\nOfferte Umbau\nPetra Keller <petra.keller@example.com> · Mo. 11. Januar 2027, 16:05\n\nBitte bis Freitag.'
+    const stored = {
+      id: 'a',
+      descriptionText: `Notiz\n\n${BLOCK}`,
+      descriptionHtml: '',
+      mailId: 'offerte-17@example.com',
+      mailExcerpt: encodeURIComponent(JSON.stringify(excerpt)),
+    }
+    const read = { id: 'a', descriptionText: 'Notiz', descriptionHtml: '', mail }
+
+    it('liest Einträge mit ihrer Mail; die Beschreibung ist nur die eigene Notiz', async () => {
+      const perCalendar = [{ calendarId: 'k1', items: [stored], durationMs: 1, error: null }]
+      api.getItems.mockResolvedValueOnce(perCalendar as never)
+      api.getTasks.mockResolvedValueOnce(perCalendar as never)
+
+      expect((await getItems(10, 20))[0]?.items).toEqual([read])
+      expect((await getTasks('all'))[0]?.items).toEqual([read])
+    })
+
+    it('meldet auch geänderte Einträge mit ihrer Mail', () => {
+      const seen: Change[] = []
+      const stop = onChange((change) => seen.push(change))
+
+      for (const listener of api.onChange.listeners) listener({ what: 'modified', item: stored })
+      stop()
+
+      expect(seen).toEqual([{ what: 'modified', item: read }])
+      expect(api.onChange.listeners.size).toBe(0)
+    })
+
+    it('schreibt Verweis und Auszug und hängt den Auszug an die Beschreibung', async () => {
+      api.addItem.mockResolvedValueOnce(stored)
+      api.modifyItem.mockResolvedValueOnce(stored)
+      api.moveItem.mockResolvedValueOnce(stored)
+      const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
+      const draft = { calendarId: 'k1', type: 'task', title: 'Offerte' } as const
+      const written = {
+        descriptionText: `Notiz\n\n${BLOCK}`,
+        mailId: stored.mailId,
+        mailExcerpt: stored.mailExcerpt,
+      }
+
+      expect(await addItem({ ...draft, descriptionText: 'Notiz', mail })).toEqual(read)
+      expect(await modifyItem(ref, { descriptionText: 'Notiz', mail })).toEqual(read)
+      expect(await moveItem(ref, { type: 'event' }, { descriptionText: 'Notiz', mail })).toEqual(
+        read,
+      )
+
+      expect(api.addItem).toHaveBeenCalledExactlyOnceWith({ ...draft, ...written }, false)
+      expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, written, 'all', false)
+      expect(api.moveItem).toHaveBeenCalledExactlyOnceWith(ref, { type: 'event' }, written, false)
+    })
+
+    it('holt einen Eintrag samt seiner Mail zurück', async () => {
+      api.restoreItem.mockResolvedValueOnce(stored)
+
+      expect(await restoreItem({ calendarId: 'k1', id: 'a', recurrenceId: null })).toEqual(read)
+    })
   })
 
   it('meldet Änderungen an den Kalendern getrennt von denen an Einträgen', () => {

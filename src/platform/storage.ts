@@ -13,6 +13,19 @@ export async function saveSettings(settings: Settings): Promise<void> {
   await messenger.storage.local.set({ [SETTINGS_KEY]: settings })
 }
 
+/**
+ * Die Einstellungen wurden gespeichert, auch von einem anderen Fenster des Add-ins (etwa dem
+ * Fenster bei der Mail). Liefert die Funktion, die den Zuhörer wieder abmeldet.
+ */
+export function onSettingsChange(listener: (settings: Settings) => void): () => void {
+  const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    const change = changes[SETTINGS_KEY]
+    if (area === 'local' && change) listener(parseSettings(change.newValue))
+  }
+  messenger.storage.onChanged.addListener(onChanged)
+  return () => messenger.storage.onChanged.removeListener(onChanged)
+}
+
 /** Der Stand vom letzten Mal, mit dem der Tab sofort etwas zeigt; ob er taugt, prüft der Speicher */
 export async function loadStartSnapshot(): Promise<unknown> {
   const stored = await messenger.storage.local.get(START_SNAPSHOT_KEY)

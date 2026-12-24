@@ -21,7 +21,13 @@
     "scripts": ["background.js"],
     "type": "module"
   },
-  "permissions": ["storage"],
+  "message_display_action": {
+    "default_title": "__MSG_mailActionTitle__",
+    "default_label": "__MSG_mailActionTitle__",
+    "default_icon": "assets/icon.svg",
+    "type": "menu"
+  },
+  "permissions": ["storage", "messagesRead", "menus"],
   "experiment_apis": {
     "calendarData": {
       "schema": "experiment/calendar-data.json",

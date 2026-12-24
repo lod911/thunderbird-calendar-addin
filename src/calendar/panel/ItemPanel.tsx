@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { writableCalendars } from '../../core/calendar/choice'
 import type { Item, ItemType, Repeat } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
+import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
 import {
   type Draft,
@@ -44,6 +45,7 @@ import { DEFAULT_COLOR, t, useApp } from '../app-context'
 import { Icon } from '../icons'
 import { WhenPicker } from '../pick/WhenPicker'
 import { Description } from './Description'
+import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
 
 interface Props {
@@ -78,13 +80,25 @@ export function ItemPanel({ filter }: Props) {
 
 function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const { draft, isStandard } = state
-  const { store } = useApp()
+  const { store, settings, updateSettings, mailWindow } = useApp()
   const panel = usePanel()
   const actions = useActions()
   const context = useDraftContext()
   const [error, setError] = useState<FieldError | null>(null)
   const [picking, setPicking] = useState<DateField | null>(null)
   const [isReplaced, setReplaced] = useState(false)
+  const [levelAsk, setLevelAsk] = useState<{
+    calendarName: string
+    resolve(level: ExcerptLevel | null): void
+  } | null>(null)
+
+  // Im Fenster bei der Mail braucht das Overlay «Wann?» Platz (V135)
+  const isPicking = picking !== null
+  const wasPicking = useRef(false)
+  useEffect(() => {
+    if (isPicking !== wasPicking.current) mailWindow?.setWide(isPicking)
+    wasPicking.current = isPicking
+  }, [isPicking, mailWindow])
   const root = useRef<HTMLElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const attendeesInput = useRef<HTMLInputElement>(null)
@@ -136,18 +150,41 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
    * @param isToggling «Erledigt» oder «Wieder offen»: Was im Feld geändert wurde, geht im selben
    *   Auftrag mit, mit einer Meldung und einem «Rückgängig» (V128)
    */
+  /**
+   * Was von der Mail in diesem Kalender gespeichert wird. Beim ersten Eintrag in einen Kalender
+   * auf einem Server wird gefragt und die Antwort gemerkt (V72).
+   * @returns `null`: abgebrochen
+   */
+  async function mailToSave(tidy: Draft): Promise<Draft | null> {
+    const isNewHere = !tidy.item || tidy.calendarId !== tidy.item.calendarId
+    if (!tidy.mail?.excerpt || !isNewHere) return tidy
+    const calendar = store.calendar(tidy.calendarId)
+    let level = excerptChoice(calendar, settings.excerptLevels)
+    if (level === 'ask') {
+      const answer = await new Promise<ExcerptLevel | null>((resolve) => {
+        setLevelAsk({ calendarName: calendar?.name ?? '', resolve })
+      })
+      if (!answer) return null
+      updateSettings({ excerptLevels: { ...settings.excerptLevels, [tidy.calendarId]: answer } })
+      level = answer
+    }
+    return { ...tidy, mail: atLevel(tidy.mail, level) }
+  }
+
   async function save(isToggling = false) {
-    const tidy = normalized(draft, context)
-    if (!tidy.title) {
+    const entered = normalized(draft, context)
+    if (!entered.title) {
       setError({ field: 'title', text: t('panelTitleMissing') })
       return titleInput.current?.focus()
     }
-    const incomplete = tidy.type === 'event' ? invalidAttendees(tidy.attendees) : []
+    const incomplete = entered.type === 'event' ? invalidAttendees(entered.attendees) : []
     if (incomplete.length > 0) {
       setError({ field: 'attendees', text: t('panelAttendeesInvalid', incomplete.join(', ')) })
       return attendeesInput.current?.focus()
     }
     setError(null)
+    const tidy = await mailToSave(entered)
+    if (!tidy) return
     const calendarName = store.calendar(tidy.calendarId)?.name ?? ''
     const saved = (entry: Item) =>
       t(
@@ -159,7 +196,14 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (!tidy.item) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
-      isDone = await actions.create(entry, preview, saved)
+      // Aus dem Fenster bei der Mail führt die Meldung in den Kalender
+      const more =
+        mailWindow &&
+        ((added: Item) => ({
+          label: t('mailShowInCalendar'),
+          run: () => mailWindow.showInCalendar(added),
+        }))
+      isDone = await actions.create(entry, preview, saved, more ?? undefined)
     } else {
       const { changes: edited, calendarId, type } = draftChanges(tidy)
       const wasDone = tidy.item.isCompleted
@@ -336,6 +380,15 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             />
             {error?.field === 'title' && <span class="err">{error.text}</span>}
           </div>
+
+          {state.mail && (
+            <MailFinds
+              mail={state.mail}
+              draft={draft}
+              context={context}
+              onChoose={panel.chooseFind}
+            />
+          )}
 
           {field(
             'calendar',
@@ -558,7 +611,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
 
           {field(
             'description',
-            t('panelDescription'),
+            t(draft.mail ? 'panelOwnNote' : 'panelDescription'),
             <Description
               id="lk-description"
               html={item ? item.descriptionHtml || htmlOfText(item.descriptionText) : ''}
@@ -573,7 +626,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                     ].join('\n')
                   : ''
               }
-              label={t('panelDescription')}
+              label={t(draft.mail ? 'panelOwnNote' : 'panelDescription')}
               placeholder={t('panelDescriptionPlaceholder')}
               isLocked={isLocked}
               notice={isReplaced ? t('panelDescriptionReplaced') : null}
@@ -585,6 +638,14 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
               }
             />,
           )}
+
+          <MailSection
+            draft={draft}
+            source={state.mail?.source ?? null}
+            level={excerptChoice(ownCalendar, settings.excerptLevels)}
+            isLocked={isLocked}
+            onChange={(mail) => setField({ mail })}
+          />
         </div>
 
         <div class="pf">
@@ -633,6 +694,15 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           onClose={() => setPicking(null)}
           onPick={onPick}
           {...(picking === 'start' && { onViewChange: panel.setPickView })}
+        />
+      )}
+      {levelAsk && (
+        <ExcerptDialog
+          calendarName={levelAsk.calendarName}
+          onAnswer={(level) => {
+            setLevelAsk(null)
+            levelAsk.resolve(level)
+          }}
         />
       )}
     </>

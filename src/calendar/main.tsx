@@ -1,21 +1,41 @@
 import { render } from 'preact'
+import { MAIL_WINDOW } from '../background/mail-action'
 import { inheritedHiddenIds } from '../core/calendar/choice'
+import { parseMailRequest, type ShowRequest } from '../core/mail/request'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import * as calendarData from '../platform/calendar-data'
+import {
+  closeWindow,
+  onShowRequest,
+  openMail,
+  readMail,
+  resizeWindow,
+  showInCalendar,
+} from '../platform/mail'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
   loadSettings,
   loadStartSnapshot,
+  onSettingsChange,
   saveSettings,
   saveStartSnapshot,
 } from '../platform/storage'
-import type { AboutServices } from './app-context'
+import type { AboutServices, MailServices, MailWindowServices } from './app-context'
 import { CalendarApp } from './CalendarApp'
+import { MailWindow } from './mail/MailWindow'
+
+/** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
+const WIDE_WINDOW = 1120
+
+const failed = (what: string) => (error: unknown) => {
+  console.error(`[Linus-Kalender] ${what}`, error)
+}
 
 const root = document.getElementById('app')
 if (root) {
+  const mailRequest = parseMailRequest(location.search)
   const store = new CalendarStore(calendarData, { save: saveStartSnapshot })
   // Einstellungen und der Stand vom letzten Mal kommen aus `storage.local`, ohne auf Thunderbirds
   // Kalender zu warten; so steht der Tab sofort. Ohne lesbare Einstellungen gilt der Standard.
@@ -28,39 +48,71 @@ if (root) {
   const change = (next: Settings) => {
     settings = next
     draw()
-    saveSettings(next).catch((error: unknown) => {
-      console.error('[Linus-Kalender] Einstellungen nicht gespeichert', error)
-    })
+    saveSettings(next).catch(failed('Einstellungen nicht gespeichert'))
   }
   const about: AboutServices = {
     version: getAddonVersion(),
-    openLink: (url) => {
-      openLink(url).catch((error: unknown) => {
-        console.error('[Linus-Kalender] Link nicht geöffnet', error)
-      })
-    },
+    openLink: (url) => void openLink(url).catch(failed('Link nicht geöffnet')),
     loadPublishedChangelog,
   }
-  const draw = () =>
-    render(
-      <CalendarApp store={store} settings={settings} onSettingsChange={change} about={about} />,
-      root,
-    )
-  draw()
-  // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
-  performance.mark('linus-kalender-sichtbar')
-  store
-    .start()
-    .then(() => {
-      // Allererster Start: Was in Thunderbirds eigenem Kalender abgewählt ist, bleibt abgewählt
-      if (settings.calendarsInherited) return
-      change({
-        ...settings,
-        hiddenCalendarIds: inheritedHiddenIds(store.calendars, settings.hiddenCalendarIds),
-        calendarsInherited: true,
+  const mail: MailServices = { open: openMail }
+  const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
+
+  let draw: () => void
+  if (mailRequest) {
+    // Das kleine Fenster bei der Mail: erst lesen, dann das Feld vorausgefüllt zeigen
+    let showing: Promise<void> | null = null
+    const mailWindow: MailWindowServices = {
+      showInCalendar: (item) => {
+        showing = showInCalendar(item).catch(failed('Kalender-Tab nicht geöffnet'))
+      },
+      setWide: (isWide) =>
+        void resizeWindow(isWide ? WIDE_WINDOW : MAIL_WINDOW.width).catch(
+          failed('Fenstergrösse nicht geändert'),
+        ),
+      // «Im Kalender zeigen» muss fertig sein, bevor das Fenster verschwindet
+      close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
+    }
+    draw = () => {}
+    const [source] = await Promise.all([
+      readMail(mailRequest.messageId).catch((error: unknown) =>
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+      store.start().catch(failed('Kalender nicht lesbar')),
+    ])
+    draw = () =>
+      render(
+        <MailWindow {...shared()} window={mailWindow} source={source} type={mailRequest.type} />,
+        root,
+      )
+    draw()
+  } else {
+    let shown: ShowRequest | null = null
+    draw = () => render(<CalendarApp {...shared()} shown={shown} />, root)
+    draw()
+    // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
+    performance.mark('linus-kalender-sichtbar')
+    onShowRequest((request) => {
+      shown = request
+      draw()
+    })
+    store
+      .start()
+      .then(() => {
+        // Allererster Start: Was in Thunderbirds eigenem Kalender abgewählt ist, bleibt abgewählt
+        if (settings.calendarsInherited) return
+        change({
+          ...settings,
+          hiddenCalendarIds: inheritedHiddenIds(store.calendars, settings.hiddenCalendarIds),
+          calendarsInherited: true,
+        })
       })
-    })
-    .catch((error: unknown) => {
-      console.error('[Linus-Kalender] Kalender nicht lesbar', error)
-    })
+      .catch(failed('Kalender nicht lesbar'))
+  }
+  // Ein anderes Fenster des Add-ins hat die Einstellungen geändert
+  onSettingsChange((next) => {
+    if (JSON.stringify(next) === JSON.stringify(settings)) return
+    settings = next
+    draw()
+  })
 }
