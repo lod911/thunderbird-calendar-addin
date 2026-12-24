@@ -1,6 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import messages from '../_locales/de/messages.json'
 import type { Change } from '../core/calendar/types'
-import { getItems, getTasks, listCalendars, onCalendarChange, onChange } from './calendar-data'
+import {
+  addItem,
+  CalendarDataError,
+  deleteItem,
+  getItems,
+  getTasks,
+  listCalendars,
+  modifyItem,
+  onCalendarChange,
+  onChange,
+} from './calendar-data'
+
+const texts: Record<string, { message: string } | undefined> = messages
+const i18n = { getMessage: (key: string) => texts[key]?.message ?? '' }
 
 function fakeEvent() {
   const listeners = new Set<(value: unknown) => void>()
@@ -15,11 +29,14 @@ const api = {
   listCalendars: vi.fn(async () => [{ id: 'k1' }]),
   getItems: vi.fn(async () => [{ calendarId: 'k1', items: [], durationMs: 1, error: null }]),
   getTasks: vi.fn(async () => []),
+  addItem: vi.fn(async () => ({ id: 'neu' })),
+  modifyItem: vi.fn(async () => ({ id: 'a' })),
+  deleteItem: vi.fn(async () => undefined),
   onChange: fakeEvent(),
   onCalendarChange: fakeEvent(),
 }
 
-beforeEach(() => vi.stubGlobal('messenger', { calendarData: api }))
+beforeEach(() => vi.stubGlobal('messenger', { calendarData: api, i18n }))
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -35,6 +52,48 @@ describe('Hülle um calendarData', () => {
 
     expect(api.getItems).toHaveBeenCalledExactlyOnceWith(10, 20)
     expect(api.getTasks).toHaveBeenCalledExactlyOnceWith('open')
+  })
+
+  it('schickt beim Ändern nur die Kennung des Eintrags über die Grenze', async () => {
+    const item = { calendarId: 'k1', id: 'a', recurrenceId: null, title: 'Ganzer Eintrag' }
+
+    await modifyItem(item, { title: 'Neu' })
+    await deleteItem(item, 'this')
+
+    const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
+    expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'all')
+    expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'this')
+  })
+
+  it('macht aus dem Kennwort des Experiments eine lesbare Meldung', async () => {
+    api.addItem.mockRejectedValueOnce(new Error('calendar-read-only'))
+    const draft = { calendarId: 'k1', type: 'event', title: 'x', startMs: 0, endMs: 1 } as const
+
+    const error = await addItem(draft).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(CalendarDataError)
+    expect(error).toMatchObject({
+      code: 'calendar-read-only',
+      message: 'Dieser Kalender ist schreibgeschützt.',
+      detail: '',
+    })
+  })
+
+  it('behält die Einzelheit eines Fehlers für die Fehlersuche', async () => {
+    api.modifyItem.mockRejectedValueOnce(new Error('invalid-item: Unbekannt: titel'))
+    api.deleteItem.mockRejectedValueOnce(new Error('An unexpected error occurred'))
+    const ref = { calendarId: 'k1', id: 'a', recurrenceId: null }
+
+    expect(await modifyItem(ref, {}).catch((caught: unknown) => caught)).toMatchObject({
+      code: 'invalid-item',
+      message: 'Diese Angaben lassen sich nicht speichern.',
+      detail: 'Unbekannt: titel',
+    })
+    expect(await deleteItem(ref).catch((caught: unknown) => caught)).toMatchObject({
+      code: 'failed',
+      message: 'Thunderbird konnte die Änderung nicht speichern.',
+      detail: 'An unexpected error occurred',
+    })
   })
 
   it('meldet Änderungen, bis der Zuhörer sich abmeldet', () => {

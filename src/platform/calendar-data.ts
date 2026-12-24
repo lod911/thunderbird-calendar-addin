@@ -4,8 +4,14 @@ import type {
   CalendarChange,
   CalendarItems,
   Change,
+  Item,
+  ItemChanges,
+  ItemDraft,
+  ItemRef,
+  SeriesScope,
   TaskFilter,
 } from '../core/calendar/types'
+import { getMessage } from './i18n'
 
 interface ApiEvent<T> {
   addListener(listener: (value: T) => void): void
@@ -16,6 +22,9 @@ interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
   getItems(startMs: number, endMs: number): Promise<CalendarItems[]>
   getTasks(filter: TaskFilter): Promise<CalendarItems[]>
+  addItem(draft: ItemDraft): Promise<Item>
+  modifyItem(ref: ItemRef, changes: ItemChanges, scope: SeriesScope): Promise<Item>
+  deleteItem(ref: ItemRef, scope: SeriesScope): Promise<void>
   onChange: ApiEvent<Change>
   onCalendarChange: ApiEvent<CalendarChange>
 }
@@ -36,6 +45,69 @@ export const getItems = (startMs: number, endMs: number): Promise<CalendarItems[
 
 /** Aufgaben ohne Rücksicht auf ihr Datum, auch die ungeplanten */
 export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> => api().getTasks(filter)
+
+/** Die Kennwörter, mit denen das Experiment einen Fehler beim Schreiben meldet */
+const ERROR_MESSAGES = {
+  'calendar-read-only': 'errorCalendarReadOnly',
+  'item-read-only': 'errorItemReadOnly',
+  offline: 'errorOffline',
+  conflict: 'errorConflict',
+  'item-not-found': 'errorItemNotFound',
+  'calendar-not-found': 'errorCalendarNotFound',
+  'invalid-item': 'errorInvalidItem',
+  failed: 'errorFailed',
+} as const
+
+export type CalendarDataErrorCode = keyof typeof ERROR_MESSAGES
+
+/** Schreiben ist misslungen; `message` ist für den User gedacht, `detail` für die Fehlersuche */
+export class CalendarDataError extends Error {
+  constructor(
+    readonly code: CalendarDataErrorCode,
+    readonly detail: string,
+  ) {
+    super(getMessage(ERROR_MESSAGES[code]))
+    this.name = 'CalendarDataError'
+  }
+}
+
+function toCalendarDataError(error: unknown): CalendarDataError {
+  const text = error instanceof Error ? error.message : String(error)
+  const [, code = '', detail = ''] = /^([a-z-]+)(?:: (.*))?$/s.exec(text) ?? []
+  return code in ERROR_MESSAGES
+    ? new CalendarDataError(code as CalendarDataErrorCode, detail)
+    : new CalendarDataError('failed', text)
+}
+
+const writing = <T>(call: Promise<T>): Promise<T> =>
+  call.catch((error: unknown) => {
+    throw toCalendarDataError(error)
+  })
+
+/** Legt einen Eintrag an. Fehler kommen als `CalendarDataError`. */
+export const addItem = (draft: ItemDraft): Promise<Item> => writing(api().addItem(draft))
+
+/**
+ * Ändert nur die genannten Felder. Bei einem Vorkommen einer Serie bestimmt `scope`, ob die
+ * Änderung nur dieses oder alle Vorkommen trifft; Zeiten verschieben dann die ganze Serie um
+ * denselben Schritt. Fehler kommen als `CalendarDataError`.
+ */
+export const modifyItem = (
+  ref: ItemRef,
+  changes: ItemChanges,
+  scope: SeriesScope = 'all',
+): Promise<Item> => writing(api().modifyItem(toRef(ref), changes, scope))
+
+/** Löscht den Eintrag, bei einer Serie nur dieses oder alle Vorkommen */
+export const deleteItem = (ref: ItemRef, scope: SeriesScope = 'all'): Promise<void> =>
+  writing(api().deleteItem(toRef(ref), scope))
+
+/** Auch ein ganzer Eintrag darf als Kennung dienen; über die Grenze gehen nur die drei Felder */
+const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
+  calendarId,
+  id,
+  recurrenceId,
+})
 
 /** Ein Eintrag wurde angelegt, geändert oder gelöscht, gleich von wem */
 export const onChange = (listener: (change: Change) => void) => listen(api().onChange, listener)

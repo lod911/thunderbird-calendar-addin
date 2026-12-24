@@ -19,5 +19,29 @@
   },
   "areaEmpty": {
     "message": "Dieser Bereich ist in dieser Testfassung noch leer."
+  },
+  "errorCalendarReadOnly": {
+    "message": "Dieser Kalender ist schreibgeschützt."
+  },
+  "errorItemReadOnly": {
+    "message": "Dieser Eintrag lässt sich nicht ändern."
+  },
+  "errorOffline": {
+    "message": "Thunderbird ist offline. Dieser Kalender lässt sich erst mit einer Verbindung wieder ändern."
+  },
+  "errorConflict": {
+    "message": "Der Eintrag wurde inzwischen an anderer Stelle geändert."
+  },
+  "errorItemNotFound": {
+    "message": "Den Eintrag gibt es nicht mehr."
+  },
+  "errorCalendarNotFound": {
+    "message": "Den Kalender gibt es nicht mehr."
+  },
+  "errorInvalidItem": {
+    "message": "Diese Angaben lassen sich nicht speichern."
+  },
+  "errorFailed": {
+    "message": "Thunderbird konnte die Änderung nicht speichern."
   }
 }

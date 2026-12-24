@@ -1,9 +1,16 @@
-// Experiment calendarData: liest die Kalender von Thunderbird und meldet Änderungen.
+// Experiment calendarData: liest und schreibt die Kalender von Thunderbird und meldet Änderungen.
 // Läuft im Innern von Thunderbird mit vollen Rechten. Es reicht nur Daten durch und entscheidet
 // nichts; die Form der Objekte steht in src/core/calendar/types.ts.
-/* global ExtensionCommon, ExtensionUtils, ChromeUtils, Ci */
+//
+// Geschrieben wird direkt in den Kalender, nicht über Thunderbirds Transaktionen: Thunderbird
+// verschickt so von sich aus keine Mitteilungen an Eingeladene. Ein Server mit eigener
+// Terminplanung (`notifiesAttendees`) tut es trotzdem.
+/* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Ci */
 
 var { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs')
+var { CalEvent } = ChromeUtils.importESModule('resource:///modules/CalEvent.sys.mjs')
+var { CalTodo } = ChromeUtils.importESModule('resource:///modules/CalTodo.sys.mjs')
+var { CalAlarm } = ChromeUtils.importESModule('resource:///modules/CalAlarm.sys.mjs')
 
 const MINUTE_MS = 60_000
 const DEFAULT_COLOR = '#57606a'
@@ -100,6 +107,212 @@ async function readItems(calendar, filter, start, end) {
     items.push(...chunk)
   }
   return items.map(describeItem)
+}
+
+/**
+ * Fehler beim Schreiben. Die Meldung beginnt mit einem festen Kennwort, aus dem
+ * src/platform/calendar-data.ts den Text für den User macht.
+ */
+class DataError extends Error {
+  constructor(code, detail = '') {
+    super(detail ? `${code}: ${detail}` : code)
+  }
+}
+
+const toDay = (ms) => {
+  const local = new Date(ms)
+  const date = cal.createDateTime()
+  date.resetTo(local.getFullYear(), local.getMonth(), local.getDate(), 0, 0, 0, cal.dtz.floating)
+  date.isDate = true
+  return date
+}
+/** Uhrzeit in der Zeitzone, die der Eintrag schon hatte */
+const toTime = (ms, like) => {
+  const zone = like && !like.isDate ? like.timezone : null
+  const date = toDateTime(ms)
+  return zone && !zone.isFloating ? date.getInTimezone(zone) : date
+}
+
+function applyTimes(item, changes) {
+  if (!('startMs' in changes || 'endMs' in changes || 'isAllDay' in changes)) return
+  const isTask = item.isTodo()
+  const oldStart = isTask ? item.entryDate : item.startDate
+  const oldEnd = isTask ? item.dueDate : item.endDate
+  const startMs = 'startMs' in changes ? changes.startMs : toMs(oldStart ?? oldEnd)
+  const endMs = 'endMs' in changes ? changes.endMs : (toMs(oldEnd ?? oldStart) ?? startMs)
+  const isAllDay = changes.isAllDay ?? Boolean((oldStart ?? oldEnd)?.isDate)
+  if (startMs === null && endMs === null && isTask) {
+    item.entryDate = null
+    item.dueDate = null
+    return
+  }
+  if (typeof startMs !== 'number' || typeof endMs !== 'number' || endMs < startMs) {
+    throw new DataError('invalid-item', 'Beginn und Ende passen nicht zusammen')
+  }
+  const start = isAllDay ? toDay(startMs) : toTime(startMs, oldStart ?? oldEnd)
+  const end = isAllDay ? toDay(endMs) : toTime(endMs, oldEnd ?? oldStart)
+  if (!isTask) {
+    item.startDate = start
+    item.endDate = end
+  } else if (!oldStart && oldEnd && startMs === endMs) {
+    // Eine Aufgabe mit nur einem Fälligkeitsdatum bekommt keinen Beginn dazu
+    item.dueDate = end
+  } else {
+    item.entryDate = start
+    item.dueDate = end
+  }
+}
+
+function applyReminders(item, reminders) {
+  item.clearAlarms()
+  for (const { minutesBefore } of reminders) {
+    const alarm = new CalAlarm()
+    alarm.action = 'DISPLAY'
+    alarm.related = Ci.calIAlarm.ALARM_RELATED_START
+    alarm.offset = cal.createDuration(
+      `${minutesBefore < 0 ? '' : '-'}PT${Math.abs(minutesBefore)}M`,
+    )
+    item.addAlarm(alarm)
+  }
+}
+
+const CHANGEABLE = new Set([
+  'title',
+  'startMs',
+  'endMs',
+  'isAllDay',
+  'location',
+  'descriptionText',
+  'descriptionHtml',
+  'reminders',
+  'isCompleted',
+  'percentComplete',
+])
+
+/** Setzt nur die genannten Felder; alles andere am Eintrag bleibt, wie es ist. */
+function applyChanges(item, changes) {
+  const unknown = Object.keys(changes).filter((name) => !CHANGEABLE.has(name))
+  if (unknown.length > 0) throw new DataError('invalid-item', `Unbekannt: ${unknown.join(', ')}`)
+  if ('title' in changes) item.title = changes.title
+  if ('location' in changes) {
+    if (changes.location) item.setProperty('LOCATION', changes.location)
+    else item.deleteProperty('LOCATION')
+  }
+  // Die formatierte Fassung schreibt ihre Textfassung selbst mit
+  if ('descriptionHtml' in changes) item.descriptionHTML = changes.descriptionHtml
+  else if ('descriptionText' in changes) item.descriptionText = changes.descriptionText
+  if ('reminders' in changes) applyReminders(item, changes.reminders)
+  if (item.isTodo()) {
+    if ('isCompleted' in changes) item.isCompleted = changes.isCompleted
+    if ('percentComplete' in changes) item.percentComplete = changes.percentComplete
+  }
+  applyTimes(item, changes)
+}
+
+function findCalendar(calendarId, userMay) {
+  const calendar = cal.manager.getCalendarById(calendarId)
+  if (!calendar) throw new DataError('calendar-not-found')
+  if (!cal.acl.isCalendarWritable(calendar)) {
+    const isOnlyOffline =
+      Services.io.offline && !calendar.readOnly && !calendar.getProperty('disabled')
+    throw new DataError(isOnlyOffline ? 'offline' : 'calendar-read-only')
+  }
+  if (userMay && !userMay(calendar)) throw new DataError('calendar-read-only')
+  return calendar
+}
+
+/** Sucht den Eintrag und, falls die Kennung ein Vorkommen nennt, dieses Vorkommen der Serie */
+async function findItem(calendar, { id, recurrenceId }, scope) {
+  const parent = await calendar.getItem(id)
+  if (!parent) throw new DataError('item-not-found')
+  if (!parent.recurrenceInfo) return { parent, occurrence: null }
+  if (!recurrenceId) {
+    // Sonst träfe eine Änderung, die nur einem Vorkommen gilt, die ganze Serie
+    if (scope === 'this') throw new DataError('invalid-item', 'Das Vorkommen der Serie fehlt')
+    return { parent, occurrence: null }
+  }
+  const date = cal.createDateTime(recurrenceId)
+  const after = date.clone()
+  if (date.isDate) after.day += 1
+  else after.second += 1
+  const info = parent.recurrenceInfo
+  if (!info.getExceptionFor(date) && info.getOccurrenceDates(date, after, 1).length === 0) {
+    throw new DataError('item-not-found', 'Dieses Vorkommen gibt es in der Serie nicht')
+  }
+  return { parent, occurrence: info.getOccurrenceFor(date) }
+}
+
+/** Für «alle Vorkommen»: der Schritt, um den das Vorkommen wandert, gilt für die ganze Serie */
+function shiftToSeries(changes, occurrence, parent) {
+  const [from, to] = [describeItem(occurrence), describeItem(parent)]
+  const shifted = { ...changes }
+  if (typeof changes.startMs === 'number')
+    shifted.startMs = to.startMs + changes.startMs - from.startMs
+  if (typeof changes.endMs === 'number') shifted.endMs = to.endMs + changes.endMs - from.endMs
+  return shifted
+}
+
+/** Führt das Speichern aus und übersetzt Thunderbirds Fehler in ein Kennwort */
+async function store(save) {
+  try {
+    return await save()
+  } catch (error) {
+    if (error instanceof DataError) throw error
+    const codes = {
+      [Ci.calIErrors.CAL_IS_READONLY]: 'calendar-read-only',
+      [Ci.calIErrors.OPERATION_CANCELLED]: 'conflict',
+    }
+    throw new DataError(codes[error?.result] ?? 'failed', error?.message ?? String(error))
+  }
+}
+
+async function addItem({ calendarId, type, ...fields }) {
+  const calendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
+  const isTask = type === 'task'
+  if (isTask && calendar.getProperty('capabilities.tasks.supported') === false) {
+    throw new DataError('invalid-item', 'Dieser Kalender nimmt keine Aufgaben auf')
+  }
+  if (!isTask && typeof fields.startMs !== 'number') {
+    throw new DataError('invalid-item', 'Ein Termin braucht einen Beginn')
+  }
+  const item = isTask ? new CalTodo() : new CalEvent()
+  item.id = cal.getUUID()
+  applyChanges(item, fields)
+  return describeItem(await store(() => calendar.addItem(item)))
+}
+
+async function modifyItem(ref, changes, scope) {
+  const calendar = findCalendar(ref.calendarId)
+  const { parent, occurrence } = await findItem(calendar, ref, scope)
+  if (!cal.acl.userCanModifyItem(parent)) throw new DataError('item-read-only')
+  const onlyThis = occurrence && scope === 'this'
+  const oldItem = onlyThis ? occurrence : parent
+  const newItem = oldItem.clone()
+  applyChanges(
+    newItem,
+    occurrence && !onlyThis ? shiftToSeries(changes, occurrence, parent) : changes,
+  )
+  // Wie Thunderbird selbst: zählt bei Terminen mit Eingeladenen die Fassung hoch
+  const saved = await store(() =>
+    calendar.modifyItem(cal.itip.prepareSequence(newItem, oldItem), oldItem),
+  )
+  // Thunderbird liefert auch für ein einzelnes Vorkommen die ganze Serie zurück
+  const result = onlyThis
+    ? saved.parentItem.recurrenceInfo.getOccurrenceFor(occurrence.recurrenceId)
+    : saved
+  return describeItem(result)
+}
+
+async function deleteItem(ref, scope) {
+  const calendar = findCalendar(ref.calendarId, cal.acl.userCanDeleteItemsFromCalendar)
+  const { parent, occurrence } = await findItem(calendar, ref, scope)
+  if (occurrence && scope === 'this') {
+    const series = parent.clone()
+    series.recurrenceInfo.removeOccurrenceAt(occurrence.recurrenceId)
+    await store(() => calendar.modifyItem(series, parent))
+  } else {
+    await store(() => calendar.deleteItem(parent))
+  }
 }
 
 /** Liest alle eingeschalteten Kalender gleichzeitig; ein Fehler betrifft nur seinen Kalender. */
@@ -219,6 +432,10 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPI {
           readItems(calendar, Ci.calICalendar.ITEM_FILTER_TYPE_TODO | completed, null, null),
         )
       },
+
+      addItem,
+      modifyItem,
+      deleteItem,
     }
     // Ohne das meldet Thunderbird dem Add-in nur «An unexpected error occurred»
     const withMessage = ([name, run]) => [

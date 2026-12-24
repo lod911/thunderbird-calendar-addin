@@ -1,7 +1,7 @@
 [
   {
     "namespace": "calendarData",
-    "description": "Kalender von Thunderbird lesen und Änderungen erfahren",
+    "description": "Kalender von Thunderbird lesen und schreiben, Änderungen erfahren",
     "functions": [
       { "name": "listCalendars", "type": "function", "async": true, "parameters": [] },
       {
@@ -18,6 +18,31 @@
         "type": "function",
         "async": true,
         "parameters": [{ "name": "filter", "type": "string", "enum": ["open", "all"] }]
+      },
+      {
+        "name": "addItem",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "draft", "type": "object", "additionalProperties": true }]
+      },
+      {
+        "name": "modifyItem",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "ref", "type": "object", "additionalProperties": true },
+          { "name": "changes", "type": "object", "additionalProperties": true },
+          { "name": "scope", "type": "string", "enum": ["this", "all"] }
+        ]
+      },
+      {
+        "name": "deleteItem",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "ref", "type": "object", "additionalProperties": true },
+          { "name": "scope", "type": "string", "enum": ["this", "all"] }
+        ]
       }
     ],
     "events": [

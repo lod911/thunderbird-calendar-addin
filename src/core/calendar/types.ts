@@ -74,6 +74,35 @@ export interface CalendarItems {
 
 export type TaskFilter = 'open' | 'all'
 
+/** Kennung eines Eintrags; `recurrenceId` nennt ein einzelnes Vorkommen einer Serie */
+export type ItemRef = Pick<Item, 'calendarId' | 'id' | 'recurrenceId'>
+
+/**
+ * Änderungsauftrag: nur die genannten Felder werden gesetzt, alles andere am Eintrag bleibt.
+ * `startMs` und `endMs` beide `null` machen eine Aufgabe ungeplant.
+ */
+export type ItemChanges = Partial<
+  Pick<
+    Item,
+    | 'title'
+    | 'startMs'
+    | 'endMs'
+    | 'isAllDay'
+    | 'location'
+    | 'descriptionText'
+    | 'descriptionHtml'
+    | 'reminders'
+    | 'isCompleted'
+    | 'percentComplete'
+  >
+>
+
+/** Neuer Eintrag. Ein Termin braucht `startMs`; eine Aufgabe ohne Zeiten ist ungeplant. */
+export type ItemDraft = ItemChanges & Pick<Item, 'calendarId' | 'type' | 'title'>
+
+/** Bei einem Vorkommen einer Serie: nur dieses oder alle Vorkommen */
+export type SeriesScope = 'this' | 'all'
+
 export interface Change {
   what: 'added' | 'modified' | 'deleted'
   /** Bei einer Serie der ganze Eintrag, nicht das einzelne Vorkommen */
