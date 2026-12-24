@@ -17,6 +17,8 @@ const panel = (name: string) => `.panel [data-f="${name}"]`
 /** Tastenwerte von WebDriver */
 const CONTROL = '\uE009'
 const TAB = '\uE004'
+const ARROW_DOWN = '\uE015'
+const ENTER = '\uE007'
 
 const itemsOf = (results: CalendarItems[]) =>
   results.find((result) => result.calendarId === calendarId)?.items ?? []
@@ -182,6 +184,35 @@ describe('Seitliches Feld im echten Thunderbird', () => {
     await client.click('.panel [data-act="cancel"]')
     await client.setDark(false)
     await closed()
+  })
+
+  // Shift+F10 und die Menütaste lassen sich hier nicht nachstellen: Linux macht das Ereignis aus
+  // der echten Taste. Der Rechtsklick läuft denselben Weg durch Thunderbird.
+  it('öffnet per Rechtsklick das Menü des Eintrags statt Thunderbirds eigenem und verschiebt ihn', async () => {
+    const block = '.blk[data-item="kunde"]'
+    await client.waitForElements(block)
+
+    await client.rightClick(block)
+
+    expect(await client.waitForElements('.ctx [role="menuitem"]', 5)).toEqual([
+      'In Aufgabe umwandeln',
+      'Nächster Tag, 13:00',
+      'In 3 Tagen, 13:00',
+      'Nächste Woche, 13:00',
+      'Bearbeiten …',
+    ])
+    expect(await client.texts('.ctx .lb')).toEqual(['Termin «Kundentermin»', 'Verschieben auf'])
+    expect(await client.openNativeMenus()).toEqual([])
+    await client.screenshot('menue-eintrag.png')
+
+    await client.type('.ctx [role="menuitem"]', [ARROW_DOWN, ENTER])
+
+    await client.waitFor(
+      'verschoben',
+      async () => (await stored('kunde'))?.startMs === atMinutes(tomorrow, 13 * 60),
+    )
+    expect(await client.texts('.ctx')).toEqual([])
+    expect(await toast()).toMatch(/^Verschoben auf .+, 13:00–14:00$/)
   })
 
   it('zeigt das Feld für einen neuen Termin auch im dunkeln Farbschema', async () => {

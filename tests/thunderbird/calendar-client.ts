@@ -269,6 +269,58 @@ export class CalendarClient {
   }
 
   /**
+   * Rechtsklick auf das Element. Er läuft durch Thunderbird wie der einer echten Maus: Fängt die
+   * Seite ihn nicht ab, geht Thunderbirds eigenes Menü auf.
+   */
+  async rightClick(selector: string): Promise<void> {
+    const inPage = await this.page<{ x: number; y: number }>(`
+      const selector = ${JSON.stringify(selector)};
+      const el = content.document.querySelector(selector);
+      if (!el) throw new Error('Nicht gefunden: ' + selector);
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 10) };
+    `)
+    const frame = await this.chrome<{ x: number; y: number }>(`
+      const win = Services.wm.getMostRecentWindow('mail:3pane');
+      win.focus();
+      const browser = win.document.getElementById('tabmail').currentTabInfo.browser;
+      const rect = browser.getBoundingClientRect();
+      return { x: rect.left, y: rect.top };
+    `)
+    await this.thunderbird.marionette.send('WebDriver:PerformActions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'maus',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            {
+              type: 'pointerMove',
+              x: Math.round(frame.x + inPage.x),
+              y: Math.round(frame.y + inPage.y),
+              duration: 0,
+            },
+            { type: 'pointerDown', button: 2 },
+            { type: 'pointerUp', button: 2 },
+          ],
+        },
+      ],
+    })
+    await this.thunderbird.marionette.send('WebDriver:ReleaseActions')
+    await this.chrome('await new Promise((r) => setTimeout(r, 300));')
+  }
+
+  /** Die Menüs von Thunderbird selbst, die gerade offen sind */
+  openNativeMenus(): Promise<string[]> {
+    return this.chrome(`
+      const win = Services.wm.getMostRecentWindow('mail:3pane');
+      return [...win.document.querySelectorAll('menupopup')]
+        .filter((popup) => popup.state !== 'closed')
+        .map((popup) => popup.id);
+    `)
+  }
+
+  /**
    * Zieht mit der Maus: vom ersten Element auf `from` zu einem Punkt im ersten Element auf `to`,
    * `at` Pixel von dessen linker oberer Ecke. Ohne `release` bleibt die Maus gedrückt.
    */

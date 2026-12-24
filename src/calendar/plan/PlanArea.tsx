@@ -24,6 +24,7 @@ import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
+import { useItemMenu } from '../menu/ItemMenu'
 import { ItemPanel } from '../panel/ItemPanel'
 import { usePanel } from '../panel/panel-context'
 import { WhenPicker } from '../pick/WhenPicker'
@@ -112,16 +113,23 @@ export function PlanArea({ area, onArea }: Props) {
     () => ({ eventStart: settings.newEventStart, taskStart: settings.newTaskStart }),
     [settings.newEventStart, settings.newTaskStart],
   )
+  const findItem = (key: string) =>
+    items.find((item) => itemKey(item) === key) ??
+    store.openTasks().find((task) => itemKey(task) === key)
+  const openItem = (item: Item) => {
+    setSelectedKey(itemKey(item))
+    panel.openItem(item)
+  }
+  const menu = useItemMenu({
+    findItem,
+    onEdit: openItem,
+    onSelect: (item) => setSelectedKey(itemKey(item)),
+  })
   useDrag({
     defaults,
-    findItem: (key) =>
-      items.find((item) => itemKey(item) === key) ??
-      store.openTasks().find((task) => itemKey(task) === key),
+    findItem,
     itemsOn: (dayMs) => filter(store.itemsIn(dayMs, addDays(dayMs, 1))),
-    onOpen: (item) => {
-      setSelectedKey(itemKey(item))
-      panel.openItem(item)
-    },
+    onOpen: openItem,
     onDrop: (item, target, grabDays) => {
       const result = applyDrop(item, target, defaults, grabDays)
       if (!result) return
@@ -234,6 +242,7 @@ export function PlanArea({ area, onArea }: Props) {
         )}
         <ItemPanel filter={filter} />
       </div>
+      {menu}
       {picking && (
         <WhenPicker
           item={picking.item}
