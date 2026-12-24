@@ -322,5 +322,19 @@
     "message": "Linus-Kalender ist freie Software unter der GNU General Public License, Version 3 oder später. Du darfst es nutzen, weitergeben und ändern, solange dieser Vermerk erhalten bleibt und alles, was darauf aufbaut, unter derselben Lizenz steht. Es gibt keine Gewährleistung."
   },
   "aboutNotice": { "message": "Vermerk und Zusatz zur Namensnennung (NOTICE)" },
-  "aboutLicense": { "message": "Lizenztext (LICENSE)" }
+  "aboutLicense": { "message": "Lizenztext (LICENSE)" },
+
+  "findReasonComplete": { "message": "Datum und Zeit vollständig" },
+  "findReasonTimeRelative": {
+    "message": "Zeit genannt, Tag vom Sendedatum der Mail aus gerechnet"
+  },
+  "findReasonDeadline": { "message": "Frist" },
+  "findReasonDeadlineRelative": { "message": "Frist, vom Sendedatum der Mail aus gerechnet" },
+  "findReasonRelative": { "message": "vom Sendedatum der Mail aus gerechnet" },
+  "findReasonDate": { "message": "Datum ohne Uhrzeit" },
+  "findReasonOther": { "message": "weiteres Datum im Text" },
+  "findReasonVague": { "message": "ungefähre Angabe" },
+  "findReasonQuoted": { "message": "aus zitierter Mail" },
+  "findReasonPast": { "message": "vergangen" },
+  "findReasonPastQuoted": { "message": "vergangen, aus zitierter Mail" }
 }
