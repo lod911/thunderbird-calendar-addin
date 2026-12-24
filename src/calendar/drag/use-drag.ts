@@ -1,7 +1,7 @@
 // Ziehen mit der Maus: Etikett am Zeiger, Rahmen am Ziel, Loslassen meldet das Ziel.
 // Während des Ziehens wird direkt am Dokument gezeichnet, damit nichts ruckelt.
 import { useEffect, useRef } from 'preact/hooks'
-import type { Item } from '../../core/calendar/types'
+import type { Item, ItemChanges } from '../../core/calendar/types'
 import {
   type DropDefaults,
   type DropTarget,
@@ -10,6 +10,7 @@ import {
   overlapping,
   snapMinutes,
 } from '../../core/drag/drop-rule'
+import { resizeDays, resizeTime } from '../../core/drag/resize-rule'
 import { formatMinutes } from '../../core/format/format'
 import { isScheduled } from '../../core/layout/day-grid'
 import {
@@ -22,7 +23,7 @@ import {
 } from '../../core/time/days'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
-import { HOUR_PX, itemTitle, minutesToPx } from '../plan/items'
+import { HOUR_PX, itemTitle, minutesToPx, timeRange } from '../plan/items'
 
 export interface DragHandlers {
   findItem(key: string): Item | undefined
@@ -32,6 +33,20 @@ export interface DragHandlers {
   /** Klick ohne Ziehen */
   onOpen(item: Item): void
   onDrop(item: Item, target: DropTarget, grabDays: number): void
+  /** Die Dauer wurde am Rand gezogen */
+  onResize(item: Item, changes: ItemChanges): void
+}
+
+interface Resizing {
+  item: Item
+  element: HTMLElement
+  kind: 'time' | 'days'
+  /** Abstand des Zeigers von der Unterkante des Blocks */
+  grabY: number
+  moved: boolean
+  changes: ItemChanges | null
+  /** Was vor dem Ziehen am Element stand: Preact kennt nur diesen Stand */
+  before: { height: string; gridColumn: string; time: string | null }
 }
 
 /** Ab so vielen Pixeln gilt eine Bewegung als Ziehen */
@@ -78,12 +93,84 @@ export function useDrag(handlers: DragHandlers): void {
       for (const element of marks) element.classList.remove('dropok', 'cf')
       marks = []
     }
+    let resizing: Resizing | null = null
+
+    /** Der Text der Zeit im Block; geändert wird der Knoten selbst, denn ihn kennt Preact */
+    const timeText = (element: HTMLElement) => element.querySelector('.tm')?.firstChild ?? null
+
     const stop = () => {
       running?.ghost?.remove()
       running?.element.classList.remove('dragged')
       running = null
+      if (resizing) {
+        const { element, before } = resizing
+        element.style.height = before.height
+        element.style.gridColumn = before.gridColumn
+        const text = timeText(element)
+        if (text && before.time !== null) text.nodeValue = before.time
+        resizing = null
+      }
       document.body.classList.remove('dragging')
       clearMarks()
+    }
+
+    function resizeTo(state: Resizing, x: number, y: number): void {
+      const { item, element } = state
+      if (!isScheduled(item)) return
+      clearMarks()
+      if (state.kind === 'days') {
+        const date = zoneAt(x, y)?.dataset.date
+        const rowStart = element.closest('.ad, .mow')?.querySelector<HTMLElement>('[data-date]')
+        if (!date || !rowStart?.dataset.date) return
+        state.changes = resizeDays(item, parseIsoDate(date))
+        const endMs = state.changes?.endMs ?? item.endMs
+        const first = Number.parseInt(element.style.gridColumnStart, 10) || 1
+        const last = Math.min(7, dayDiff(endMs, parseIsoDate(rowStart.dataset.date)))
+        element.style.gridColumn = `${first} / span ${Math.max(1, last - first + 1)}`
+        return
+      }
+      const column = element.closest<HTMLElement>('.tgc')
+      if (!column?.dataset.date) return
+      const dayMs = parseIsoDate(column.dataset.date)
+      const pointer = ((y + state.grabY - column.getBoundingClientRect().top) / HOUR_PX) * 60
+      state.changes = resizeTime(item, pointer, dayMs)
+      const endMs = state.changes?.endMs ?? item.endMs
+      const startMinute = Number(element.dataset.start ?? 0)
+      element.style.height = `${minutesToPx((endMs - dayMs) / MINUTE_MS - startMinute) - 1}px`
+      const text = timeText(element)
+      if (text) text.nodeValue = timeRange({ ...item, endMs })
+      const hits = overlapping(
+        latest.current.itemsOn(dayMs),
+        item,
+        Math.max(item.startMs, dayMs),
+        endMs,
+      )
+      const hitKeys = new Set(hits.map(itemKey))
+      for (const block of column.querySelectorAll<HTMLElement>('.blk')) {
+        if (!hitKeys.has(block.dataset.key ?? '')) continue
+        block.classList.add('cf')
+        marks.push(block)
+      }
+    }
+
+    function startResize(handle: HTMLElement, event: PointerEvent): void {
+      const element = handle.closest<HTMLElement>('[data-key]')
+      const item = element && latest.current.findItem(element.dataset.key ?? '')
+      if (!element || !item || item.isReadOnly) return
+      event.preventDefault()
+      resizing = {
+        item,
+        element,
+        kind: handle.dataset.resize === 'days' ? 'days' : 'time',
+        grabY: element.getBoundingClientRect().bottom - event.clientY,
+        moved: false,
+        changes: null,
+        before: {
+          height: element.style.height,
+          gridColumn: element.style.gridColumn,
+          time: timeText(element)?.nodeValue ?? null,
+        },
+      }
     }
 
     function timeTarget(zone: HTMLElement, state: Running, y: number): DropTarget {
@@ -138,6 +225,8 @@ export function useDrag(handlers: DragHandlers): void {
     const onPointerDown = (event: PointerEvent) => {
       stop()
       if (event.button !== 0 || !(event.target instanceof Element)) return
+      const handle = event.target.closest<HTMLElement>('[data-resize]')
+      if (handle) return startResize(handle, event)
       if (event.target.closest(NOT_DRAGGABLE)) return
       const element = event.target.closest<HTMLElement>('[data-key]')
       const item = element && latest.current.findItem(element.dataset.key ?? '')
@@ -163,6 +252,12 @@ export function useDrag(handlers: DragHandlers): void {
     }
 
     const onPointerMove = (event: PointerEvent) => {
+      if (resizing) {
+        resizing.moved = true
+        document.body.classList.add('dragging')
+        resizeTo(resizing, event.clientX, event.clientY)
+        return
+      }
       const state = running
       if (!state) return
       if (!state.moved) {
@@ -188,6 +283,12 @@ export function useDrag(handlers: DragHandlers): void {
     }
 
     const onPointerUp = () => {
+      if (resizing) {
+        const { item, moved, changes } = resizing
+        stop()
+        if (moved && changes) latest.current.onResize(item, changes)
+        return
+      }
       const state = running
       if (!state) return
       stop()
@@ -199,7 +300,7 @@ export function useDrag(handlers: DragHandlers): void {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && running?.moved) stop()
+      if (event.key === 'Escape' && (running?.moved || resizing)) stop()
     }
 
     document.addEventListener('pointerdown', onPointerDown)

@@ -130,4 +130,13 @@ describe('Ziehen im echten Thunderbird', () => {
     expect((await client.texts('.toast .msg'))[0]).toMatch(/ · Eingeladene benachrichtigt$/)
     expect(await client.texts('.toast [data-act="undo"]')).toEqual([])
   })
+
+  it('verlängert einen Termin am unteren Rand', async () => {
+    // Der Griff wird einen Pixel über der Unterkante des Blocks gefasst
+    await client.drag(`${block('kunde')} .rz`, column(3), { x: 30, y: 15 * HOUR_PX - 1 })
+
+    await client.waitFor('gespeichert', async () => (await stored('kunde'))?.endMs === day(3, 15))
+    expect((await stored('kunde'))?.startMs).toBe(day(3, 13))
+    expect((await client.texts('.toast .msg'))[0]).toMatch(/^Dauer geändert: Do\. .+, 13:00–15:00$/)
+  })
 })

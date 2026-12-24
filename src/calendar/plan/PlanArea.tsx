@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { applyDrop, type DropDefaults, describeChange } from '../../core/drag/drop-rule'
+import { describeResize } from '../../core/drag/resize-rule'
 import { formatMonthTitle, formatWeekTitle } from '../../core/format/format'
 import { monthWeeks } from '../../core/layout/bars'
 import { type Area, VIEWS, type View } from '../../core/settings/settings'
@@ -106,6 +107,9 @@ export function PlanArea({ area, onArea }: Props) {
       if (!result || 'pick' in result) return
       setSelectedKey(itemKey(item))
       void actions.change(item, result.changes, describeChange(item, result.changes))
+    },
+    onResize: (item, changes) => {
+      void actions.change(item, changes, describeResize(item, changes))
     },
   })
 
