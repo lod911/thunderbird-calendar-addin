@@ -21,6 +21,26 @@ describe('Ansichten im Bereich Planen', () => {
     )
     expect(app.$('.mo')).not.toBeNull()
   })
+
+  it('merkt sich die zuletzt geöffnete Ansicht', async () => {
+    app = await renderApp()
+    expect(app.settings().lastView).toBe('week')
+
+    await view('month')
+
+    expect(app.settings().lastView).toBe('month')
+    // Die feste Startansicht bleibt, wie sie eingestellt ist
+    expect(app.settings().startView).toBe('week')
+  })
+
+  it('beginnt mit der zuletzt geöffneten Ansicht, wenn das so eingestellt ist', async () => {
+    app = await renderApp({ settings: { startView: 'last', lastView: 'dayColumns' } })
+
+    expect(app.$('.board')).not.toBeNull()
+    expect(
+      app.$('[role=group][aria-label="Ansicht"] button[aria-pressed="true"]')?.textContent,
+    ).toBe('Tagesspalten')
+  })
 })
 
 describe('Tagesspalten', () => {

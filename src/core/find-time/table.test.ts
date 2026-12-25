@@ -21,10 +21,11 @@ const slot = (date: number, from: number, to: number): Slot => ({
 describe('Datumsformat der Tabelle (V156)', () => {
   const monday = new Date(2027, 11, 27).getTime()
 
-  it('kennt vier Formate; das erste ist der Standard', () => {
+  it('kennt fünf Formate; das erste ist der Standard', () => {
     expect(TABLE_DATE_FORMATS.map((format) => tableDate(monday, format))).toEqual([
       'Mo. 27. Dezember 2027',
       'Montag, 27. Dezember 2027',
+      'Montag, 27.12.2027',
       'Mo. 27.12.2027',
       '27.12.2027',
     ])
@@ -39,6 +40,7 @@ describe('Datumsformat der Tabelle (V156)', () => {
     expect(tableDateChoices(day(12))).toEqual([
       { value: 'shortMonth', label: 'Di. 12. Januar 2027' },
       { value: 'longDay', label: 'Dienstag, 12. Januar 2027' },
+      { value: 'longNumeric', label: 'Dienstag, 12.01.2027' },
       { value: 'shortNumeric', label: 'Di. 12.01.2027' },
       { value: 'numeric', label: '12.01.2027' },
     ])

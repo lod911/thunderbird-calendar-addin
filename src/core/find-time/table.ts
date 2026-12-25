@@ -9,7 +9,13 @@ import {
 } from '../format/format'
 import type { Slot } from './slots'
 
-export const TABLE_DATE_FORMATS = ['shortMonth', 'longDay', 'shortNumeric', 'numeric'] as const
+export const TABLE_DATE_FORMATS = [
+  'shortMonth',
+  'longDay',
+  'longNumeric',
+  'shortNumeric',
+  'numeric',
+] as const
 export type TableDateFormat = (typeof TABLE_DATE_FORMATS)[number]
 
 export interface TableRow {
@@ -37,7 +43,10 @@ function numericDate(ms: number): string {
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`
 }
 
-/** «Mo. 28. Dezember 2027», «Montag, 28. Dezember 2027», «Mo. 28.12.2027» oder «28.12.2027» */
+/**
+ * «Mo. 28. Dezember 2027», «Montag, 28. Dezember 2027», «Montag, 28.12.2027», «Mo. 28.12.2027»
+ * oder «28.12.2027»
+ */
 export function tableDate(ms: number, format: TableDateFormat): string {
   const date = new Date(ms)
   switch (format) {
@@ -45,6 +54,8 @@ export function tableDate(ms: number, format: TableDateFormat): string {
       return formatDateLong(ms)
     case 'longDay':
       return `${weekdayLong(ms)}, ${date.getDate()}. ${monthName(ms)} ${date.getFullYear()}`
+    case 'longNumeric':
+      return `${weekdayLong(ms)}, ${numericDate(ms)}`
     case 'shortNumeric':
       return `${weekdayShort(ms)}. ${numericDate(ms)}`
     case 'numeric':

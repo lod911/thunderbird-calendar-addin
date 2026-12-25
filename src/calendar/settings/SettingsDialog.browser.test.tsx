@@ -1,4 +1,4 @@
-// K3.5: Der Dialog «Einstellungen» mit seinen vier Laschen (V37, V62, V69).
+// K3.5, K8.2: Der Dialog «Einstellungen» mit Abschnitten links und Suchfeld (V37, V62, V69).
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { calendar } from '../../../tests/support/items'
@@ -8,9 +8,10 @@ let app: RenderedApp
 
 afterEach(() => app?.unmount())
 
-async function opened(options: AppOptions = {}): Promise<RenderedApp> {
+async function opened(options: AppOptions = {}, section?: string): Promise<RenderedApp> {
   app = await renderApp(options)
   await app.click('.tb [data-act="settings"]')
+  if (section) await openTab(section)
   return app
 }
 
@@ -60,21 +61,28 @@ describe('Einstellungen öffnen und schliessen', () => {
     expect(bar && gear && bar.right - gear.right).toBeLessThan(16)
   })
 
-  it('zeigt die vier Laschen, «Allgemein» zuerst', async () => {
+  it('zeigt links die Abschnitte wie in Thunderbirds Einstellungen, «Allgemein» zuerst', async () => {
     await opened()
     const tabs = app.$$(`${DIALOG} [role="tab"]`)
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       'Allgemein',
+      'Ansichten',
+      'Neue Einträge',
+      'Zeit finden',
+      'Aus der Mail',
       'Change-Log',
       '3rd-Party Libraries',
       'Über',
     ])
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual([
-      'true',
-      'false',
-      'false',
-      'false',
-    ])
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected')).indexOf('true')).toBe(0)
+    expect(app.$(`${DIALOG} [role="tablist"]`)?.getAttribute('aria-orientation')).toBe('vertical')
+    expect(app.text(`${DIALOG} .setn .grp`)).toBe('Linus-Kalender')
+    // Die Abschnitte stehen links neben dem Inhalt, untereinander
+    const first = tabs[0]?.getBoundingClientRect()
+    const second = tabs[1]?.getBoundingClientRect()
+    const panel = app.$(`${DIALOG} [role="tabpanel"]`)?.getBoundingClientRect()
+    expect(first && panel && first.right <= panel.left).toBe(true)
+    expect(first && second && second.top >= first.bottom).toBe(true)
   })
 
   it('schliesst mit Escape und gibt den Fokus dem Regler-Symbol zurück', async () => {
@@ -93,35 +101,149 @@ describe('Einstellungen öffnen und schliessen', () => {
     expect(app.$(DIALOG)).toBeNull()
   })
 
-  it('wechselt die Lasche mit den Pfeiltasten', async () => {
+  it('wechselt den Abschnitt mit den Pfeiltasten nach unten und oben', async () => {
     await opened()
     app.$(`${DIALOG} [role="tab"]`)?.focus()
-    await press('ArrowRight')
-    expect(document.activeElement?.textContent).toBe('Change-Log')
+    await press('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Ansichten')
     expect(document.activeElement?.getAttribute('aria-selected')).toBe('true')
-    await press('ArrowLeft')
-    await press('ArrowLeft')
+    await press('ArrowUp')
+    await press('ArrowUp')
     expect(document.activeElement?.textContent).toBe('Über')
   })
 })
 
-describe('Lasche «Allgemein»', () => {
-  it('zeigt die Zeilen im Wortlaut des Entwurfs', async () => {
+describe('Einstellungen durchsuchen', () => {
+  const type = async (text: string) => {
+    const field = app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)
+    if (!field) throw new Error('Suchfeld fehlt')
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+  }
+  const found = () => app.$$(`${DIALOG} [role="tabpanel"] .row .rl`).map((row) => row.textContent)
+
+  it('hat über den Abschnitten ein Suchfeld mit Namen', async () => {
     await opened()
-    expect(app.$$(`${DIALOG} .row .rl`).map((row) => row.textContent)).toEqual([
-      'Erinnerung: Standard-Vorlauf',
-      'Neuer Termin beginnt',
-      'Neue Aufgabe beginnt',
+    const field = app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)
+    expect(field?.getAttribute('aria-label')).toBe('Einstellungen durchsuchen')
+    expect(field?.placeholder).toBe('Einstellungen durchsuchen')
+    const tab = app.$(`${DIALOG} [role="tab"]`)?.getBoundingClientRect()
+    expect(tab && field && field.getBoundingClientRect().bottom <= tab.top).toBe(true)
+  })
+
+  it('zeigt die Treffer aus allen Abschnitten, die besten zuoberst, je mit ihrem Abschnitt', async () => {
+    await opened()
+    await type('start')
+    expect(found()).toEqual(['Startbereich', 'Startansicht'])
+    expect(app.$$(`${DIALOG} [role="tabpanel"] h3`).map((head) => head.textContent)).toEqual([
+      'Allgemein',
+    ])
+  })
+
+  it('sucht unscharf: Tippfehler bei Umlauten und ausgelassene Zeichen stören nicht', async () => {
+    await opened()
+    await type('ruckgangig')
+    expect(found()).toEqual(['Meldung mit «Rückgängig»: Anzeigedauer'])
+    await type('datfrm')
+    expect(found()).toEqual(['Zeit finden: Datumsformat der Tabelle'])
+  })
+
+  it('findet eine Zeile auch über das, was sie zur Wahl stellt, und über ihren Abschnitt', async () => {
+    await opened()
+    await type('tagesspalten')
+    expect(found()).toContain('Startansicht')
+    await type('zeit finden dauer')
+    expect(found()).toEqual(['Zeit finden: Standard-Dauer'])
+  })
+
+  it('eine gefundene Zeile lässt sich gleich ändern', async () => {
+    await opened()
+    await type('startansicht')
+    await choose('startView', 'Monat')
+    expect(app.settings().startView).toBe('month')
+  })
+
+  it('nennt die Abschnitte ohne eigene Zeilen als Treffer zum Öffnen', async () => {
+    await opened()
+    await type('change')
+    expect(found()).toEqual([])
+    await app.click(`${DIALOG} [role="tabpanel"] [data-open="changelog"]`)
+    expect(app.$(`${DIALOG} [role="tab"][aria-selected="true"]`)?.textContent).toBe('Change-Log')
+    expect(app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)?.value).toBe('')
+  })
+
+  it('sagt es, wenn nichts passt, und zeigt nach dem Leeren wieder den Abschnitt', async () => {
+    await opened()
+    await type('xyzxyz')
+    expect(app.text(`${DIALOG} [role="tabpanel"]`)).toBe('Dazu gibt es keine Einstellung.')
+    await type('')
+    expect(found()).toEqual([
+      'Startbereich',
+      'Startansicht',
+      'Meldung mit «Rückgängig»: Anzeigedauer',
+    ])
+  })
+
+  it('ein Klick auf einen Abschnitt beendet die Suche', async () => {
+    await opened()
+    await type('start')
+    await openTab('Zeit finden')
+    expect(app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)?.value).toBe('')
+    expect(found()).toEqual([
       'Zeit finden: Standard-Dauer',
       'Zeit finden: Tag von',
       'Zeit finden: Datumsformat der Tabelle',
+    ])
+  })
+})
+
+describe('Die Abschnitte von Linus-Kalender', () => {
+  const rows = () => app.$$(`${DIALOG} .row .rl`).map((row) => row.textContent)
+
+  it('«Allgemein»: Start, Meldung und der Schalter der Übernahme', async () => {
+    await opened()
+    expect(rows()).toEqual([
       'Startbereich',
       'Startansicht',
-      'Auszug der Mail je Kalender',
+      'Meldung mit «Rückgängig»: Anzeigedauer',
+    ])
+    expect(app.$(`${DIALOG} [data-row="show-old"]`)).not.toBeNull()
+  })
+
+  it('«Ansichten»: Farbe für heute, Erledigte, Aufgaben', async () => {
+    await opened()
+    await openTab('Ansichten')
+    expect(rows()).toEqual([
+      'Heutiger Tag: eigene Farbe',
+      'Erledigte Aufgaben in den Ansichten zeigen',
+      'Aufgaben in Woche, Tagesspalten und Monat zeigen',
+    ])
+  })
+
+  it('«Neue Einträge»: Erinnerung und Startzeiten im Wortlaut des Entwurfs', async () => {
+    await opened()
+    await openTab('Neue Einträge')
+    expect(rows()).toEqual([
+      'Erinnerung: Standard-Vorlauf',
+      'Neuer Termin beginnt',
+      'Neue Aufgabe beginnt',
     ])
     expect(app.text(`${DIALOG} .hint`)).toBe(
       'Die Startzeiten gelten auch, wenn du einen Eintrag ohne Uhrzeit auf einen Tag ziehst. Der Standardkalender steht links unter «Neue Einträge landen in».',
     )
+  })
+
+  it('«Zeit finden» und «Aus der Mail»', async () => {
+    await opened()
+    await openTab('Zeit finden')
+    expect(rows()).toEqual([
+      'Zeit finden: Standard-Dauer',
+      'Zeit finden: Tag von',
+      'Zeit finden: Datumsformat der Tabelle',
+    ])
+    await openTab('Aus der Mail')
+    expect(rows()).toEqual(['Auszug der Mail je Kalender'])
   })
 
   it('zeigt, was gilt', async () => {
@@ -137,43 +259,53 @@ describe('Lasche «Allgemein»', () => {
         startView: 'month',
       },
     })
+    expect(shown('startArea')).toBe('Heute')
+    expect(shown('startView')).toBe('Monat')
+    await openTab('Neue Einträge')
     expect(shown('defaultReminder')).toBe('15 Minuten vorher')
     expect(shown('newEventStart')).toBe('09:00')
     expect(shown('newTaskStart')).toBe('Ganztägig')
+    await openTab('Zeit finden')
     expect(shown('findTimeDuration')).toBe('30 Min')
     expect(shown('findTimeFrom')).toBe('07:00')
     expect(shown('findTimeTo')).toBe('19:00')
-    expect(shown('startArea')).toBe('Heute')
-    expect(shown('startView')).toBe('Monat')
   })
 
   it('ohne eigene Wahl: Erinnerung 30 Minuten vorher (V141), Termin ganztägig, Aufgabe um 08:00', async () => {
     await opened()
+    await openTab('Neue Einträge')
     expect(shown('defaultReminder')).toBe('30 Minuten vorher')
     expect(shown('newEventStart')).toBe('Ganztägig')
     expect(shown('newTaskStart')).toBe('08:00')
+    await openTab('Zeit finden')
     expect(shown('findTimeDuration')).toBe('1 h')
   })
 
-  it('bietet vier Datumsformate für die Tabelle; die Beispiele zeigen den heutigen Tag (V156)', async () => {
+  it('bietet fünf Datumsformate für die Tabelle; die Beispiele zeigen den heutigen Tag (V156)', async () => {
     await opened()
+    await openTab('Zeit finden')
     const options = [...(select('findTimeDateFormat')?.options ?? [])]
 
     expect(options.map((option) => option.textContent)).toEqual([
       'Di. 12. Januar 2027',
       'Dienstag, 12. Januar 2027',
+      'Dienstag, 12.01.2027',
       'Di. 12.01.2027',
       '12.01.2027',
     ])
     expect(shown('findTimeDateFormat')).toBe('Di. 12. Januar 2027')
 
-    await choose('findTimeDateFormat', '12.01.2027')
+    await choose('findTimeDateFormat', 'Dienstag, 12.01.2027')
 
-    expect(app.settings().findTimeDateFormat).toBe('numeric')
+    expect(app.settings().findTimeDateFormat).toBe('longNumeric')
   })
 
   it('jede Änderung gilt sofort', async () => {
     await opened()
+    await choose('startArea', 'Zeit finden')
+    await choose('startView', 'Tagesspalten')
+    expect(app.settings()).toMatchObject({ startArea: 'findTime', startView: 'dayColumns' })
+    await openTab('Neue Einträge')
     await choose('defaultReminder', '30 Minuten vorher')
     expect(app.settings().defaultReminder).toBe(30)
     await choose('defaultReminder', 'Keine')
@@ -182,14 +314,12 @@ describe('Lasche «Allgemein»', () => {
     expect(app.settings().newEventStart).toBe(600)
     await choose('newTaskStart', 'Ganztägig')
     expect(app.settings().newTaskStart).toBe('allDay')
+    await openTab('Zeit finden')
     await choose('findTimeDuration', '45 Min')
     expect(app.settings().findTimeDuration).toBe(45)
     await choose('findTimeFrom', '06:00')
     await choose('findTimeTo', '20:00')
     expect(app.settings()).toMatchObject({ findTimeFrom: 360, findTimeTo: 1200 })
-    await choose('startArea', 'Zeit finden')
-    await choose('startView', 'Tagesspalten')
-    expect(app.settings()).toMatchObject({ startArea: 'findTime', startView: 'dayColumns' })
     // Der Dialog bleibt offen, und der gezeigte Bereich wechselt nicht mitten in der Arbeit
     expect(app.$(DIALOG)).not.toBeNull()
     expect(app.$('main.area')?.dataset.area).toBe('plan')
@@ -197,20 +327,88 @@ describe('Lasche «Allgemein»', () => {
 
   it('ein neuer Termin beginnt danach zur gewählten Zeit', async () => {
     await opened()
+    await openTab('Neue Einträge')
     await choose('newEventStart', '10:00')
     await press('Escape')
     await app.click('.tb [data-act="new-event"]')
     expect(app.$<HTMLInputElement>('.panel [data-f="startTime"]')?.value).toBe('10:00')
   })
 
-  it('jedes Auswahlfeld hat einen Namen für die Sprachausgabe', async () => {
+  it('jedes Feld hat in jedem Abschnitt einen Namen für die Sprachausgabe', async () => {
     await opened()
-    const names = app
-      .$$<HTMLSelectElement>(`${DIALOG} select`)
-      .map((field) => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? '')
+    const names: string[] = []
+    for (const label of ['Allgemein', 'Ansichten', 'Neue Einträge', 'Zeit finden']) {
+      await openTab(label)
+      names.push(
+        ...app
+          .$$<HTMLSelectElement | HTMLInputElement>(
+            `${DIALOG} [role="tabpanel"] :is(select, input)`,
+          )
+          .map((field) => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? ''),
+      )
+    }
     expect(names.every((name) => name.length > 0)).toBe(true)
     expect(names).toContain('Tag beginnt')
     expect(names).toContain('Tag endet')
+    expect(names).toContain('Farbe für den heutigen Tag')
+  })
+})
+
+describe('Neue Zeilen der Einstellungen', () => {
+  it('Startansicht: «Letzte geöffnete Ansicht» steht zur Wahl', async () => {
+    await opened()
+    expect([...(select('startView')?.options ?? [])].map((option) => option.textContent)).toEqual([
+      'Tagesspalten',
+      'Woche',
+      'Monat',
+      'Letzte geöffnete Ansicht',
+    ])
+    await choose('startView', 'Letzte geöffnete Ansicht')
+    expect(app.settings().startView).toBe('last')
+  })
+
+  it('Anzeigedauer der Meldung: fünf Sekunden ist die Vorgabe', async () => {
+    await opened()
+    expect(shown('toastSeconds')).toBe('5 Sekunden')
+    expect(
+      [...(select('toastSeconds')?.options ?? [])].map((option) => option.textContent),
+    ).toEqual([
+      '3 Sekunden',
+      '5 Sekunden',
+      '7 Sekunden',
+      '10 Sekunden',
+      '15 Sekunden',
+      '30 Sekunden',
+    ])
+    await choose('toastSeconds', '10 Sekunden')
+    expect(app.settings().toastSeconds).toBe(10)
+  })
+
+  it('Farbe für heute: wählen und wieder auf die Vorgabe stellen', async () => {
+    await opened()
+    await openTab('Ansichten')
+    const color = app.$<HTMLInputElement>(`${DIALOG} input[type="color"]`)
+    const reset = () => app.$<HTMLButtonElement>(`${DIALOG} [data-act="today-color-reset"]`)
+    expect(reset()?.disabled).toBe(true)
+    if (!color) throw new Error('Farbfeld fehlt')
+    color.value = '#ffe08a'
+    color.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+    expect(app.settings().todayColor).toBe('#ffe08a')
+    expect(reset()?.textContent).toBe('Wie vorgegeben')
+    await app.click(`${DIALOG} [data-act="today-color-reset"]`)
+    expect(app.settings().todayColor).toBeNull()
+  })
+
+  it('Erledigte und Aufgaben in den Ansichten: zwei Haken', async () => {
+    await opened()
+    await openTab('Ansichten')
+    const box = (key: string) => app.$<HTMLInputElement>(`${DIALOG} input[data-k="${key}"]`)
+    expect(box('completedShown')?.checked).toBe(false)
+    expect(box('tasksInViews')?.checked).toBe(true)
+    await app.click(`${DIALOG} input[data-k="completedShown"]`)
+    await app.click(`${DIALOG} input[data-k="tasksInViews"]`)
+    expect(app.settings()).toMatchObject({ completedShown: true, tasksInViews: false })
   })
 })
 
@@ -233,7 +431,10 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
   }
 
   it('zeigt je beschreibbarem Kalender auf einem Server eine Auswahl', async () => {
-    await opened({ calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } })
+    await opened(
+      { calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } },
+      'Aus der Mail',
+    )
 
     expect(
       app
@@ -252,7 +453,10 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
   })
 
   it('merkt sich die Wahl sofort und fragt wieder, wenn sie zurückgestellt wird', async () => {
-    await opened({ calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } })
+    await opened(
+      { calendars: calendars(), settings: { excerptLevels: { team: 'headers' } } },
+      'Aus der Mail',
+    )
 
     await chooseExcerpt('cloud', 'Nur der Verweis auf die Mail')
     expect(app.settings().excerptLevels).toEqual({ team: 'headers', cloud: 'link' })
@@ -262,7 +466,7 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
   })
 
   it('sagt ohne Kalender auf einem Server, dass lokal immer der ganze Text steht', async () => {
-    await opened()
+    await opened({}, 'Aus der Mail')
 
     expect(app.$(`${DIALOG} select[data-excerpt]`)).toBeNull()
     expect(app.text(`${DIALOG} [data-row="excerpt"] .rc`)).toBe(
@@ -400,12 +604,11 @@ describe('Dialog in einem niedrigen Fenster (V198)', () => {
   // sonst den rechten Rand der Auswahlfelder zu
   it('lässt rechts Platz für den Rollbalken, damit er nichts zudeckt', async () => {
     const before = { width: window.innerWidth, height: window.innerHeight }
-    await page.viewport(1320, 650)
+    await page.viewport(1320, 280)
     try {
-      await opened({ width: 1320, height: 650 })
+      await opened({ width: 1320, height: 280 })
       const panel = app.$<HTMLElement>(`${DIALOG} .tabp`) as HTMLElement
       const edge = panel.getBoundingClientRect().right
-      const tabs = app.$<HTMLElement>(`${DIALOG} .tabs`)?.getBoundingClientRect().right ?? 0
 
       const covered = app
         .$$<HTMLElement>(`${DIALOG} .tabp select, ${DIALOG} .tabp .rc, ${DIALOG} .tabp .sub`)
@@ -414,8 +617,6 @@ describe('Dialog in einem niedrigen Fenster (V198)', () => {
 
       expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight)
       expect(covered).toEqual([])
-      // Der Inhalt endet weiterhin bündig mit der Zeile der Laschen
-      expect(edge).toBeGreaterThan(tabs)
       expect(edge).toBeLessThan((app.$(DIALOG) as HTMLElement).getBoundingClientRect().right)
     } finally {
       await page.viewport(before.width, before.height)

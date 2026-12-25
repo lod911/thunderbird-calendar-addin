@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AREAS, DEFAULT_SETTINGS, parseSettings } from './settings'
+import { AREAS, DEFAULT_SETTINGS, firstView, parseSettings, TOAST_SECONDS } from './settings'
 
 describe('Einstellungen', () => {
   it('führt die Bereiche in der Reihenfolge Planen, Zeit finden, Heute', () => {
@@ -135,6 +135,48 @@ describe('Einstellungen', () => {
     expect(DEFAULT_SETTINGS.takeoverNoticed).toBe(false)
     expect(parseSettings({ takeoverNoticed: true }).takeoverNoticed).toBe(true)
     expect(parseSettings({ takeoverNoticed: 1 }).takeoverNoticed).toBe(false)
+  })
+
+  it('kann mit der zuletzt geöffneten Ansicht starten und merkt sich diese', () => {
+    expect(DEFAULT_SETTINGS.lastView).toBe('week')
+    expect(parseSettings({ startView: 'last', lastView: 'month' })).toMatchObject({
+      startView: 'last',
+      lastView: 'month',
+    })
+    expect(parseSettings({ lastView: 'last' }).lastView).toBe('week')
+    expect(firstView(parseSettings({ startView: 'last', lastView: 'dayColumns' }))).toBe(
+      'dayColumns',
+    )
+    expect(firstView(parseSettings({ startView: 'month', lastView: 'dayColumns' }))).toBe('month')
+  })
+
+  it('zeigt eine Meldung fünf Sekunden, solange nichts anderes gewählt ist', () => {
+    expect(DEFAULT_SETTINGS.toastSeconds).toBe(5)
+    expect(parseSettings({ toastSeconds: 10 }).toastSeconds).toBe(10)
+    expect(parseSettings({ toastSeconds: 4 }).toastSeconds).toBe(5)
+    expect(parseSettings({ toastSeconds: '7' }).toastSeconds).toBe(5)
+    expect(TOAST_SECONDS).toContain(7)
+  })
+
+  it('hinterlegt den heutigen Tag nur mit einer gültigen eigenen Farbe', () => {
+    expect(DEFAULT_SETTINGS.todayColor).toBeNull()
+    expect(parseSettings({ todayColor: '#FFE08A' }).todayColor).toBe('#ffe08a')
+    expect(parseSettings({ todayColor: 'gelb' }).todayColor).toBeNull()
+    expect(parseSettings({ todayColor: '#fff' }).todayColor).toBeNull()
+  })
+
+  it('blendet erledigte Aufgaben in den Ansichten aus, solange nichts anderes gewählt ist', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({
+      completedShown: false,
+      tasksInViews: true,
+      taskListShown: true,
+    })
+    expect(
+      parseSettings({ completedShown: true, tasksInViews: false, taskListShown: false }),
+    ).toMatchObject({ completedShown: true, tasksInViews: false, taskListShown: false })
+    expect(parseSettings({ completedShown: 1, tasksInViews: 0, taskListShown: 'nein' })).toEqual(
+      DEFAULT_SETTINGS,
+    )
   })
 
   it('übergeht unbekannte Stufen: Dort wird wieder gefragt', () => {

@@ -21,7 +21,7 @@ import {
   switched,
 } from '../../core/layout/plan-position'
 import { applyPick, type PickView } from '../../core/pick/pick'
-import { type Area, VIEWS, type View } from '../../core/settings/settings'
+import { type Area, firstView, VIEWS, type View } from '../../core/settings/settings'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { useActions } from '../actions'
@@ -65,11 +65,21 @@ interface Picking {
 const WHEEL_STEP_PX = 50
 
 export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Props) {
-  const { store, settings, now } = useApp()
+  const { store, settings, updateSettings, now } = useApp()
   const nowMs = useNow(now)
   const [position, setPosition] = useState<PlanPosition>(() =>
-    positionAt(settings.startView, startDayMs ?? now()),
+    positionAt(firstView(settings), startDayMs ?? now()),
   )
+  // Für die Startansicht «Letzte geöffnete Ansicht». Erst nach dem Zeichnen: Die geänderten
+  // Einstellungen zeichnen alles neu, und das darf nicht mitten im Zeichnen beginnen.
+  useEffect(() => {
+    if (position.view === settings.lastView) return
+    let isCurrent = true
+    queueMicrotask(() => isCurrent && updateSettings({ lastView: position.view }))
+    return () => {
+      isCurrent = false
+    }
+  }, [position.view])
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [todayAsked, setTodayAsked] = useState(0)
   useEffect(() => {

@@ -7,6 +7,8 @@ import {
   type DefaultStart,
   FIND_TIME_DURATIONS,
   REMINDER_MINUTES,
+  type StartView,
+  TOAST_SECONDS,
   VIEWS,
   type View,
 } from './settings'
@@ -59,3 +61,13 @@ export const areaChoices = (t: Translate): Choice<Area>[] =>
 
 export const viewChoices = (t: Translate): Choice<View>[] =>
   VIEWS.map((value) => ({ value, label: t(VIEW_LABELS[value]) }))
+
+/** «Startansicht»: eine der Ansichten, oder die zuletzt geöffnete */
+export const startViewChoices = (t: Translate): Choice<StartView>[] => [
+  ...viewChoices(t),
+  { value: 'last', label: t('settingsStartViewLast') },
+]
+
+/** «Meldung mit Rückgängig: Anzeigedauer» */
+export const toastChoices = (t: Translate): Choice<number>[] =>
+  TOAST_SECONDS.map((value) => ({ value, label: t('settingsSeconds', value) }))

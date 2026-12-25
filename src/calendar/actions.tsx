@@ -67,12 +67,11 @@ export const usePendingKey = (): string | null => {
   return pending ? itemKey(pending) : null
 }
 
-const TOAST_MS = 7000
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 export function ActionsProvider({ children }: { children: ComponentChildren }) {
-  const { store } = useApp()
+  const { store, settings } = useApp()
   const [toastState, setToast] = useState<ToastState | null>(null)
   const [pending, setPending] = useState<Item | null>(null)
   const [asked, setAsked] = useState<{
@@ -92,12 +91,13 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     })
   }, [])
 
-  // Eine Meldung verschwindet nach sieben Sekunden; ein Fehler bleibt, bis der User ihn schliesst
+  // Eine Meldung verschwindet nach der eingestellten Zeit; ein Fehler bleibt, bis er geschlossen wird
+  const toastMs = settings.toastSeconds * 1000
   useEffect(() => {
     if (!toastState || toastState.isError) return
-    const timer = setTimeout(() => setToast(null), TOAST_MS)
+    const timer = setTimeout(() => setToast(null), toastMs)
     return () => clearTimeout(timer)
-  }, [toastState])
+  }, [toastState, toastMs])
 
   const ask = useCallback(
     (question: Question) =>

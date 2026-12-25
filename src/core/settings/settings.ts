@@ -12,9 +12,28 @@ export type View = (typeof VIEWS)[number]
 export const MIN_MINI_MONTHS = 1
 export const MAX_MINI_MONTHS = 4
 
+/** Die Startansicht: eine feste, oder die zuletzt geöffnete */
+export const START_VIEWS = [...VIEWS, 'last'] as const
+export type StartView = (typeof START_VIEWS)[number]
+
+/** So viele Sekunden bleibt eine Meldung mit «Rückgängig» stehen; zur Wahl */
+export const TOAST_SECONDS: readonly number[] = [3, 5, 7, 10, 15, 30]
+
 export interface Settings {
   startArea: Area
-  startView: View
+  startView: StartView
+  /** Die zuletzt geöffnete Ansicht im Bereich Planen */
+  lastView: View
+  /** Anzeigedauer einer Meldung, in Sekunden */
+  toastSeconds: number
+  /** Eigene Farbe für den heutigen Tag (`#rrggbb`); `null`: wie vom Schema vorgegeben */
+  todayColor: string | null
+  /** Erledigte Aufgaben erscheinen auch in den Ansichten */
+  completedShown: boolean
+  /** Aufgaben stehen in Woche, Tagesspalten und Monat; sonst nur in der Aufgabenliste */
+  tasksInViews: boolean
+  /** Die Aufgabenliste rechts im Bereich Planen ist aufgeklappt */
+  taskListShown: boolean
   sidebarShown: boolean
   /** Wie viele Monate die Monatsleiste zeigt */
   miniMonths: number
@@ -66,6 +85,12 @@ export const REMINDER_MINUTES: readonly number[] = [0, 5, 15, 30, 60, 1440]
 export const DEFAULT_SETTINGS: Settings = {
   startArea: 'plan',
   startView: 'week',
+  lastView: 'week',
+  toastSeconds: 5,
+  todayColor: null,
+  completedShown: false,
+  tasksInViews: true,
+  taskListShown: true,
   sidebarShown: true,
   miniMonths: 2,
   hiddenCalendarIds: [],
@@ -106,13 +131,31 @@ function findWindow(from: unknown, to: unknown): Pick<Settings, 'findTimeFrom' |
     : { findTimeFrom: DEFAULT_SETTINGS.findTimeFrom, findTimeTo: DEFAULT_SETTINGS.findTimeTo }
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+
+/** Die Ansicht, mit der der Bereich Planen beginnt */
+export const firstView = ({ startView, lastView }: Settings): View =>
+  startView === 'last' ? lastView : startView
+
 /** Prüft gespeicherte Werte; Unbekanntes fällt auf den Standard zurück. */
 export function parseSettings(value: unknown): Settings {
   const stored =
     typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
   return {
     startArea: oneOf(AREAS, stored.startArea, DEFAULT_SETTINGS.startArea),
-    startView: oneOf(VIEWS, stored.startView, DEFAULT_SETTINGS.startView),
+    startView: oneOf(START_VIEWS, stored.startView, DEFAULT_SETTINGS.startView),
+    lastView: oneOf(VIEWS, stored.lastView, DEFAULT_SETTINGS.lastView),
+    toastSeconds: TOAST_SECONDS.includes(stored.toastSeconds as number)
+      ? (stored.toastSeconds as number)
+      : DEFAULT_SETTINGS.toastSeconds,
+    todayColor:
+      typeof stored.todayColor === 'string' && HEX_COLOR.test(stored.todayColor)
+        ? stored.todayColor.toLowerCase()
+        : null,
+    completedShown: stored.completedShown === true,
+    // Nur ein ausdrückliches «nein» blendet aus
+    tasksInViews: stored.tasksInViews !== false,
+    taskListShown: stored.taskListShown !== false,
     sidebarShown:
       typeof stored.sidebarShown === 'boolean'
         ? stored.sidebarShown

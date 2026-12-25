@@ -11,6 +11,7 @@ import {
   type RecentQuick,
   shownRecents,
 } from '../quick/quick'
+import { sortedByRank } from '../search/fuzzy'
 import type { Area } from '../settings/settings'
 import { quickShiftMinute } from '../shift/quick-shift'
 import { SHIFT_KEYS, type ShiftKey } from '../shift/shift'
@@ -152,11 +153,9 @@ export function commandList(target: CommandTarget, context: DraftContext, t: Tra
   return [...own, ...generalCommands(t)]
 }
 
-/** Gross und klein zählen nicht; mehrere Wörter müssen alle vorkommen, in beliebiger Reihenfolge */
-export function matchingCommands(list: Command[], query: string): Command[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return list.filter((command) => {
-    const label = command.label.toLowerCase()
-    return words.every((word) => label.includes(word))
-  })
-}
+/**
+ * Unscharf gesucht: Gross, klein und Akzente zählen nicht; mehrere Wörter müssen alle vorkommen,
+ * in beliebiger Reihenfolge. Die besten Treffer stehen zuoberst.
+ */
+export const matchingCommands = (list: Command[], query: string): Command[] =>
+  sortedByRank(list, query, (command) => [command.label])
