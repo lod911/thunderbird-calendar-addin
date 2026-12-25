@@ -210,8 +210,8 @@ describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
       reply: { messageId: INVITATION.messageId, sender: 'Rita Beispiel', subject: 'Workshop' },
       at: Date.now(),
     })
-    await client.waitForElements('.zs .ctx')
-    expect(await client.texts('.zs .ctx .what')).toEqual([
+    await client.waitForElements('.zs .bez')
+    expect(await client.texts('.zs .bez .what')).toEqual([
       'Antwort an Rita Beispiel · Re: Workshop',
     ])
     expect(await client.values('.tb select[data-act="duration"]')).toEqual(['45'])
@@ -231,9 +231,9 @@ describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
   })
 
   it('löst den Bezug mit dem Kreuz', async () => {
-    await client.click('.zs .ctx [aria-label="Bezug zur Einladung lösen"]')
+    await client.click('.zs .bez [aria-label="Bezug zur Einladung lösen"]')
 
-    await client.waitFor('Bezug gelöst', async () => (await client.texts('.zs .ctx')).length === 0)
+    await client.waitFor('Bezug gelöst', async () => (await client.texts('.zs .bez')).length === 0)
     expect(await client.texts('.zs [data-act="insert"]')).toEqual([
       'Als Tabelle in eine neue Mail einfügen',
     ])

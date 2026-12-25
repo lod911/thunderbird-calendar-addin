@@ -6,7 +6,7 @@
 // (tests/build/editor-module.test.ts).
 
 /** Stand des Bausteins; steigt mit jeder Änderung, die ein anderes Add-in betrifft */
-export const EDITOR_MODULE_VERSION = '1.1.0'
+export const EDITOR_MODULE_VERSION = '1.2.0'
 
 export { cleanClipboardHtml } from './editing/clipboard'
 export { firstCaretPoint } from './editing/delete-range'

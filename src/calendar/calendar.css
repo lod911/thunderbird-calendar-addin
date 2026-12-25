@@ -2340,7 +2340,7 @@ button.gap:focus-visible {
 }
 
 /* Die Einladung, auf welche die Tabelle antwortet */
-.zs .ctx {
+.zs .bez {
   display: flex;
   justify-content: space-between;
   align-items: center;

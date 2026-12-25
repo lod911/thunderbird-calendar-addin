@@ -4,7 +4,7 @@ import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Item } from '../core/calendar/types'
 import type { CommandRun, CommandTarget } from '../core/commands/commands'
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
-import type { FindRequest, ReplyTarget } from '../core/find-time/request'
+import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
 import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
@@ -275,6 +275,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
     durationMinutes: shell.settings.findTimeDuration,
     slots: [],
     reply: null,
+    editor: null,
   }))
   useEffect(() => {
     if (!shown) return
@@ -292,6 +293,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
     startMs: number | null,
     durationMinutes: number | null,
     reply: ReplyTarget | null,
+    editor: EditorTarget | null = null,
   ) => {
     setFind((current) => ({
       ...current,
@@ -302,12 +304,15 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
         shell.settings.findTimeDuration,
       ),
       reply,
+      editor,
     }))
     changeArea('findTime')
   }
   // Nur ein neuer Wunsch führt hin
   useEffect(() => {
-    if (findRequest) openFind(findRequest.startMs, findRequest.durationMinutes, findRequest.reply)
+    if (!findRequest) return
+    const { startMs, durationMinutes, reply, editor = null } = findRequest
+    openFind(startMs, durationMinutes, reply, editor)
   }, [findRequest])
   const areas: AreaServices = {
     findTime: (startMs, durationMinutes) => openFind(startMs, durationMinutes, null),

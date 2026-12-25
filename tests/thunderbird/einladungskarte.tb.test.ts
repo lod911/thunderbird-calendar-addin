@@ -251,7 +251,7 @@ describe('Antworten auf der Karte (V146, V147)', () => {
     await client.cardPress('find-time')
 
     await client.waitFor('Kalender-Tab vorn', () => client.isCalendarTabShown())
-    expect(await client.waitForElements('.zs .ctx')).toEqual([
+    expect(await client.waitForElements('.zs .bez')).toEqual([
       expect.stringContaining('Antwort an Rita Beispiel'),
     ])
     expect(await client.sentInvitations()).toEqual([])

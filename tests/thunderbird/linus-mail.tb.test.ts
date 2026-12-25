@@ -142,7 +142,7 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     await client.showMail('Workshop')
     await client.waitForCard()
     await client.cardPress('find-time')
-    await client.waitForElements('.zs .ctx')
+    await client.waitForElements('.zs .bez')
     expect(await client.texts('.zs [data-act="insert"]')).toEqual([
       'Als Tabelle in die Antwort einfügen',
     ])
@@ -223,6 +223,70 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     )
     // Genau eine Antwort: Linus-Mail hat übernommen, der Kalender hat nicht selbst noch eine geöffnet
     expect(await client.composeWindows()).toMatchObject([{ subject: 'Re: Workshop' }])
+    await closeAll()
+  })
+
+  it('öffnet «Zeit finden» aus der Mail im Editor und fügt die Tabelle dort ein (K8.9)', async () => {
+    await client.showMail('Workshop')
+    await client.pressCommandsShortcut()
+    await client.waitFor('Fenster bei der Mail', () => client.isMailWindowOpen())
+    await client.inMailWindow(() => client.waitForElements('.pal [role="option"]'))
+    await client.inMailWindow(() =>
+      client.page(
+        `[...content.document.querySelectorAll('.pal [role="option"]')]
+          .find((entry) => entry.firstChild.textContent === 'Antworten').click();`,
+      ),
+    )
+    await client.waitFor(
+      'Editor von Linus-Mail',
+      () =>
+        client
+          .inPopup(EDITOR, () =>
+            client.page<boolean>(
+              `return content.document.querySelector('[contenteditable="true"]') !== null &&
+                 content.document.querySelector('[data-command="view.palette"]') !== null;`,
+            ),
+          )
+          .catch(() => false),
+      30_000,
+    )
+
+    // Im Editor: der Befehl aus der Palette
+    await client.inPopup(EDITOR, () =>
+      client.page(
+        `content.document.querySelector('[data-command="view.palette"]').click();
+         await new Promise((r) => setTimeout(r, 300));
+         const input = content.document.querySelector('.palette input');
+         input.value = 'Zeit finden';
+         input.dispatchEvent(new content.Event('input', { bubbles: true }));
+         await new Promise((r) => setTimeout(r, 300));
+         content.document.querySelector('.palette [data-command="insert.findTime"]').click();`,
+      ),
+    )
+
+    // Der Kalender-Tab zeigt «Zeit finden» mit dem Bezug zur offenen Mail
+    await client.waitForElements('.zs .bez')
+    expect((await client.texts('.zs .bez')).join(' ')).toContain('Re: Workshop')
+    expect(await client.texts('.zs [data-act="insert"]')).toEqual([
+      'Als Tabelle in die offene Mail einfügen',
+    ])
+    await client.click('.tb [aria-label="Nächste Woche"]')
+    await client.waitForElements(column(thursday))
+    await client.pressAt(column(thursday), at(16))
+    await client.waitFor('Vorschlag um 16 Uhr', async () =>
+      (await client.texts('.zs ol li')).some((text) => text.includes('16:00')),
+    )
+    await client.screenshot('linus-mail-zeit-finden-offene-mail.png')
+
+    await client.click('.zs [data-act="insert"]')
+
+    const html = await editorHtml()
+    expect(html).toContain('<table')
+    expect(html).toContain('16:00–17:00 Uhr')
+    // Dieselbe Mail: Es ist keine zweite aufgegangen
+    expect(await client.composeWindows()).toMatchObject([{ subject: 'Re: Workshop' }])
+    expect((await client.popupUrls()).filter((url) => url.includes(EDITOR))).toHaveLength(1)
+    await client.screenshotPopup(EDITOR, 'linus-mail-tabelle-offene-mail.png')
     await closeAll()
   })
 

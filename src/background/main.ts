@@ -21,6 +21,7 @@ import {
   rememberTakeover,
   takeOver,
 } from '../platform/old-calendar'
+import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
 import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
@@ -49,6 +50,7 @@ import {
   replaceWindow,
   typeOfMenu,
 } from './mail-action'
+import { answerLinusMail, type MailBridgeApi } from './mail-bridge'
 import {
   hideQuickMenu,
   installQuickMenu,
@@ -274,6 +276,15 @@ compose.onAfterSend.addListener((tab, info) => {
 // Die Karte in der Mail fragt und wünscht; alles andere überhört das Hintergrundskript
 messenger.runtime.onMessage.addListener((request: unknown, sender) =>
   answerCard(invitation, request, sender.tab?.id),
+)
+// Linus-Mail fragt von aussen: «Zeit finden» für die Mail, die im Editor offen ist (K8.9)
+const mailBridge: MailBridgeApi = {
+  version: getAddonVersion,
+  requestFind,
+  now: () => Date.now(),
+}
+messenger.runtime.onMessageExternal.addListener((message: unknown, sender) =>
+  answerLinusMail(mailBridge, message, sender.id),
 )
 // Die Übernahme von Thunderbirds Kalender (V175 bis V182): Bei jedem Start des Hintergrunds gilt,
 // was in den Einstellungen steht; ein zweites Übernehmen ändert nichts. Was den alten Kalender

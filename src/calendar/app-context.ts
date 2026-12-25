@@ -41,6 +41,11 @@ export interface MailServices {
   /** Öffnet die Antwort an den Absender, mit der Tabelle über dem Zitat (V154) */
   replyWithTable(messageId: string, table: MailTable): Promise<MailOutcome>
   /**
+   * Setzt die Tabelle in die Mail, die im Linus-Editor in diesem Fenster offen ist (K8.9).
+   * «gone»: Das Fenster ist nicht mehr offen.
+   */
+  insertTable(windowId: number, table: MailTable): Promise<MailOutcome>
+  /**
    * Öffnet eine neue Mail, die die Aufgabe weitergibt (V170). «wartet auf …» entsteht erst, wenn
    * der User sie abschickt (V172).
    */

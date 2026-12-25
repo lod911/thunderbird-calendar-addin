@@ -113,6 +113,8 @@ export interface FakeMail extends MailServices {
   /** Die Tabellen, die in eine neue Mail bzw. in eine Antwort gekommen wären */
   composed: MailTable[]
   tableReplies: { messageId: string; table: MailTable }[]
+  /** Die Tabellen, die in eine offene Mail im Linus-Editor gekommen wären */
+  tableInserts: { windowId: number; table: MailTable }[]
   /** Die Aufgaben, für die eine Mail zum Zuweisen aufgegangen wäre */
   assigned: ({ id: string } & AssignRequest)[]
   /** Die Mail ist nirgends mehr vorhanden */
@@ -224,6 +226,12 @@ export async function renderApp({
     replyWithTable: async (messageId, table) => {
       const outcome = mailOutcome()
       if (outcome.status === 'done') mail.tableReplies.push({ messageId, table })
+      return outcome
+    },
+    tableInserts: [],
+    insertTable: async (windowId, table) => {
+      const outcome = mailOutcome()
+      if (outcome.status === 'done') mail.tableInserts.push({ windowId, table })
       return outcome
     },
     assigned: [],

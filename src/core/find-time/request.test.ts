@@ -34,6 +34,28 @@ describe('Wunsch «Andere Zeit vorschlagen» aus einer Einladung (V155)', () => 
   })
 })
 
+describe('Wunsch «Zeit finden» aus einer offenen Mail im Linus-Editor (K8.9)', () => {
+  const fromEditor = { ...request, reply: null, editor: { windowId: 12, subject: 'Offerte' } }
+
+  it('liest den Wunsch mit dem Fenster des Editors und dem Betreff der Mail', () => {
+    expect(parseFindRequest(fromEditor, NOW)).toEqual(fromEditor)
+  })
+
+  it('nimmt eine Mail ohne Betreff', () => {
+    const blank = { ...fromEditor, editor: { windowId: 12, subject: '' } }
+
+    expect(parseFindRequest(blank, NOW)?.editor).toEqual({ windowId: 12, subject: '' })
+  })
+
+  it.each([
+    ['Fenster als Text', { ...fromEditor, editor: { windowId: '12', subject: 'Offerte' } }],
+    ['ohne Betreff', { ...fromEditor, editor: { windowId: 12 } }],
+    ['kein Objekt', { ...fromEditor, editor: 12 }],
+  ])('verwirft Unbrauchbares: %s', (_name, value) => {
+    expect(parseFindRequest(value, NOW)).toBeNull()
+  })
+})
+
 describe('Betreff der Antwort', () => {
   it('stellt «Re: » voran', () => {
     expect(replySubject('Workshop')).toBe('Re: Workshop')

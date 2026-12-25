@@ -2,7 +2,7 @@
   "name": "Linus-Editor-Baustein",
   "source": "https://github.com/lod911/thunderbird-mail-addin",
   "path": "src/editor-module",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "files": 36,
-  "sha256": "ab3e4189966182cc7d51c5fa88bf088296bd934d5c59661d1919fb831dd14c2c"
+  "sha256": "e7e77f6599e4734db5c4be568b589bf042e1f6ebf9cde6c1269ba1d1969a7b72"
 }

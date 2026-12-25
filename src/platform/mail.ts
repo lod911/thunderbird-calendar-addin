@@ -23,6 +23,7 @@ import {
 import { parseShowRequest, type ShowArea, type ShowRequest } from '../core/mail/request'
 import { type MailHeader, type MailTextPart, mailSourceOf } from '../core/mail/source'
 import { getMessage } from './i18n'
+import { askLinusMail } from './mail-action'
 
 /** Was die Typen des Pakets noch nicht kennen */
 interface MailApi {
@@ -183,6 +184,19 @@ export const replyWithTable = (headerMessageId: string, table: MailTable): Promi
     const tab = await api().compose.beginReply(id, 'replyToSender')
     await insertTable(tab.id, table)
   })
+
+/**
+ * Setzt die Tabelle in die Mail, die im Linus-Editor offen ist, an die Schreibmarke (K8.9). Das
+ * Fenster des Editors antwortet selbst; ist es zu, antwortet niemand.
+ */
+export async function insertTableInEditor(
+  windowId: number,
+  table: MailTable,
+): Promise<MailOutcome> {
+  const message = { type: 'insertTable', editorWindowId: windowId, html: table.html }
+  const answer = await askLinusMail<{ inserted?: boolean }>(message)
+  return answer?.inserted ? MAIL_DONE : MAIL_GONE
+}
 
 const SHOW_KEY = 'showItem'
 const FIND_KEY = 'findRequest'

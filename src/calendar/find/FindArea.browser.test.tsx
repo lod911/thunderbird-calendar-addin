@@ -514,7 +514,7 @@ describe('«Andere Zeit vorschlagen» aus einer Einladung (V155)', () => {
     expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
     expect(app.text('.tb .ttl')).toBe('18.–24. Januar · KW 3')
     expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('90')
-    expect(app.text('.zs .ctx .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
+    expect(app.text('.zs .bez .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
   })
 
   it('fügt die Tabelle in die Antwort an den Absender ein', async () => {
@@ -545,9 +545,9 @@ describe('«Andere Zeit vorschlagen» aus einer Einladung (V155)', () => {
     await fromInvitation()
     await clickAt('2027-01-19', 10 * 60)
 
-    await app.click('.zs .ctx [aria-label="Bezug zur Einladung lösen"]')
+    await app.click('.zs .bez [aria-label="Bezug zur Einladung lösen"]')
 
-    expect(app.$('.zs .ctx')).toBeNull()
+    expect(app.$('.zs .bez')).toBeNull()
     expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in eine neue Mail einfügen')
     expect(app.text('.zs .draft .muted')).toBe('Neue Mail (Vorschau)')
   })
@@ -567,7 +567,101 @@ describe('«Andere Zeit vorschlagen» aus einer Einladung (V155)', () => {
     app = await renderApp()
     await app.findFor({ ...invitation, reply: { ...invitation.reply, subject: 'Re: Workshop' } })
 
-    expect(app.text('.zs .ctx .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
+    expect(app.text('.zs .bez .what')).toBe('Antwort an Rita Beispiel · Re: Workshop')
+  })
+})
+
+describe('«Zeit finden» aus einer offenen Mail im Linus-Editor (K8.9)', () => {
+  const wish = {
+    startMs: at(12, 9),
+    durationMinutes: null,
+    reply: null,
+    editor: { windowId: 12, subject: 'Offerte Umbau' },
+  }
+  const fromEditor = async () => {
+    app = await renderApp()
+    await app.findFor(wish)
+  }
+
+  it('öffnet «Zeit finden» in der laufenden Woche und nennt die offene Mail', async () => {
+    await fromEditor()
+
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
+    expect(app.text('.tb .ttl')).toBe('11.–17. Januar · KW 2')
+    expect(app.text('.zs .bez .what')).toBe('Für die offene Mail «Offerte Umbau» im Linus-Editor')
+  })
+
+  it('zeigt den Bezug in der Spalte, nicht schwebend über dem Text daneben', async () => {
+    await fromEditor()
+
+    const note = app.$('.zs .bez') as HTMLElement
+    const side = (app.$('.zs') as HTMLElement).getBoundingClientRect()
+    const box = note.getBoundingClientRect()
+    expect(getComputedStyle(note).position).toBe('static')
+    expect(box.left).toBeGreaterThanOrEqual(side.left)
+    expect(box.right).toBeLessThanOrEqual(side.right)
+  })
+
+  it('fügt die Tabelle in die offene Mail ein, nicht in eine neue', async () => {
+    await fromEditor()
+    await clickAt(TUESDAY, 10 * 60)
+
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in die offene Mail einfügen')
+    expect(app.text('.zs .draft .muted')).toBe('Offene Mail «Offerte Umbau» (Vorschau)')
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.mail.composed).toEqual([])
+    expect(app.mail.tableInserts.map((insert) => insert.windowId)).toEqual([12])
+    expect(app.mail.tableInserts[0]?.table.html).toContain('<table')
+    expect(app.$('.zs [data-note]')).toBeNull()
+  })
+
+  it('sagt, wenn die Mail im Editor nicht mehr offen ist, und bietet danach die neue Mail', async () => {
+    await fromEditor()
+    await clickAt(TUESDAY, 10 * 60)
+    app.mail.isGone = true
+
+    await app.click('.zs [data-act="insert"]')
+
+    expect(app.text('.zs [data-note="mail-gone"]')).toBe(
+      'Die Mail ist im Linus-Editor nicht mehr offen.',
+    )
+    expect(app.$('.zs .bez')).toBeNull()
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in eine neue Mail einfügen')
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:00–11:00'])
+  })
+
+  it('nennt eine Mail ohne Betreff', async () => {
+    app = await renderApp()
+    await app.findFor({ ...wish, editor: { windowId: 12, subject: ' ' } })
+
+    expect(app.text('.zs .bez .what')).toBe('Für die offene Mail «(ohne Betreff)» im Linus-Editor')
+  })
+
+  it('löst den Bezug mit dem Kreuz; dann geht die Tabelle in eine neue Mail', async () => {
+    await fromEditor()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await app.click('.zs .bez [aria-label="Bezug zur offenen Mail lösen"]')
+
+    expect(app.$('.zs .bez')).toBeNull()
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Tabelle in eine neue Mail einfügen')
+  })
+
+  it('ersetzt den Bezug zu einer Einladung', async () => {
+    app = await renderApp()
+    await app.findFor({
+      startMs: at(21, 13),
+      durationMinutes: 90,
+      reply: { messageId: 'einladung@example.com', sender: 'Rita Beispiel', subject: 'Workshop' },
+    })
+
+    await app.findFor(wish)
+
+    expect(app.$$('.zs .bez .what').map((entry) => entry.textContent)).toEqual([
+      'Für die offene Mail «Offerte Umbau» im Linus-Editor',
+    ])
   })
 })
 

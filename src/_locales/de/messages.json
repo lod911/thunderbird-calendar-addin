@@ -636,6 +636,11 @@
     "message": "Das Datumsformat wählst du in den Einstellungen unter «Allgemein»."
   },
   "findReplyDrop": { "message": "Bezug zur Einladung lösen" },
+  "findEditorFor": { "message": "Für die offene Mail «$1» im Linus-Editor" },
+  "findEditorDrop": { "message": "Bezug zur offenen Mail lösen" },
+  "findInsertEditor": { "message": "Als Tabelle in die offene Mail einfügen" },
+  "findPreviewEditor": { "message": "Offene Mail «$1» (Vorschau)" },
+  "findEditorGone": { "message": "Die Mail ist im Linus-Editor nicht mehr offen." },
   "mailComposeFailed": { "message": "Die neue Mail liess sich nicht öffnen. ($1)" },
   "mailNoSenderCompose": {
     "message": "Für eine neue Mail braucht es ein Mailkonto mit Absenderadresse."

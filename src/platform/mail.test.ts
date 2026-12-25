@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   composeTable,
   forwardMail,
+  insertTableInEditor,
   onFindRequest,
   openMail,
   replyToMail,
@@ -25,6 +26,7 @@ const api = {
   },
   messageDisplay: { open: vi.fn(async (..._args: unknown[]) => ({})) },
   calendarData: { hasSender: vi.fn(async () => true) },
+  runtime: { sendMessage: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined) },
 }
 
 beforeEach(() => vi.stubGlobal('messenger', api))
@@ -160,7 +162,7 @@ describe('Wunsch «Andere Zeit vorschlagen» an den Kalender-Tab (V155)', () => 
   it('meldet dem Kalender-Tab jeden neuen Wunsch, bis er sich abmeldet', async () => {
     withStorage()
     const seen: unknown[] = []
-    const stop = onFindRequest((request) => seen.push(request.reply.subject))
+    const stop = onFindRequest((request) => seen.push(request.reply?.subject))
     await Promise.resolve()
 
     await requestFind(wish)
@@ -254,5 +256,29 @@ describe('Tabelle aus «Zeit finden» in eine Mail (V154, V155)', () => {
     api.compose.beginNew.mockRejectedValueOnce(new Error('Fenster gestört'))
 
     expect(await composeTable(table)).toEqual({ status: 'failed', reason: 'Fenster gestört' })
+  })
+})
+
+describe('Tabelle in die offene Mail im Linus-Editor (K8.9)', () => {
+  const table = { html: '<table><tr><td>Di.</td></tr></table>', text: 'Di.' }
+
+  it('schickt die Tabelle an Linus-Mail, mit dem Fenster des Editors', async () => {
+    api.runtime.sendMessage.mockResolvedValueOnce({ inserted: true })
+
+    expect(await insertTableInEditor(12, table)).toEqual({ status: 'done' })
+
+    expect(api.runtime.sendMessage).toHaveBeenCalledExactlyOnceWith('mail-addin@lod911', {
+      type: 'insertTable',
+      editorWindowId: 12,
+      html: table.html,
+    })
+  })
+
+  it('meldet «nicht mehr offen», wenn kein Fenster antwortet oder Linus-Mail fehlt', async () => {
+    api.runtime.sendMessage.mockResolvedValueOnce(undefined)
+    expect(await insertTableInEditor(12, table)).toEqual({ status: 'gone' })
+
+    api.runtime.sendMessage.mockRejectedValueOnce(new Error('Could not establish connection'))
+    expect(await insertTableInEditor(12, table)).toEqual({ status: 'gone' })
   })
 })

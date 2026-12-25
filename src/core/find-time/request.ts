@@ -1,4 +1,5 @@
-// Der Weg von der Einladung in der Mail in den Bereich «Zeit finden» (V155).
+// Der Weg in den Bereich «Zeit finden»: von der Einladung in der Mail (V155) und aus einer Mail,
+// die im Linus-Editor offen ist (K8.9).
 
 /** Die Mail, auf welche die Tabelle der Vorschläge antwortet */
 export interface ReplyTarget {
@@ -9,13 +10,24 @@ export interface ReplyTarget {
   subject: string
 }
 
-/** «Andere Zeit vorschlagen»: Der Kalender-Tab soll «Zeit finden» in der Woche des Termins zeigen */
+/** Die Mail, die im Linus-Editor offen ist: Die Tabelle kommt dort an die Schreibmarke */
+export interface EditorTarget {
+  /** Das Fenster des Editors, wie Thunderbird es nummeriert */
+  windowId: number
+  subject: string
+}
+
+/**
+ * «Andere Zeit vorschlagen» oder «Zeit finden» aus dem Editor: Der Kalender-Tab soll «Zeit
+ * finden» zeigen. Genau ein Ziel ist gesetzt: die Antwort oder die offene Mail.
+ */
 export interface FindRequest {
   startMs: number
   /** `null`: die Standard-Dauer */
   durationMinutes: number | null
-  reply: ReplyTarget
-  /** Wann verlangt; unterscheidet zwei Wünsche zur selben Einladung */
+  reply: ReplyTarget | null
+  editor?: EditorTarget
+  /** Wann verlangt; unterscheidet zwei Wünsche zum selben Ziel */
   at: number
 }
 
@@ -30,14 +42,21 @@ function parseReply(value: unknown): ReplyTarget | null {
     : null
 }
 
+function parseEditor(value: unknown): EditorTarget | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { windowId, subject } = value as Record<string, unknown>
+  return typeof windowId === 'number' && typeof subject === 'string' ? { windowId, subject } : null
+}
+
 export function parseFindRequest(value: unknown, nowMs: number): FindRequest | null {
   if (typeof value !== 'object' || value === null) return null
   const { startMs, durationMinutes = null, at } = value as Record<string, unknown>
   const reply = parseReply((value as Record<string, unknown>).reply)
-  if (typeof startMs !== 'number' || !reply) return null
+  const editor = parseEditor((value as Record<string, unknown>).editor)
+  if (typeof startMs !== 'number' || (!reply && !editor)) return null
   if (durationMinutes !== null && typeof durationMinutes !== 'number') return null
   if (typeof at !== 'number' || nowMs - at > FRESH_MS) return null
-  return { startMs, durationMinutes, reply, at }
+  return { startMs, durationMinutes, reply, ...(editor && { editor }), at }
 }
 
 /** «Re: Betreff»; ein vorhandenes «Re:» oder «AW:» wird nicht verdoppelt */

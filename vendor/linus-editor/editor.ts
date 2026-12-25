@@ -1,6 +1,6 @@
 import { highlightCode } from './blocks/highlight'
 import { cleanClipboardHtml, insertFragment, OWN_CLIPBOARD_TYPE } from './editing/clipboard'
-import { deleteRange, firstCaretPoint } from './editing/delete-range'
+import { deleteRange, firstCaretPoint, isBlank } from './editing/delete-range'
 import { closestBlock, isText, parentOf } from './editing/dom'
 import type { Edit } from './editing/edit'
 import { EditingArea, type Transaction } from './editing/editing-area'
@@ -478,6 +478,28 @@ export class Editor {
     this.pasteMode = mode
     document.execCommand('paste')
     return this.pasteMode === null
+  }
+
+  /**
+   * Fremdes HTML als eigene Zeilen an die Schreibmarke, bereinigt wie beim Einfügen aus der
+   * Zwischenablage; ohne Schreibmarke an den Anfang. false, wenn nach dem Bereinigen nichts bleibt.
+   */
+  insertHtml(html: string, keepLook = false): boolean {
+    const fragment = cleanClipboardHtml(html, keepLook)
+    if (!fragment.hasChildNodes()) return false
+    this.endPreview()
+    this.focus()
+    this.run('insertFromPaste', (edit) => {
+      if (!edit.selection) edit.setCaret(firstCaretPoint(edit.root))
+      if (!edit.selection) return
+      const range = toRange(edit.selection)
+      if (!isSamePoint(range.start, range.end)) deleteRange(edit, range)
+      // Der erste Absatz soll nicht am Text kleben, der schon da steht
+      const block = closestBlock(edit.selection.anchor.node, edit.root)
+      if (block instanceof HTMLParagraphElement && !isBlank(block)) insertParagraph(edit)
+      insertFragment(edit, fragment)
+    })
+    return true
   }
 
   paste(data: DataTransfer, range: PointRange | null = this.range): void {

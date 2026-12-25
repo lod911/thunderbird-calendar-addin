@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
 import { freeGaps } from '../../core/find-time/gaps'
-import { type ReplyTarget, replySubject } from '../../core/find-time/request'
+import { type EditorTarget, type ReplyTarget, replySubject } from '../../core/find-time/request'
 import {
   addSlot,
   busyBlocks,
@@ -50,6 +50,8 @@ export interface FindState {
   slots: Slot[]
   /** Die Einladung, auf welche die Tabelle antwortet (V155); sonst geht sie in eine neue Mail */
   reply: ReplyTarget | null
+  /** Die Mail, die im Linus-Editor offen ist und die Tabelle erhält (K8.9); nie zugleich mit `reply` */
+  editor: EditorTarget | null
 }
 
 interface Props {
@@ -83,7 +85,8 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   const { store, settings, now, mail } = useApp()
   const actions = useActions()
   const nowMs = useNow(now)
-  const { weekMs, durationMinutes, slots, reply } = state
+  const { weekMs, durationMinutes, slots, reply, editor } = state
+  const editorSubject = editor?.subject.trim() || t('mailNoSubject')
   const dateFormat = settings.findTimeDateFormat
   const [problem, setProblem] = useState<{ text: string; isGone: boolean } | null>(null)
   const weekEndMs = addDays(weekMs, 7)
@@ -112,6 +115,16 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   // Öffnet Thunderbirds Fenster zum Verfassen; gesendet wird nur, was der User dort abschickt
   const insert = () => {
     const table = { html: tableHtml(slots, dateFormat, t), text: tableText(slots, dateFormat, t) }
+    if (editor) {
+      void mail.insertTable(editor.windowId, table).then((outcome) => {
+        const isGone = outcome.status === 'gone'
+        const text = isGone ? t('findEditorGone') : mailProblem('compose', outcome, t)
+        setProblem(text === null ? null : { text, isGone })
+        // Ohne offene Mail bleibt der Weg in eine neue; die Vorschläge bleiben stehen
+        if (isGone) onState({ ...state, editor: null })
+      })
+      return
+    }
     const kind = reply ? 'reply' : 'compose'
     const going = reply ? mail.replyWithTable(reply.messageId, table) : mail.composeTable(table)
     void going.then((outcome) => {
@@ -391,7 +404,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
               <p class="muted how">{t('findHow', ...range)}</p>
             </div>
             {reply && (
-              <div class="ctx">
+              <div class="bez">
                 <span class="what">
                   {t('findReplyTo', reply.sender, replySubject(reply.subject))}
                 </span>
@@ -401,6 +414,20 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                   aria-label={t('findReplyDrop')}
                   title={t('findReplyDrop')}
                   onClick={() => onState({ ...state, reply: null })}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            )}
+            {editor && (
+              <div class="bez">
+                <span class="what">{t('findEditorFor', editorSubject)}</span>
+                <button
+                  type="button"
+                  class="ib"
+                  aria-label={t('findEditorDrop')}
+                  title={t('findEditorDrop')}
+                  onClick={() => onState({ ...state, editor: null })}
                 >
                   <Icon name="x" />
                 </button>
@@ -438,7 +465,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
               <>
                 <button type="button" class="btn pri" data-act="insert" onClick={insert}>
                   <Icon name="table" />
-                  {t(reply ? 'findInsertReply' : 'findInsertNew')}
+                  {t(editor ? 'findInsertEditor' : reply ? 'findInsertReply' : 'findInsertNew')}
                 </button>
                 {problem && (
                   <span class="muted" data-note={problem.isGone ? 'mail-gone' : 'mail-problem'}>
@@ -447,9 +474,11 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                 )}
                 <div class="draft">
                   <div class="muted">
-                    {reply
-                      ? t('findPreviewReply', reply.sender, replySubject(reply.subject))
-                      : t('findPreviewNew')}
+                    {editor
+                      ? t('findPreviewEditor', editorSubject)
+                      : reply
+                        ? t('findPreviewReply', reply.sender, replySubject(reply.subject))
+                        : t('findPreviewNew')}
                   </div>
                   <p>{t('findTableIntro')}</p>
                   <table>
