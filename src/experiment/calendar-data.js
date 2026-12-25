@@ -120,10 +120,73 @@ function singleRule(info) {
  */
 function describeRepeat(parent) {
   const info = parent.recurrenceInfo
-  if (!info) return { repeat: 'none', repeatUntilMs: null }
-  const custom = { repeat: 'custom', repeatUntilMs: null }
+  if (!info) return { repeat: 'none', repeatUntilMs: null, repeatRule: null }
   const rule = singleRule(info)
   const start = startOf(parent)
+  const repeatRule = rule && start ? describeRule(rule, start) : null
+  return { ...describePreset(rule, start), repeatRule }
+}
+
+const FREQUENCIES = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' }
+const RULE_TYPES = Object.fromEntries(
+  Object.entries(FREQUENCIES).map(([type, name]) => [name, type]),
+)
+
+/**
+ * Die eigene Regel, wie der Dialog «Wiederholung» sie kennt (core/calendar/repeat-rule.ts):
+ * Takt, Wochentage, n-ter Wochentag, Ende. `null`: Die Regel sagt mehr, als der Dialog abbildet;
+ * sie bleibt beim Schreiben stehen, solange der Dialog sie nicht ersetzt.
+ */
+function describeRule(rule, start) {
+  const frequency = FREQUENCIES[rule.type]
+  if (!frequency) return null
+  const parts = Object.fromEntries(RULE_PARTS.map((part) => [part, rule.getComponent(part)]))
+  const isOnly = (...allowed) =>
+    RULE_PARTS.every((part) => allowed.includes(part) || parts[part].length === 0)
+  const isStartDay = parts.BYMONTHDAY.length === 0 || String(parts.BYMONTHDAY) === String(start.day)
+  const isStartMonth =
+    parts.BYMONTH.length === 0 || String(parts.BYMONTH) === String(start.month + 1)
+  // «am zweiten Dienstag»: ein einziger Wochentag mit Stelle, und zwar der des Beginns
+  const position = (() => {
+    if (parts.BYDAY.length !== 1 || parts.BYMONTHDAY.length > 0) return null
+    const value = parts.BYDAY[0]
+    const nth = Math.trunc(value / 8)
+    const isOwnDay = Math.abs(value) % 8 === start.weekday + 1
+    // Die Stelle muss zum Beginn passen: Der Dialog liest sie vom Beginn ab
+    const isOwnPlace =
+      nth === -1 ? start.day + 7 > start.endOfMonth.day : nth === Math.ceil(start.day / 7)
+    return isOwnDay && isOwnPlace && nth <= 4 ? nth : null
+  })()
+  let weekdays = []
+  let weekdayPosition = null
+  if (frequency === 'daily') {
+    if (!isOnly()) return null
+  } else if (frequency === 'weekly') {
+    if (!isOnly('BYDAY') || parts.BYDAY.some((day) => day < 1 || day > 7)) return null
+    const days = [...new Set([...parts.BYDAY.map((day) => day - 1), start.weekday])]
+    // Montag zuerst; nur der Wochentag des Beginns heisst «keine eigenen Wochentage»
+    weekdays = days.length > 1 ? days.sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) : []
+  } else if (parts.BYDAY.length > 0) {
+    const allowed = frequency === 'yearly' ? ['BYDAY', 'BYMONTH'] : ['BYDAY']
+    if (!isOnly(...allowed) || position === null || !isStartMonth) return null
+    // Ohne Monat hiesse die jährliche Regel «am zweiten Dienstag des Jahres»
+    if (frequency === 'yearly' && parts.BYMONTH.length === 0) return null
+    weekdayPosition = position
+  } else {
+    const allowed = frequency === 'yearly' ? ['BYMONTHDAY', 'BYMONTH'] : ['BYMONTHDAY']
+    if (!isOnly(...allowed) || !isStartDay || !isStartMonth) return null
+  }
+  const end = rule.isByCount
+    ? { kind: 'count', count: rule.count }
+    : rule.untilDate
+      ? { kind: 'until', untilMs: dayOf(toMs(rule.untilDate)) }
+      : { kind: 'never' }
+  return { frequency, interval: rule.interval, weekdays, weekdayPosition, end }
+}
+
+/** Die Vorgabe des seitlichen Feldes («Alle 2 Wochen»), der die Regel entspricht; sonst `custom` */
+function describePreset(rule, start) {
+  const custom = { repeat: 'custom', repeatUntilMs: null }
   if (!rule || !start || rule.isByCount) return custom
   const repeat = Object.keys(REPEAT_RULES).find((name) => {
     const [type, interval] = REPEAT_RULES[name]
@@ -302,6 +365,7 @@ const CHANGEABLE = new Set([
   'attendees',
   'repeat',
   'repeatUntilMs',
+  'repeatRule',
 ])
 
 /** Die Absenderadresse des Kalenders, sonst die des Standardkontos; `null`, wenn es keine gibt */
@@ -359,10 +423,12 @@ function applyAttendees(item, attendees, calendar) {
 
 /** Setzt die Regel der Serie neu; gestrichene Tage und geänderte Vorkommen bleiben */
 function applyRepeat(item, changes) {
-  if (!('repeat' in changes || 'repeatUntilMs' in changes)) return
+  const hasRule = 'repeatRule' in changes
+  if (!(hasRule || 'repeat' in changes || 'repeatUntilMs' in changes)) return
   if (item.recurrenceId) {
     throw new DataError('invalid-item', 'Die Wiederholung gilt für die ganze Serie')
   }
+  if (hasRule) return applyRule(item, changes.repeatRule)
   const current = describeRepeat(item)
   const repeat = changes.repeat ?? current.repeat
   if (repeat === 'none') {
@@ -376,23 +442,74 @@ function applyRepeat(item, changes) {
   const untilMs = 'repeatUntilMs' in changes ? changes.repeatUntilMs : current.repeatUntilMs
   const rule = cal.createRecurrenceRule()
   ;[rule.type, rule.interval] = frequency
-  if (typeof untilMs === 'number') {
-    if (dayOf(untilMs) < dayOf(toMs(start))) {
-      throw new DataError('invalid-item', 'Die Wiederholung endet vor dem Beginn')
-    }
-    // «bis» schliesst den genannten Tag ein
-    const lastMoment = new Date(dayOf(untilMs))
-    lastMoment.setHours(23, 59, 59)
-    rule.untilDate = start.isDate
-      ? toDay(untilMs)
-      : toDateTime(lastMoment.getTime()).getInTimezone(cal.dtz.UTC)
+  if (typeof untilMs === 'number') setUntil(rule, start, untilMs)
+  setSeriesRule(item, rule)
+}
+
+/** «bis» schliesst den genannten Tag ein */
+function setUntil(rule, start, untilMs) {
+  if (dayOf(untilMs) < dayOf(toMs(start))) {
+    throw new DataError('invalid-item', 'Die Wiederholung endet vor dem Beginn')
   }
+  const lastMoment = new Date(dayOf(untilMs))
+  lastMoment.setHours(23, 59, 59)
+  rule.untilDate = start.isDate
+    ? toDay(untilMs)
+    : toDateTime(lastMoment.getTime()).getInTimezone(cal.dtz.UTC)
+}
+
+/** Ersetzt die Regel der Serie; gestrichene Tage und geänderte Vorkommen bleiben */
+function setSeriesRule(item, rule) {
   const info = item.recurrenceInfo ?? new CalRecurrenceInfo(item)
   for (const entry of info.getRecurrenceItems()) {
     if (!entry.isNegative) info.deleteRecurrenceItem(entry)
   }
   info.appendRecurrenceItem(rule)
   item.recurrenceInfo = info
+}
+
+const isWhole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max
+
+/** Setzt die eigene Regel aus dem Dialog «Wiederholung»; `null` nimmt die Wiederholung weg */
+function applyRule(item, repeatRule) {
+  if (repeatRule === null) {
+    item.recurrenceInfo = null
+    return
+  }
+  const { frequency, interval, weekdays, weekdayPosition, end } = repeatRule ?? {}
+  const type = RULE_TYPES[frequency]
+  const isValid =
+    type &&
+    isWhole(interval, 1, 999) &&
+    Array.isArray(weekdays) &&
+    weekdays.every((day) => isWhole(day, 0, 6)) &&
+    (weekdayPosition === null || isWhole(weekdayPosition, 1, 4) || weekdayPosition === -1) &&
+    ['never', 'until', 'count'].includes(end?.kind)
+  if (!isValid) throw new DataError('invalid-item', 'Ungültige Wiederholung')
+  const start = startOf(item)
+  if (!start) throw new DataError('invalid-item', 'Eine Wiederholung braucht ein Datum')
+  const rule = cal.createRecurrenceRule()
+  rule.type = type
+  rule.interval = interval
+  // Thunderbird zählt die Wochentage ab 1 (Sonntag); die Stelle steckt im Vielfachen von 8
+  const ownDay = start.weekday + 1
+  if (frequency === 'weekly' && weekdays.length > 0) {
+    const days = [...new Set([...weekdays.map((day) => day + 1), ownDay])].sort((a, b) => a - b)
+    if (days.length > 1) rule.setComponent('BYDAY', days)
+  }
+  if ((frequency === 'monthly' || frequency === 'yearly') && weekdayPosition !== null) {
+    const value = Math.abs(weekdayPosition) * 8 + ownDay
+    rule.setComponent('BYDAY', [weekdayPosition < 0 ? -value : value])
+    if (frequency === 'yearly') rule.setComponent('BYMONTH', [start.month + 1])
+  }
+  if (end.kind === 'count') {
+    if (!isWhole(end.count, 1, 999)) throw new DataError('invalid-item', 'Ungültige Anzahl')
+    rule.count = end.count
+  } else if (end.kind === 'until') {
+    if (typeof end.untilMs !== 'number') throw new DataError('invalid-item', 'Ungültiges Ende')
+    setUntil(rule, start, end.untilMs)
+  }
+  setSeriesRule(item, rule)
 }
 
 /**

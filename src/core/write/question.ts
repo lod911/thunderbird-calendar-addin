@@ -36,7 +36,11 @@ const CONCERNS_GUESTS: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'descriptionHtml',
   'attendees',
 ])
-const REPEAT: ReadonlySet<string> = new Set<keyof ItemChanges>(['repeat', 'repeatUntilMs'])
+const REPEAT: ReadonlySet<string> = new Set<keyof ItemChanges>([
+  'repeat',
+  'repeatUntilMs',
+  'repeatRule',
+])
 const COMPLETION: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'isCompleted',
   'percentComplete',

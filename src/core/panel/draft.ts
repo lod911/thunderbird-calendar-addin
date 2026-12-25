@@ -1,6 +1,7 @@
 // Der Entwurf im seitlichen Feld: ein neuer oder bestehender Eintrag, solange er bearbeitet wird.
 // Jede Änderung im Feld ergibt einen neuen Entwurf; gespeichert wird erst mit «Speichern».
 import { defaultCalendarId, writableCalendars } from '../calendar/choice'
+import { type RepeatRule, ruleOfPreset, sameRule, tidyRule } from '../calendar/repeat-rule'
 import type {
   Attendee,
   Calendar,
@@ -9,7 +10,6 @@ import type {
   ItemDraft,
   ItemType,
   MailLink,
-  Repeat,
 } from '../calendar/types'
 import type { Find } from '../detect/detect'
 import { overlapping } from '../drag/drop-rule'
@@ -43,8 +43,10 @@ export interface Draft {
   descriptionHtml: string
   /** Mailverweis und Auszug; `excerpt: null`: Der User hat den Auszug entfernt */
   mail: MailLink | null
-  repeat: Repeat
-  repeatUntilMs: number | null
+  /** Die Regel der Wiederholung aus dem Dialog «Wiederholung»; `null`: keine */
+  repeatRule: RepeatRule | null
+  /** Die Serie trägt eine Regel aus Thunderbird, die der Dialog nicht abbildet: Sie bleibt stehen */
+  isRepeatKept: boolean
 }
 
 export interface DraftContext {
@@ -78,6 +80,7 @@ const EMPTY_ITEM: Item = {
   isSeries: false,
   repeat: 'none',
   repeatUntilMs: null,
+  repeatRule: null,
   location: '',
   descriptionText: '',
   descriptionHtml: '',
@@ -137,10 +140,14 @@ export function newDraft(type: ItemType, context: DraftContext, at?: Partial<Tim
     descriptionText: '',
     descriptionHtml: '',
     mail: null,
-    repeat: 'none',
-    repeatUntilMs: null,
+    repeatRule: null,
+    isRepeatKept: false,
   }
 }
+
+/** Die Regel eines Eintrags; nennt er nur eine Vorgabe mit Namen, entsteht die Regel daraus */
+const ruleOf = (item: Item): RepeatRule | null =>
+  item.repeatRule ?? ruleOfPreset(item.repeat, item.repeatUntilMs)
 
 const guestsOf = (item: Item) => item.attendees.filter((attendee) => !attendee.isOrganizer)
 
@@ -170,8 +177,8 @@ export function draftOf(item: Item): Draft {
     descriptionText: item.descriptionText,
     descriptionHtml: item.descriptionHtml,
     mail: item.mail,
-    repeat: item.repeat,
-    repeatUntilMs: item.repeatUntilMs,
+    repeatRule: ruleOf(item),
+    isRepeatKept: item.repeat === 'custom' && item.repeatRule === null,
   }
 }
 
@@ -386,12 +393,9 @@ export function normalized(draft: Draft, context: DraftContext): Draft {
 
 /** Ohne Datum gibt es keine Wiederholung; «bis» liegt nie vor dem Beginn */
 function withTidyRepeat(draft: Draft): Draft {
-  if (draft.repeat === 'custom') return draft
-  if (draft.startMs === null) return { ...draft, repeat: 'none', repeatUntilMs: null }
-  if (draft.repeat === 'none' || draft.repeatUntilMs === null) {
-    return { ...draft, repeatUntilMs: null }
-  }
-  return { ...draft, repeatUntilMs: Math.max(draft.repeatUntilMs, startOfDay(draft.startMs)) }
+  if (draft.isRepeatKept || draft.repeatRule === null) return draft
+  if (draft.startMs === null) return { ...draft, repeatRule: null }
+  return { ...draft, repeatRule: tidyRule(draft.repeatRule, draft.startMs) }
 }
 
 function withTidyTimes(draft: Draft, context: DraftContext): Draft {
@@ -437,10 +441,17 @@ export function draftItem(draft: Draft): ItemDraft {
       ? { reminders: reminders(draft.reminderMinutes) }
       : {}),
     ...(emails.length > 0 ? { attendees: emails.map(invited) } : {}),
-    ...(draft.repeat !== 'none' && draft.repeat !== 'custom'
-      ? { repeat: draft.repeat, repeatUntilMs: draft.repeatUntilMs }
-      : {}),
+    ...(draft.repeatRule && draft.startMs !== null ? { repeatRule: draft.repeatRule } : {}),
   }
+}
+
+/** Ob «Speichern» die Regel der Serie ersetzt. Verglichen wird, was die Regeln sagen. */
+export function isRepeatChanged(draft: Draft): boolean {
+  const { item } = draft
+  if (!item || draft.isRepeatKept) return false
+  const tidy = (value: RepeatRule | null, startMs: number | null) =>
+    value && startMs !== null ? tidyRule(value, startMs) : null
+  return !sameRule(tidy(draft.repeatRule, draft.startMs), tidy(ruleOf(item), item.startMs))
 }
 
 /** Die Teilnehmer nach dem Bearbeiten: Bekannte behalten ihren Stand, neue gelten als eingeladen */
@@ -503,10 +514,8 @@ export function draftChanges(draft: Draft): DraftChanges {
   }
   const attendees = draft.type === 'event' ? attendeeChange(item, draft.attendees) : null
   if (attendees) changes.attendees = attendees
-  const isRepeatChanged = draft.repeat !== item.repeat || draft.repeatUntilMs !== item.repeatUntilMs
-  if (isRepeatChanged && draft.repeat !== 'custom') {
-    changes.repeat = draft.repeat
-    changes.repeatUntilMs = draft.repeat === 'none' ? null : draft.repeatUntilMs
+  if (isRepeatChanged(draft)) {
+    changes.repeatRule = draft.startMs === null ? null : draft.repeatRule
   }
   return {
     changes,

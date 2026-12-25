@@ -1,5 +1,6 @@
 // Die einfachen Objekte, die zwischen dem Experiment calendarData und dem Add-in reisen.
 // Die Daten gehören Thunderbird; diese Objekte sind nur ein Abbild.
+import type { RepeatRule } from './repeat-rule'
 
 /** Ablage in Thunderbird, in der Einträge liegen */
 export interface Calendar {
@@ -109,6 +110,11 @@ export interface Item {
   repeat: Repeat
   /** Letzter Tag der Serie (Mitternacht an seinem Beginn); `null`: ohne Ende */
   repeatUntilMs: number | null
+  /**
+   * Die Regel der Serie, wie der Dialog «Wiederholung» sie kennt (K8.5). `null`: keine Serie,
+   * oder eine Regel aus Thunderbird, die er nicht abbildet (dann ist `repeat` gleich `custom`).
+   */
+  repeatRule: RepeatRule | null
   location: string
   /** Die eigene Notiz; der Auszug einer Mail steht in `mail`, nicht hier */
   descriptionText: string
@@ -170,6 +176,7 @@ export type ItemChanges = Partial<
     | 'attendees'
     | 'repeat'
     | 'repeatUntilMs'
+    | 'repeatRule'
   >
 >
 

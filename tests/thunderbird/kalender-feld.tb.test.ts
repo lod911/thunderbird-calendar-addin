@@ -39,6 +39,34 @@ const ENTRIES = ics(
    DTSTART:20270503T100000Z
    DTEND:20270503T110000Z
    END:VEVENT`,
+  // Regeln, die der Dialog «Wiederholung» abbildet (K8.5); der 6. September 2027 ist ein Montag
+  `BEGIN:VEVENT
+   UID:tage
+   SUMMARY:Tage
+   DTSTART:20270906T100000Z
+   DTEND:20270906T110000Z
+   RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=MO,WE,FR
+   END:VEVENT`,
+  `BEGIN:VEVENT
+   UID:zweiter-dienstag
+   SUMMARY:Zweiter Dienstag
+   DTSTART:20270914T100000Z
+   DTEND:20270914T110000Z
+   RRULE:FREQ=MONTHLY;BYDAY=2TU
+   END:VEVENT`,
+  `BEGIN:VEVENT
+   UID:letzter-montag
+   SUMMARY:Letzter Montag im September
+   DTSTART:20270927T100000Z
+   DTEND:20270927T110000Z
+   RRULE:FREQ=YEARLY;BYMONTH=9;BYDAY=-1MO
+   END:VEVENT`,
+  `BEGIN:VEVENT
+   UID:regel
+   SUMMARY:Regel
+   DTSTART:20270906T120000Z
+   DTEND:20270906T130000Z
+   END:VEVENT`,
   `BEGIN:VEVENT
    UID:gaeste
    SUMMARY:Gäste
@@ -236,6 +264,147 @@ describe('calendarData: Wiederholung', () => {
     )
     await call('modifyItem', ref('eigene-regel'), { title: 'Eigene Regel, neu' }, 'all')
     expect(await stored('eigene-regel')).toContain('RRULE:FREQ=MONTHLY;BYDAY=2TU')
+  })
+
+  describe('eigene Regel aus dem Dialog (K8.5)', () => {
+    const autumn = [utc(9, 1), utc(12, 1)] as const
+    const never = { kind: 'never' }
+    const rule = (fields: object) => ({
+      frequency: 'weekly',
+      interval: 1,
+      weekdays: [],
+      weekdayPosition: null,
+      end: never,
+      ...fields,
+    })
+    const rrule = async (id: string) =>
+      (await stored(id))
+        .find((line) => line.startsWith('RRULE:'))
+        ?.slice(6)
+        .split(';')
+        .toSorted()
+    const startsOf = async (id: string) => (await all(id, ...autumn)).map(({ startMs }) => startMs)
+
+    it('liest Takt, Wochentage, n-ten Wochentag und Ende; anderes bleibt ohne Regel', async () => {
+      const rules = async (id: string, startMs: number, endMs: number) => {
+        const found = await one(id, startMs, endMs)
+        return [found?.repeat, found?.repeatRule]
+      }
+
+      expect(await rules('tage', ...autumn)).toEqual([
+        'custom',
+        rule({ interval: 2, weekdays: [1, 3, 5], end: { kind: 'count', count: 6 } }),
+      ])
+      expect(await rules('zweiter-dienstag', ...autumn)).toEqual([
+        'custom',
+        rule({ frequency: 'monthly', weekdayPosition: 2 }),
+      ])
+      expect(await rules('letzter-montag', ...autumn)).toEqual([
+        'custom',
+        rule({ frequency: 'yearly', weekdayPosition: -1 }),
+      ])
+      expect(await rules('woechentlich', utc(4, 5), utc(4, 6))).toEqual([
+        'weekly',
+        rule({ end: { kind: 'until', untilMs: await localMidnight(4, 26) } }),
+      ])
+      expect(await rules('gezaehlt', utc(4, 7), utc(4, 8))).toEqual([
+        'custom',
+        rule({ frequency: 'daily', end: { kind: 'count', count: 3 } }),
+      ])
+      // «Am zweiten Dienstag», der Beginn liegt aber auf dem ersten: Das bildet der Dialog nicht ab
+      expect(await rules('eigene-regel', utc(4, 6), utc(4, 7))).toEqual(['custom', null])
+      expect(await rules('regel', ...autumn)).toEqual(['none', null])
+    })
+
+    it('schreibt Takt, Wochentage und Anzahl', async () => {
+      const value = rule({ interval: 2, weekdays: [1, 3], end: { kind: 'count', count: 4 } })
+
+      const changed = await call<Item>('modifyItem', ref('regel'), { repeatRule: value }, 'all')
+
+      expect(changed).toMatchObject({ repeat: 'custom', isSeries: true, repeatRule: value })
+      expect(await rrule('regel')).toEqual(['BYDAY=MO,WE', 'COUNT=4', 'FREQ=WEEKLY', 'INTERVAL=2'])
+      expect(await startsOf('regel')).toEqual([
+        utc(9, 6, 12),
+        utc(9, 8, 12),
+        utc(9, 20, 12),
+        utc(9, 22, 12),
+      ])
+    })
+
+    it('schreibt «am ersten Montag» bis zu einem Tag', async () => {
+      const untilMs = await localMidnight(11, 30)
+      const value = rule({
+        frequency: 'monthly',
+        weekdayPosition: 1,
+        end: { kind: 'until', untilMs },
+      })
+
+      const changed = await call<Item>('modifyItem', ref('regel'), { repeatRule: value }, 'all')
+
+      expect(changed).toMatchObject({ repeat: 'custom', repeatRule: value })
+      expect((await rrule('regel'))?.filter((part) => !part.startsWith('UNTIL='))).toEqual([
+        'BYDAY=1MO',
+        'FREQ=MONTHLY',
+      ])
+      expect(await startsOf('regel')).toEqual([utc(9, 6, 12), utc(10, 4, 12), utc(11, 1, 12)])
+    })
+
+    it('schreibt die jährliche Regel samt Monat und eine schlichte Regel als Vorgabe', async () => {
+      const yearly = rule({ frequency: 'yearly', weekdayPosition: 1 })
+      await call('modifyItem', ref('regel'), { repeatRule: yearly }, 'all')
+      expect(await rrule('regel')).toEqual(['BYDAY=1MO', 'BYMONTH=9', 'FREQ=YEARLY'])
+      expect((await one('regel', ...autumn))?.repeatRule).toEqual(yearly)
+
+      const plain = await call<Item>(
+        'modifyItem',
+        ref('regel'),
+        { repeatRule: rule({ interval: 2 }) },
+        'all',
+      )
+      expect(plain).toMatchObject({ repeat: 'biweekly', repeatRule: rule({ interval: 2 }) })
+      expect(await rrule('regel')).toEqual(['FREQ=WEEKLY', 'INTERVAL=2'])
+    })
+
+    it('lehnt eine ungültige Regel ab und nimmt die Wiederholung mit `null` weg', async () => {
+      const broken = [
+        rule({ interval: 0 }),
+        rule({ frequency: 'hourly' }),
+        rule({ weekdays: [7] }),
+        rule({ weekdayPosition: 5 }),
+        rule({ end: { kind: 'count', count: 0 } }),
+      ]
+      for (const repeatRule of broken) {
+        expect(await failure('modifyItem', ref('regel'), { repeatRule }, 'all')).toMatch(
+          /^invalid-item/,
+        )
+      }
+
+      const single = await call<Item>('modifyItem', ref('regel'), { repeatRule: null }, 'all')
+
+      expect(single).toMatchObject({ repeat: 'none', isSeries: false, repeatRule: null })
+      expect(await rrule('regel')).toBeUndefined()
+      expect(await startsOf('regel')).toEqual([utc(9, 6, 12)])
+    })
+
+    it('legt eine Serie mit eigener Regel an', async () => {
+      const value = rule({ frequency: 'daily', interval: 3, end: { kind: 'count', count: 3 } })
+
+      const added = await call<Item>('addItem', {
+        calendarId,
+        type: 'event',
+        title: 'Alle drei Tage',
+        startMs: utc(9, 2, 8),
+        endMs: utc(9, 2, 9),
+        repeatRule: value,
+      })
+
+      expect(added).toMatchObject({ repeat: 'custom', isSeries: true, repeatRule: value })
+      expect((await all(added.id, ...autumn)).map(({ startMs }) => startMs)).toEqual([
+        utc(9, 2, 8),
+        utc(9, 5, 8),
+        utc(9, 8, 8),
+      ])
+    })
   })
 
   it('legt eine Serie an', async () => {

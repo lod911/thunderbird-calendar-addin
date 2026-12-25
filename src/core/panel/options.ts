@@ -1,5 +1,5 @@
 // Was die Auswahllisten des seitlichen Feldes anbieten und wie sie es beschriften.
-import { type Calendar, REPEATS, type Repeat } from '../calendar/types'
+import type { Calendar, Repeat } from '../calendar/types'
 import type { Translate } from '../format/format'
 import { REMINDER_MINUTES } from '../settings/settings'
 
@@ -41,10 +41,6 @@ const ESTIMATES = [15, 30, 45, 60, 90, 120]
 
 /** Dauern einer Aufgabe in Minuten */
 export const estimateChoices = (current: number): number[] => withCurrent(ESTIMATES, current)
-
-/** «Eigene Regel» lässt sich nicht wählen, nur behalten */
-export const repeatChoices = (current: Repeat): Repeat[] =>
-  current === 'custom' ? [...REPEATS, 'custom'] : [...REPEATS]
 
 export const repeatLabel = (repeat: Repeat, t: Translate): string =>
   t(`repeat${repeat.charAt(0).toUpperCase()}${repeat.slice(1)}`)

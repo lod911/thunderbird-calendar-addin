@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import { centerOf, dragTo, press, release } from '../../../tests/support/pointer'
 import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+import { rule } from '../../core/calendar/repeat-rule'
 
 let app: RenderedApp
 afterEach(() => {
@@ -447,35 +448,182 @@ describe('Bestehenden Eintrag im seitlichen Feld bearbeiten', () => {
   })
 })
 
-describe('Wiederholung im seitlichen Feld (V79)', () => {
-  it('bietet die einfachen Regeln und ein Ende', async () => {
+describe('Wiederholung im seitlichen Feld (V79, K8.5)', () => {
+  const DIALOG = '.dlg.rpt'
+  const summary = () => app.text(`${DIALOG} [data-note="repeat-summary"]`)
+  const pressed = (attribute: string) =>
+    app
+      .$$(`${DIALOG} [${attribute}][aria-pressed="true"]`)
+      .map((button) => button.getAttribute(attribute))
+  const pick = (selector: string) => app.click(`${DIALOG} ${selector}`)
+  async function enter(name: string, value: string): Promise<void> {
+    const input = element<HTMLInputElement>(`${DIALOG} [data-f="${name}"]`)
+    input.value = value
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await app.settled()
+  }
+  const openDialog = () => app.click('.panel [data-f="repeat"]')
+  const apply = () => pick('[data-act="repeat-apply"]')
+
+  it('zeigt statt einer Auswahl einen Knopf mit der Regel in Worten; er öffnet den Dialog', async () => {
     app = await renderApp({ items: [meeting()] })
     await open('sitzung')
-    expect(options('repeat')).toEqual([
+    const button = field<HTMLButtonElement>('repeat')
+    expect(button.localName).toBe('button')
+    expect(button.textContent).toBe('Keine')
+    expect(has('until')).toBe(false)
+
+    await openDialog()
+
+    expect(app.$(DIALOG)?.getAttribute('aria-modal')).toBe('true')
+    expect(app.text(`${DIALOG} h2`)).toBe('Wiederholung')
+    expect(app.$$(`${DIALOG} [data-frequency]`).map((entry) => entry.textContent)).toEqual([
       'Keine',
       'Täglich',
       'Wöchentlich',
-      'Alle 2 Wochen',
       'Monatlich',
       'Jährlich',
     ])
-    expect(has('until')).toBe(false)
-
-    await choose('repeat', 'weekly')
-    expect(field('until').textContent).toBe('ohne Ende')
-    await act('save')
-
-    expect(calls('modifyItem')[0]?.[1]).toEqual({ repeat: 'weekly', repeatUntilMs: null })
+    expect(pressed('data-frequency')).toEqual(['none'])
+    // Ohne Wiederholung gibt es nichts weiter einzustellen
+    expect(app.$(`${DIALOG} [data-f="interval"]`)).toBeNull()
+    expect(app.$(`${DIALOG} [name="end"]`)).toBeNull()
   })
 
-  it('zeigt eine in Thunderbird angelegte Regel als «Eigene Regel» und lässt sie stehen', async () => {
+  it('übernimmt eine einfache Regel und speichert sie', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await open('sitzung')
+    await openDialog()
+
+    await pick('[data-frequency="weekly"]')
+    expect(summary()).toBe('Wöchentlich')
+    await apply()
+
+    expect(app.$(DIALOG)).toBeNull()
+    expect(field('repeat').textContent).toBe('Wöchentlich')
+    await act('save')
+    expect(calls('modifyItem')[0]?.[1]).toEqual({ repeatRule: rule({ frequency: 'weekly' }) })
+  })
+
+  it('stellt Takt, Wochentage und Ende ein und sagt die Regel in Worten', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await open('sitzung')
+    await openDialog()
+    await pick('[data-frequency="weekly"]')
+
+    await enter('interval', '2')
+    // Die Sitzung ist an einem Dienstag: Er gehört immer dazu
+    expect(pressed('data-day')).toEqual(['2'])
+    expect(element<HTMLButtonElement>(`${DIALOG} [data-day="2"]`).disabled).toBe(true)
+    expect(app.$$(`${DIALOG} [data-day]`).map((day) => day.textContent)).toEqual([
+      'Mo',
+      'Di',
+      'Mi',
+      'Do',
+      'Fr',
+      'Sa',
+      'So',
+    ])
+    await pick('[data-day="4"]')
+    await pick('[data-day="1"]')
+    expect(summary()).toBe('Alle 2 Wochen am Mo, Di und Do')
+
+    await pick('[name="end"][value="count"]')
+    await enter('count', '10')
+    expect(summary()).toBe('Alle 2 Wochen am Mo, Di und Do, 10 Mal')
+
+    await pick('[name="end"][value="until"]')
+    await enter('until', '2027-06-30')
+    expect(summary()).toBe('Alle 2 Wochen am Mo, Di und Do, bis Mi. 30. Juni 2027')
+    await apply()
+
+    expect(field('repeat').textContent).toBe(
+      'Alle 2 Wochen am Mo, Di und Do, bis Mi. 30. Juni 2027',
+    )
+    await act('save')
+    expect(calls('modifyItem')[0]?.[1]).toEqual({
+      repeatRule: rule({
+        frequency: 'weekly',
+        interval: 2,
+        weekdays: [1, 2, 4],
+        end: { kind: 'until', untilMs: at(181) },
+      }),
+    })
+  })
+
+  it('bietet für Monat und Jahr den Tag oder den n-ten Wochentag des Beginns', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await open('sitzung')
+    await openDialog()
+
+    await pick('[data-frequency="monthly"]')
+    expect(
+      app.$$(`${DIALOG} [name="by"]`).map((radio) => radio.parentElement?.textContent),
+    ).toEqual(['Am 12.', 'Am zweiten Dienstag'])
+    await pick('[name="by"][value="2"]')
+    expect(summary()).toBe('Monatlich am zweiten Dienstag')
+
+    await pick('[data-frequency="yearly"]')
+    expect(
+      app.$$(`${DIALOG} [name="by"]`).map((radio) => radio.parentElement?.textContent),
+    ).toEqual(['Am 12. Januar', 'Am zweiten Dienstag im Januar'])
+    expect(summary()).toBe('Jährlich am zweiten Dienstag im Januar')
+    await apply()
+    await act('save')
+
+    expect(calls('modifyItem')[0]?.[1]).toEqual({
+      repeatRule: rule({ frequency: 'yearly', weekdayPosition: 2 }),
+    })
+  })
+
+  it('lässt mit «Abbrechen» und mit Escape alles, wie es war; das Feld bleibt offen', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await open('sitzung')
+    await openDialog()
+    await pick('[data-frequency="daily"]')
+
+    await pick('[data-act="repeat-cancel"]')
+    expect(app.$(DIALOG)).toBeNull()
+    expect(field('repeat').textContent).toBe('Keine')
+
+    await openDialog()
+    await pick('[data-frequency="daily"]')
+    element(DIALOG).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+    await app.settled()
+    expect(app.$(DIALOG)).toBeNull()
+    expect(app.$('.panel')).not.toBeNull()
+    expect(field('repeat').textContent).toBe('Keine')
+  })
+
+  it('zeigt eine eigene Regel der Serie in Worten und im Dialog', async () => {
+    const custom = rule({ frequency: 'weekly', interval: 3, weekdays: [1, 2, 4] })
+    app = await renderApp({
+      items: [{ ...meeting(), isSeries: true, repeat: 'custom', repeatRule: custom }],
+    })
+    await open('sitzung')
+    expect(field('repeat').textContent).toBe('Alle 3 Wochen am Mo, Di und Do')
+
+    await openDialog()
+
+    expect(pressed('data-frequency')).toEqual(['weekly'])
+    expect(element<HTMLInputElement>(`${DIALOG} [data-f="interval"]`).value).toBe('3')
+    expect(pressed('data-day')).toEqual(['1', '2', '4'])
+    await pick('[data-frequency="none"]')
+    await apply()
+    expect(field('repeat').textContent).toBe('Keine')
+    await act('save')
+    expect(calls('modifyItem')[0]?.[1]).toEqual({ repeatRule: null })
+  })
+
+  it('zeigt eine Regel, die der Dialog nicht abbildet, als «Eigene Regel» und lässt sie stehen', async () => {
     app = await renderApp({
       items: [{ ...meeting(), isSeries: true, recurrenceId: 'r1', repeat: 'custom' }],
     })
     await open('sitzung')
 
-    expect(field<HTMLSelectElement>('repeat').value).toBe('custom')
-    expect(options('repeat').at(-1)).toBe('Eigene Regel')
+    expect(field('repeat').textContent).toBe('Eigene Regel')
     await type('title', 'Sitzung, neu')
     await act('save')
     await app.click('.dlg [data-answer="all"]')
@@ -483,20 +631,69 @@ describe('Wiederholung im seitlichen Feld (V79)', () => {
     expect(calls('modifyItem')[0]?.slice(1)).toEqual([{ title: 'Sitzung, neu' }, { scope: 'all' }])
   })
 
+  it('sagt im Dialog, dass «Übernehmen» eine solche Regel ersetzt', async () => {
+    app = await renderApp({ items: [{ ...meeting(), isSeries: true, repeat: 'custom' }] })
+    await open('sitzung')
+    await openDialog()
+
+    expect(app.text(`${DIALOG} [data-note="repeat-kept"]`)).toBe(
+      'Diese Serie hat eine Regel aus Thunderbird, die sich hier nicht abbilden lässt. «Übernehmen» ersetzt sie.',
+    )
+    await pick('[data-frequency="daily"]')
+    await apply()
+    expect(field('repeat').textContent).toBe('Täglich')
+    await act('save')
+
+    expect(calls('modifyItem')[0]?.[1]).toEqual({ repeatRule: rule({ frequency: 'daily' }) })
+  })
+
   it('ändert die Regel eines Vorkommens ohne Frage für die ganze Serie', async () => {
     app = await renderApp({
       items: [{ ...meeting(), isSeries: true, recurrenceId: 'r1', repeat: 'weekly' }],
     })
     await open('sitzung')
+    expect(field('repeat').textContent).toBe('Wöchentlich')
 
-    await choose('repeat', 'daily')
+    await openDialog()
+    await pick('[data-frequency="daily"]')
+    await apply()
+    expect(app.text('.panel [data-note="repeat-series"]')).toBe(
+      'Die Wiederholung gilt für die ganze Serie.',
+    )
     await act('save')
 
     expect(app.$('.dlg')).toBeNull()
     expect(calls('modifyItem')[0]?.slice(1)).toEqual([
-      { repeat: 'daily', repeatUntilMs: null },
+      { repeatRule: rule({ frequency: 'daily' }) },
       { scope: 'all' },
     ])
+  })
+
+  it('legt einen neuen Termin gleich mit seiner Regel an', async () => {
+    app = await renderApp()
+    await app.click('.tb [data-act="new-event"]')
+    await type('title', 'Kurs')
+    await openDialog()
+    await pick('[data-frequency="daily"]')
+    await pick('[name="end"][value="count"]')
+    await enter('count', '5')
+    await apply()
+
+    await act('save')
+
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      title: 'Kurs',
+      repeatRule: rule({ frequency: 'daily', end: { kind: 'count', count: 5 } }),
+    })
+  })
+
+  it('sperrt den Knopf bei einer Aufgabe ohne Datum', async () => {
+    app = await renderApp({
+      items: [item({ id: 'idee', type: 'task', title: 'Idee', startMs: null, endMs: null })],
+    })
+    await open('idee')
+
+    expect(field<HTMLButtonElement>('repeat').disabled).toBe(true)
   })
 })
 

@@ -4,7 +4,8 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../../core/assign/assign'
 import { writableCalendars } from '../../core/calendar/choice'
-import type { Item, ItemType, Repeat } from '../../core/calendar/types'
+import { describeRule } from '../../core/calendar/repeat-rule'
+import type { Item, ItemType } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
 import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
@@ -16,6 +17,7 @@ import {
   draftItem,
   draftOverlaps,
   invalidAttendees,
+  isRepeatChanged,
   isUnsaved,
   normalized,
   rebased,
@@ -35,8 +37,6 @@ import {
   estimateChoices,
   reminderChoices,
   reminderLabel,
-  repeatChoices,
-  repeatLabel,
 } from '../../core/panel/options'
 import type { PickTarget } from '../../core/pick/pick'
 import { recentOf } from '../../core/quick/quick'
@@ -51,13 +51,14 @@ import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
 import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
+import { RepeatDialog } from './RepeatDialog'
 
 interface Props {
   /** Nur die Einträge der eingeblendeten Kalender */
   filter(items: Item[]): Item[]
 }
 
-type DateField = 'start' | 'end' | 'until'
+type DateField = 'start' | 'end'
 interface FieldError {
   field: 'title' | 'attendees'
   text: string
@@ -93,6 +94,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   /** «Zeit finden» wurde gedrückt, obwohl noch nicht gespeichert ist (V153) */
   const [isFindBlocked, setFindBlocked] = useState(false)
   const [isAssigning, setAssigning] = useState(false)
+  const [isRepeating, setRepeating] = useState(false)
   const [picking, setPicking] = useState<DateField | null>(null)
   const [isReplaced, setReplaced] = useState(false)
   const [levelAsk, setLevelAsk] = useState<{
@@ -261,8 +263,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (field === 'start') return set((current) => withPick(current, target, context))
     if (!('dayMs' in target) || target.dayMs === null) return
     const day = startOfDay(target.dayMs)
-    if (field === 'end') set((current) => withEndDay(current, day))
-    else setField({ repeatUntilMs: day })
+    set((current) => withEndDay(current, day))
   }
 
   const dateButton = (field: DateField, ms: number | null, empty: string) => (
@@ -315,10 +316,8 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     </div>
   )
 
-  const isSimpleRepeat = draft.repeat !== 'none' && draft.repeat !== 'custom'
-  const isRepeatChanged =
-    item?.recurrenceId != null &&
-    (draft.repeat !== item.repeat || draft.repeatUntilMs !== item.repeatUntilMs)
+  const repeatStartMs = draft.startMs ?? context.nowMs
+  const isSeriesReplaced = item?.recurrenceId != null && isRepeatChanged(draft)
   // Ohne Absenderadresse geht nichts an die Eingeladenen: sagen, statt still nichts zu senden (V123)
   const hasNoSender =
     !isTask &&
@@ -570,40 +569,25 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             'repeat',
             t('panelRepeat'),
             <>
-              <div class="frow">
-                <select
-                  id="lk-repeat"
-                  data-f="repeat"
-                  value={draft.repeat}
-                  disabled={isLocked || !hasDate}
-                  onChange={(event) => setField({ repeat: inputValue(event) as Repeat })}
-                >
-                  {repeatChoices(item?.repeat ?? 'none').map((repeat) => (
-                    <option key={repeat} value={repeat} disabled={repeat === 'custom'}>
-                      {repeatLabel(repeat, t)}
-                    </option>
-                  ))}
-                </select>
-                {isSimpleRepeat && hasDate && (
-                  <>
-                    <span class="muted">{t('panelUntil')}</span>
-                    {dateButton('until', draft.repeatUntilMs, t('panelRepeatEndless'))}
-                    {draft.repeatUntilMs !== null && !isLocked && (
-                      <button
-                        type="button"
-                        class="ib"
-                        data-act="no-until"
-                        aria-label={t('panelRepeatNoEnd')}
-                        title={t('panelRepeatNoEnd')}
-                        onClick={() => setField({ repeatUntilMs: null })}
-                      >
-                        <Icon name="x" />
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-              {isRepeatChanged && <span class="muted small">{t('panelRepeatSeries')}</span>}
+              <button
+                type="button"
+                class="btn rptb"
+                id="lk-repeat"
+                data-f="repeat"
+                aria-haspopup="dialog"
+                title={t('repeatDialogOpen')}
+                disabled={isLocked || !hasDate}
+                onClick={() => setRepeating(true)}
+              >
+                {draft.isRepeatKept
+                  ? t('repeatCustom')
+                  : describeRule(hasDate ? draft.repeatRule : null, repeatStartMs, t)}
+              </button>
+              {isSeriesReplaced && (
+                <span class="muted small" data-note="repeat-series">
+                  {t('panelRepeatSeries')}
+                </span>
+              )}
             </>,
           )}
 
@@ -735,9 +719,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           item={draftAsItem(draft)}
           mode={picking === 'start' ? 'choose' : 'end'}
           initialView={picking === 'start' ? panel.pickView : 'month'}
-          initialDayMs={
-            (picking === 'until' ? draft.repeatUntilMs : null) ?? draft.startMs ?? context.nowMs
-          }
+          initialDayMs={draft.startMs ?? context.nowMs}
           filter={filter}
           onClose={() => setPicking(null)}
           onPick={onPick}
@@ -751,6 +733,18 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             setLevelAsk(null)
             levelAsk.resolve(level)
           }}
+        />
+      )}
+      {isRepeating && (
+        <RepeatDialog
+          rule={draft.repeatRule}
+          isKept={draft.isRepeatKept}
+          startMs={repeatStartMs}
+          onApply={(repeatRule) => {
+            setRepeating(false)
+            setField({ repeatRule, isRepeatKept: false })
+          }}
+          onClose={() => setRepeating(false)}
         />
       )}
       {isAssigning && item && <AssignDialog item={item} onClose={() => setAssigning(false)} />}

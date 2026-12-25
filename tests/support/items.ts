@@ -22,6 +22,7 @@ export function item(fields: Partial<Item> = {}): Item {
     isSeries: false,
     repeat: 'none',
     repeatUntilMs: null,
+    repeatRule: null,
     location: '',
     descriptionText: '',
     descriptionHtml: '',

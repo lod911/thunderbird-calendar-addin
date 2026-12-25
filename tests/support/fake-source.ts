@@ -1,4 +1,6 @@
 // Attrappe von calendarData im Speicher: liest, schreibt und meldet Änderungen wie das Experiment.
+
+import { presetOf, untilOf } from '../../src/core/calendar/repeat-rule'
 import type {
   Calendar,
   CalendarChange,
@@ -37,6 +39,13 @@ export interface FakeSource extends CalendarSource {
   emit(change: Change): void
   emitCalendar(change: CalendarChange): void
   callsOf(name: string): unknown[][]
+}
+
+/** Wie das Experiment: Aus der Regel des Dialogs folgen Vorgabe, Ende und «ist eine Serie» */
+function withRule(entry: Item): void {
+  entry.repeat = presetOf(entry.repeatRule, entry.startMs ?? 0)
+  entry.repeatUntilMs = untilOf(entry.repeatRule)
+  entry.isSeries = entry.repeatRule !== null
 }
 
 export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar()]): FakeSource {
@@ -138,6 +147,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       write()
       sequence += 1
       const added = item({ startMs: null, endMs: null, ...draft, id: `neu-${sequence}` })
+      if ('repeatRule' in draft) withRule(added)
       source.items.push(added)
       source.emit({ what: 'added', item: added })
       return added
@@ -148,6 +158,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       if (writeGate) await writeGate
       const found = find(ref)
       Object.assign(found, changes)
+      if ('repeatRule' in changes) withRule(found)
       // Wie Thunderbird: Mit dem Abhaken steht der Zeitpunkt am Eintrag
       if ('isCompleted' in changes) found.completedMs = changes.isCompleted ? source.now() : null
       source.emit({ what: 'modified', item: found })

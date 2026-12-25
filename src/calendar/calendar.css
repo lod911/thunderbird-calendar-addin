@@ -2603,6 +2603,54 @@ button.gap:focus-visible {
   margin-top: 6px;
 }
 
+/* Wiederholung: Art, Takt, Tage, Ende und die Regel in Worten (K8.5) */
+.dlg.rpt {
+  width: min(520px, 94vw);
+}
+
+.rpt .seg {
+  flex-wrap: wrap;
+}
+
+.rpt .rrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.rpt input[type="number"] {
+  width: 68px;
+}
+
+.rpt .days button {
+  padding-inline: 9px;
+}
+
+.rpt .days button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.rpt .ends label {
+  align-items: center;
+  min-height: 30px;
+}
+
+.rpt .sum {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-weight: 600;
+}
+
+/* Knopf im seitlichen Feld: zeigt die Regel in Worten */
+.btn.rptb {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  width: 100%;
+}
+
 /* Einstellungen: links Suchfeld und Abschnitte, rechts der Inhalt (V62, V69) */
 .dlg.setd {
   width: min(820px, 95vw);

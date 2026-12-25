@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { calendar } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
+import { REPEATS } from '../calendar/types'
 import {
   calendarLabel,
   estimateChoices,
   reminderChoices,
   reminderLabel,
-  repeatChoices,
   repeatLabel,
 } from './options'
 
@@ -42,17 +42,8 @@ describe('Auswahllisten im seitlichen Feld', () => {
     expect(estimateChoices(20)).toEqual([15, 20, 30, 45, 60, 90, 120])
   })
 
-  it('bietet «Eigene Regel» nur, wenn der Eintrag eine hat', () => {
-    expect(repeatChoices('none')).toEqual([
-      'none',
-      'daily',
-      'weekly',
-      'biweekly',
-      'monthly',
-      'yearly',
-    ])
-    expect(repeatChoices('custom').at(-1)).toBe('custom')
-    expect(repeatChoices('custom').map((repeat) => repeatLabel(repeat, t))).toEqual([
+  it('beschriftet die Vorgaben der Wiederholung und «Eigene Regel»', () => {
+    expect([...REPEATS, 'custom' as const].map((repeat) => repeatLabel(repeat, t))).toEqual([
       'Keine',
       'Täglich',
       'Wöchentlich',

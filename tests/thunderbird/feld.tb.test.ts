@@ -220,9 +220,26 @@ describe('Seitliches Feld im echten Thunderbird', () => {
     await client.click('.tb [data-act="new-event"]')
     await client.waitForElements('.panel')
     await client.fill(panel('title'), 'Offsite')
-    await client.fill(panel('repeat'), 'weekly')
+    expect(await client.texts(panel('repeat'))).toEqual(['Keine'])
 
-    expect(await client.texts(panel('until'))).toEqual(['ohne Ende'])
+    // Die Wiederholung stellt ein Dialog ein; im Feld steht die Regel in Worten (K8.5)
+    const dialog = '.dlg.rpt'
+    await client.click(panel('repeat'))
+    await client.waitForElements(dialog)
+    await client.click(`${dialog} [data-frequency="weekly"]`)
+    await client.fill(`${dialog} [data-f="interval"]`, '2')
+    await client.click(`${dialog} [name="end"][value="count"]`)
+    expect(await client.texts(`${dialog} [data-note="repeat-summary"]`)).toEqual([
+      'Alle 2 Wochen, 10 Mal',
+    ])
+    await client.screenshot('wiederholung-dunkel.png')
+    await client.setDark(false)
+    await client.screenshot('wiederholung.png')
+    await client.setDark(true)
+    await client.click(`${dialog} [data-act="repeat-apply"]`)
+
+    expect(await client.texts(dialog)).toEqual([])
+    expect(await client.texts(panel('repeat'))).toEqual(['Alle 2 Wochen, 10 Mal'])
     await client.screenshot('feld-dunkel.png')
     await client.click('.panel [data-act="cancel"]')
     await client.setDark(false)

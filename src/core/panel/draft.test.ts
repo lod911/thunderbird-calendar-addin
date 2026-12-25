@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
+import { rule } from '../calendar/repeat-rule'
 import type { Attendee } from '../calendar/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import {
@@ -53,7 +54,8 @@ describe('Neuer Eintrag im seitlichen Feld', () => {
       endMs: at(14),
       isAllDay: true,
       reminderMinutes: 30,
-      repeat: 'none',
+      repeatRule: null,
+      isRepeatKept: false,
     })
     expect(newDraft('event', context({ newEventStart: 540 }))).toMatchObject({
       startMs: at(13, 9),
@@ -413,10 +415,71 @@ describe('Speichern aus dem Feld', () => {
 
     expect(draftChanges({ ...draft, calendarId: 'home' }).calendarId).toBe('home')
     expect(draftChanges(withType(draft, 'task', context())).type).toBe('task')
-    expect(draftChanges({ ...draft, repeat: 'weekly', repeatUntilMs: at(31) }).changes).toEqual({
-      repeat: 'weekly',
+    const weekly = rule({ frequency: 'weekly', end: { kind: 'until', untilMs: at(31) } })
+    expect(draftChanges({ ...draft, repeatRule: weekly }).changes).toEqual({ repeatRule: weekly })
+  })
+
+  it('meldet die Wiederholung nur, wenn sich die Regel wirklich ändert (K8.5)', () => {
+    const custom = rule({ frequency: 'weekly', interval: 3, weekdays: [1, 2, 4] })
+    const series = item({
+      title: 'Turnen',
+      startMs: at(12, 18),
+      endMs: at(12, 19),
+      isSeries: true,
+      repeat: 'custom',
+      repeatRule: custom,
+    })
+    const draft = draftOf(series)
+
+    expect(draft).toMatchObject({ repeatRule: custom, isRepeatKept: false })
+    expect(draftChanges(draft).changes).toEqual({})
+    expect(draftChanges({ ...draft, repeatRule: null }).changes).toEqual({ repeatRule: null })
+    const monthly = rule({ frequency: 'monthly', weekdayPosition: 2 })
+    expect(draftChanges({ ...draft, repeatRule: monthly }).changes).toEqual({
+      repeatRule: monthly,
+    })
+  })
+
+  it('liest die Regel einer Vorgabe, auch wenn der Eintrag sie nur mit Namen nennt', () => {
+    const series = item({
+      startMs: at(12, 18),
+      endMs: at(12, 19),
+      isSeries: true,
+      repeat: 'biweekly',
       repeatUntilMs: at(31),
     })
+
+    expect(draftOf(series).repeatRule).toEqual(
+      rule({ frequency: 'weekly', interval: 2, end: { kind: 'until', untilMs: at(31) } }),
+    )
+    expect(draftChanges(draftOf(series)).changes).toEqual({})
+  })
+
+  it('lässt eine Regel aus Thunderbird stehen, die der Dialog nicht abbildet', () => {
+    const series = item({
+      startMs: at(12, 18),
+      endMs: at(12, 19),
+      isSeries: true,
+      repeat: 'custom',
+      repeatRule: null,
+    })
+    const draft = draftOf(series)
+
+    expect(draft).toMatchObject({ repeatRule: null, isRepeatKept: true })
+    expect(draftChanges({ ...draft, title: 'Neu' }).changes).toEqual({ title: 'Neu' })
+    // Erst der Dialog ersetzt sie
+    const daily = rule({ frequency: 'daily' })
+    expect(draftChanges({ ...draft, repeatRule: daily, isRepeatKept: false }).changes).toEqual({
+      repeatRule: daily,
+    })
+  })
+
+  it('legt einen neuen Eintrag mit seiner Regel an', () => {
+    const daily = rule({ frequency: 'daily', end: { kind: 'count', count: 5 } })
+    const draft = { ...newDraft('event', context()), title: 'Kurs', repeatRule: daily }
+
+    expect(draftItem(draft)).toMatchObject({ repeatRule: daily })
+    expect('repeatRule' in draftItem({ ...draft, repeatRule: null })).toBe(false)
   })
 
   it('legt eine unformatierte Beschreibung als Text an, eine formatierte auch als HTML', () => {
@@ -460,15 +523,34 @@ describe('Speichern aus dem Feld', () => {
   it('lässt eine Wiederholung nie vor dem Beginn enden', () => {
     const draft = draftOf(item({ startMs: at(14, 10), endMs: at(14, 11) }))
 
+    const early = rule({ frequency: 'daily', end: { kind: 'until', untilMs: at(12) } })
+    expect(normalized({ ...draft, repeatRule: early }, context()).repeatRule?.end).toEqual({
+      kind: 'until',
+      untilMs: at(14),
+    })
     expect(
-      normalized({ ...draft, repeat: 'daily', repeatUntilMs: at(12) }, context()),
-    ).toMatchObject({ repeatUntilMs: at(14) })
-    expect(
-      normalized({ ...draft, repeat: 'none', repeatUntilMs: at(20) }, context()),
-    ).toMatchObject({ repeatUntilMs: null })
-    expect(
-      normalized(withoutDate({ ...draft, type: 'task', repeat: 'daily' }), context()),
-    ).toMatchObject({ repeat: 'none' })
+      normalized(withoutDate({ ...draft, type: 'task', repeatRule: early }), context()),
+    ).toMatchObject({ repeatRule: null })
+  })
+
+  it('passt die Regel an einen verschobenen Beginn an (K8.5)', () => {
+    // Dienstag, 12. Januar: der zweite Dienstag. Verschoben auf Mittwoch, 20.: der dritte Mittwoch
+    const series = item({
+      startMs: at(12, 10),
+      endMs: at(12, 11),
+      isSeries: true,
+      repeat: 'custom',
+      repeatRule: rule({ frequency: 'monthly', weekdayPosition: 2 }),
+    })
+    const moved = normalized(
+      { ...draftOf(series), startMs: at(20, 10), endMs: at(20, 11) },
+      context(),
+    )
+
+    expect(moved.repeatRule).toEqual(rule({ frequency: 'monthly', weekdayPosition: 3 }))
+    expect(draftChanges(moved).changes.repeatRule).toEqual(
+      rule({ frequency: 'monthly', weekdayPosition: 3 }),
+    )
   })
 })
 
