@@ -55,6 +55,9 @@ const failed = (what: string) => (error: unknown) => {
   console.error(`[Linus-Kalender] ${what}`, error)
 }
 
+/** Für die Tempo-Messung: Ab hier steht der Inhalt des Tabs oder des kleinen Fensters */
+const markShown = () => performance.mark('linus-kalender-sichtbar')
+
 const root = document.getElementById('app')
 if (root) {
   // Gleich zu Beginn, damit der Tab beim Aufbau nicht springt; die kleinen Fenster haben keine
@@ -114,6 +117,7 @@ if (root) {
     }
     draw = () => render(<NoticeWindow {...shared()} window={noticeWindow} notice={notice} />, root)
     draw()
+    markShown()
   } else if (mailRequest || commandsRequest) {
     // Das kleine Fenster bei der Mail: erst lesen, dann das Feld vorausgefüllt zeigen
     let showing: Promise<void> | null = null
@@ -175,6 +179,7 @@ if (root) {
         )
     }
     draw()
+    markShown()
   } else if (isReminderRequest(location.search)) {
     // Das Fenster der Erinnerungen: Die Liste führt Thunderbird, hier wird sie nur gezeigt
     document.title = getMessage('reminderWindowTitle')
@@ -200,6 +205,7 @@ if (root) {
     ])
     draw = () => render(<ReminderWindow {...shared()} window={reminders} list={list} />, root)
     draw()
+    markShown()
   } else {
     let shown: ShowRequest | null = null
     let findRequest: FindRequest | null = null
@@ -220,8 +226,8 @@ if (root) {
       command = request
       draw()
     })
-    // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
-    performance.mark('linus-kalender-sichtbar')
+    // Ab hier steht der Tab, mit dem Stand vom letzten Mal
+    markShown()
     onShowRequest((request) => {
       shown = request
       draw()

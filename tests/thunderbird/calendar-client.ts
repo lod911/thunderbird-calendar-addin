@@ -798,6 +798,7 @@ export class CalendarClient {
       await shown;
       const item = [...popup.querySelectorAll('menuitem')].find((entry) => entry.label === arguments[0]);
       if (!item) throw new Error('Zeile fehlt: ' + arguments[0]);
+      mainWindow().linusTestBeganAt = Date.now();
       popup.activateItem(item);`,
       [label],
     )
@@ -846,8 +847,63 @@ export class CalendarClient {
       else Services.focus.clearFocus(win);`,
       [focus],
     )
+    await this.chrome(`${PRELUDE} mainWindow().linusTestBeganAt = Date.now();`)
     await this.pressShortcutKeys()
     await this.chrome('await new Promise((r) => setTimeout(r, 300));')
+  }
+
+  /**
+   * Für die Tempo-Messung: Millisekunden vom letzten Auslösen (Zeile im Menü bei der Mail,
+   * Schnellaktion, Kürzel) bis zum sichtbaren Inhalt der Seite, die `page` gerade meint.
+   * @param beganAt Anderer Beginn, als Zeitpunkt von Thunderbirds Uhr
+   */
+  async shownAfterAction(beganAt?: number): Promise<number> {
+    const began =
+      beganAt ?? (await this.chrome<number>(`${PRELUDE} return mainWindow().linusTestBeganAt;`))
+    const shownAt = await this.waitFor('Inhalt sichtbar', () =>
+      this.page<number>(
+        `const mark = content.performance.getEntriesByName('linus-kalender-sichtbar')[0];
+         return mark ? content.performance.timeOrigin + mark.startTime : 0;`,
+      ),
+    )
+    return shownAt - began
+  }
+
+  /**
+   * Für die Tempo-Messung: zeigt die Mail und misst vom Ende des Ladens der Mail, bis die
+   * Einladungskarte fertig steht (V145).
+   */
+  timeCard(subject: string): Promise<number> {
+    return this.chrome(
+      `${PRELUDE}
+      const [name, subject] = arguments;
+      const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const folder = MailServices.accounts.localFoldersServer.rootFolder.getChildNamed(name);
+      tabmail().switchToTab(0);
+      const about3Pane = tabmail().currentAbout3Pane;
+      about3Pane.displayFolder(folder.URI);
+      const about = about3Pane.messageBrowser.contentWindow;
+      const view = about3Pane.gDBView;
+      let row = -1;
+      for (let index = 0; index < (view?.rowCount ?? 0); index += 1) {
+        if (view.getMsgHdrAt(index).mime2DecodedSubject === subject) row = index;
+      }
+      if (row < 0) throw new Error('Mail nicht gefunden: ' + subject);
+      const loaded = new Promise((resolve) =>
+        about.addEventListener('MsgLoaded', () => resolve(about.performance.now()), { once: true }));
+      about3Pane.threadTree.selectedIndex = row;
+      const began = await loaded;
+      const frame = () => new Promise((resolve) => about.requestAnimationFrame(resolve));
+      for (let tries = 0; tries < 600; tries += 1) {
+        const host = about.getMessagePaneBrowser()?.contentDocument?.getElementById('linus-kalender-karte');
+        const inner = host?.openOrClosedShadowRoot?.querySelector('.inv');
+        if (inner?.getAttribute('aria-busy') === 'false') return about.performance.now() - began;
+        await frame();
+      }
+      throw new Error('Karte nicht erschienen');`,
+      [MAIL_FOLDER, subject],
+      60_000,
+    )
   }
 
   /**
@@ -990,6 +1046,7 @@ export class CalendarClient {
       const opened = new Promise((resolve) => inner.addEventListener('popupshown', resolve, { once: true }));
       menu.openMenu(true);
       await opened;
+      mainWindow().linusTestBeganAt = Date.now();
       inner.activateItem(item);
       return result;`,
       [place, title, choose],

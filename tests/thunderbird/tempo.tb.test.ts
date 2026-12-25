@@ -4,9 +4,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { packXpi } from '../../scripts/pack-xpi'
 import { createTestSet } from '../support/test-set'
 import { CalendarClient } from './calendar-client'
-import { ARTIFACTS_DIR, type RunningThunderbird, startThunderbird } from './thunderbird'
+import { ADDON_DIR, ARTIFACTS_DIR, type RunningThunderbird, startThunderbird } from './thunderbird'
 
 const DAY = 86_400_000
 const RUNS = 10
@@ -259,4 +260,103 @@ describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
 
     expect(perCalendar).toHaveLength(10)
   })
+})
+
+// V185: Der Start von Thunderbird mit und ohne Add-in, je fünf Starts im Wechsel, beide mit einem
+// Profil, das schon einmal gestartet ist. Gemessen wird mit Thunderbirds eigener Uhr ab dem Start
+// des Prozesses. Die Zahlen landen in artifacts/thunderbird/tempo-start.json.
+describe.skipIf(!process.env.TB_TEMPO)('Start von Thunderbird mit und ohne Add-in', () => {
+  const STARTS = 5
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  interface Start {
+    /** Thunderbirds eigene Marken, in ms seit dem Start des Prozesses */
+    marks: Record<string, number>
+    /** Das Hauptfenster ist fertig geladen */
+    windowReadyMs: number
+  }
+
+  async function measureStart(profileDir: string, hasAddon: boolean): Promise<Start> {
+    const running = await startThunderbird({ loadDevBuild: false, profileDir })
+    try {
+      const probe = new CalendarClient(running)
+      if (hasAddon) {
+        await probe.waitFor('übernommen', async () =>
+          (await probe.shownInMainWindows(['#calendarButton']))[0]?.every((shown) => !shown),
+        )
+      }
+      // Was Thunderbird nach dem Start noch nachholt, soll in den Marken stehen
+      await pause(2000)
+      return await probe.chrome<Start>(
+        `const info = Services.startup.getStartupInfo();
+         const begin = info.process.getTime();
+         const marks = {};
+         for (const [name, value] of Object.entries(info)) {
+           if (value instanceof Date) marks[name] = value.getTime() - begin;
+         }
+         const win = Services.wm.getMostRecentWindow('mail:3pane');
+         return { marks, windowReadyMs: win.performance.timing.loadEventEnd - begin };`,
+      )
+    } finally {
+      await running.stop()
+    }
+  }
+
+  it('hält den Start nicht auf (Unterschied im Median höchstens 0,1 s)', async () => {
+    const xpi = path.join(ARTIFACTS_DIR, `tempo-start-${process.pid}.xpi`)
+    await packXpi(ADDON_DIR, xpi)
+    const plain = await startThunderbird({ loadDevBuild: false })
+    await pause(3000)
+    await plain.stop()
+    const equipped = await startThunderbird({ loadDevBuild: false })
+    await equipped.marionette.send('Addon:Install', { path: xpi, temporary: false })
+    await pause(3000)
+    await equipped.stop()
+
+    const without: Start[] = []
+    const withAddon: Start[] = []
+    for (let run = 0; run < STARTS; run++) {
+      without.push(await measureStart(plain.profileDir, false))
+      withAddon.push(await measureStart(equipped.profileDir, true))
+    }
+    const summary = (starts: Start[], pick: (start: Start) => number | null | undefined) => {
+      const values = starts.map(pick).filter((value): value is number => typeof value === 'number')
+      return values.length === 0
+        ? null
+        : { medianMs: Math.round(median(values)), maxMs: Math.round(Math.max(...values)) }
+    }
+    const names = Object.keys(without[0]?.marks ?? {})
+    const startReport = {
+      thunderbird: plain.version,
+      starts: STARTS,
+      windowReady: {
+        without: summary(without, (start) => start.windowReadyMs),
+        with: summary(withAddon, (start) => start.windowReadyMs),
+      },
+      marks: Object.fromEntries(
+        names.map((name) => [
+          name,
+          {
+            without: summary(without, (start) => start.marks[name]),
+            with: summary(withAddon, (start) => start.marks[name]),
+          },
+        ]),
+      ),
+      raw: { without, withAddon },
+    }
+    fs.mkdirSync(ARTIFACTS_DIR, { recursive: true })
+    fs.writeFileSync(
+      path.join(ARTIFACTS_DIR, 'tempo-start.json'),
+      `${JSON.stringify(startReport, null, 2)}\n`,
+    )
+    console.info(JSON.stringify({ ...startReport, raw: undefined }, null, 2))
+
+    const [plainReady, equippedReady] = [
+      startReport.windowReady.without,
+      startReport.windowReady.with,
+    ]
+    expect(plainReady).not.toBeNull()
+    expect(equippedReady).not.toBeNull()
+    expect((equippedReady?.medianMs ?? 0) - (plainReady?.medianMs ?? 0)).toBeLessThan(100)
+  }, 600_000)
 })
