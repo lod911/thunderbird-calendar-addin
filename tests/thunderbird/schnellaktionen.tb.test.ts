@@ -95,13 +95,21 @@ describe('Schnellaktionen im Rechtsklick-Menü einer Mail (V162)', () => {
   it('nennt in der Nachrichtenliste den Betreff und bietet drei Aufgaben, «Aufgabe …» und «Termin …»', async () => {
     const menu = await client.quickMenu('list', { title: TITLE })
 
-    expect(menu).toEqual({ title: TITLE, rows: FIXED, disabled: [] })
+    expect(menu).toMatchObject({ title: TITLE, rows: FIXED, disabled: [] })
   })
 
   it('zeigt das Menü auch auf dem Text der gezeigten Mail', async () => {
     const menu = await client.quickMenu('page', { title: TITLE })
 
-    expect(menu).toEqual({ title: TITLE, rows: FIXED, disabled: [] })
+    expect(menu).toMatchObject({ title: TITLE, rows: FIXED, disabled: [] })
+  })
+
+  it('heisst «Linus-Kalender» und steht zuoberst, gleich unter der Zeile mit den Symbolen (K8.7)', async () => {
+    const TOP = { label: 'Linus-Kalender', top: ['Linus-Kalender'] }
+
+    expect(await client.quickMenu('list', { title: TITLE })).toMatchObject(TOP)
+    // In der gezeigten Mail erscheint das Menü erst, wenn das Hintergrundskript geantwortet hat
+    expect(await client.quickMenu('page', { title: TITLE })).toMatchObject(TOP)
   })
 
   it('lässt es weg, wenn mehrere Mails gewählt sind', async () => {

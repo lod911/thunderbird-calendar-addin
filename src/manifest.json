@@ -56,6 +56,7 @@
       "parent": {
         "scopes": ["addon_parent"],
         "script": "experiment/mail-tools.js",
+        "events": ["startup"],
         "paths": [["mailTools"]]
       }
     }

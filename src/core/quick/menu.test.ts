@@ -42,7 +42,7 @@ describe('Titel des Menüs (V162)', () => {
   })
 
   it('steht ohne Mail allgemein da und nennt einen fehlenden Betreff', () => {
-    expect(quickMenuTitle(null, t)).toBe('Linus-Kalender: Schnellaktionen')
+    expect(quickMenuTitle(null, t)).toBe('Schnellaktionen')
     expect(quickMenuTitle('  ', t)).toBe('Schnellaktionen für «(ohne Betreff)»')
   })
 })
@@ -52,6 +52,7 @@ describe('Zeilen des Menüs (V162)', () => {
     const entries = quickMenu('list', input(), t)
 
     expect(shown(entries)).toEqual([
+      'Linus-Kalender',
       'Schnellaktionen für «Offerte Umbau»',
       'Aufgabe: nächster Tag, 08:00',
       'Aufgabe: Freitag, 08:00',
@@ -61,14 +62,18 @@ describe('Zeilen des Menüs (V162)', () => {
       'Termin …',
     ])
     expect(entries[0]).toMatchObject({ id: 'quick-list', contexts: ['message_list'] })
-    expect(entries[1]).toMatchObject({ id: 'quick-list-next', parentId: 'quick-list' })
-    expect(entries.filter((entry) => entry.visible && !entry.enabled)).toEqual([])
+    // Das Menü heisst wie das Add-in; die erste Zeile nennt die Mail und lässt sich nicht wählen
+    expect(entries[1]).toMatchObject({ id: 'quick-list-about', parentId: 'quick-list' })
+    expect(entries[2]).toMatchObject({ id: 'quick-list-next', parentId: 'quick-list' })
+    expect(
+      entries.filter((entry) => entry.visible && !entry.enabled).map((entry) => entry.id),
+    ).toEqual(['quick-list-about'])
   })
 
   it('hängt «Zuletzt verwendet» an, wenn es etwas gibt', () => {
     const entries = quickMenu('list', input({ recents: [recent] }), t)
 
-    expect(shown(entries).slice(7)).toEqual([
+    expect(shown(entries).slice(8)).toEqual([
       '—',
       'Zuletzt verwendet',
       'Aufgabe: in 3 Tagen, 14:00 · Privat',
@@ -95,10 +100,9 @@ describe('Zeilen des Menüs (V162)', () => {
 
   it('ist ohne Mail in der gezeigten Mail unsichtbar, in der Liste allgemein', () => {
     expect(quickMenu('page', input({ subject: null }), t)[0]).toMatchObject({ visible: false })
-    expect(quickMenu('list', input({ subject: null }), t)[0]).toMatchObject({
-      visible: true,
-      title: 'Linus-Kalender: Schnellaktionen',
-    })
+    const list = quickMenu('list', input({ subject: null }), t)
+    expect(list[0]).toMatchObject({ visible: true, title: 'Linus-Kalender' })
+    expect(list[1]).toMatchObject({ title: 'Schnellaktionen', enabled: false })
   })
 
   it('blendet es aus, wenn nicht genau eine Mail gewählt ist', () => {

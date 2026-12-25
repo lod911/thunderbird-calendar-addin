@@ -54,19 +54,26 @@ describe('Gerüst der Schnellaktionen (V162)', () => {
       {
         id: 'quick-list',
         contexts: ['message_list'],
-        title: 'Linus-Kalender: Schnellaktionen',
+        title: 'Linus-Kalender',
         enabled: true,
         visible: true,
       },
       {
         id: 'quick-page',
         contexts: ['page', 'link', 'selection', 'image'],
-        title: 'Linus-Kalender: Schnellaktionen',
+        title: 'Linus-Kalender',
         enabled: true,
         visible: false,
       },
     ])
-    expect(created.filter((entry) => entry.parentId === 'quick-list')).toHaveLength(12)
+    expect(created.filter((entry) => entry.parentId === 'quick-list')).toHaveLength(13)
+    expect(created.find((entry) => entry.id === 'quick-list-about')).toEqual({
+      id: 'quick-list-about',
+      parentId: 'quick-list',
+      title: 'Schnellaktionen',
+      enabled: false,
+      visible: true,
+    })
     expect(created.find((entry) => entry.id === 'quick-list-sep1')).toEqual({
       id: 'quick-list-sep1',
       parentId: 'quick-list',
@@ -90,8 +97,13 @@ describe('Schnellaktionen beim Aufklappen (V162)', () => {
     })
 
     expect(updates.get('quick-list')).toEqual({
-      title: 'Schnellaktionen für «Hallo»',
+      title: 'Linus-Kalender',
       enabled: true,
+      visible: true,
+    })
+    expect(updates.get('quick-list-about')).toEqual({
+      title: 'Schnellaktionen für «Hallo»',
+      enabled: false,
       visible: true,
     })
     expect(updates.get('quick-list-recent0')).toEqual({
@@ -120,9 +132,12 @@ describe('Schnellaktionen beim Aufklappen (V162)', () => {
 
     expect(log).toEqual(['displayed 3', 'refresh'])
     expect(updates.get('quick-page')).toEqual({
-      title: 'Schnellaktionen für «Offerte»',
+      title: 'Linus-Kalender',
       enabled: true,
       visible: true,
+    })
+    expect(updates.get('quick-page-about')).toMatchObject({
+      title: 'Schnellaktionen für «Offerte»',
     })
   })
 
@@ -150,7 +165,8 @@ describe('Schnellaktionen beim Aufklappen (V162)', () => {
     await hideQuickMenu(api)
 
     expect(Object.fromEntries(updates)).toEqual({
-      'quick-list': { title: 'Linus-Kalender: Schnellaktionen', visible: true },
+      'quick-list': { visible: true },
+      'quick-list-about': { title: 'Schnellaktionen' },
       'quick-page': { visible: false },
     })
   })

@@ -225,4 +225,16 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     expect(await client.composeWindows()).toMatchObject([{ subject: 'Re: Workshop' }])
     await closeAll()
   })
+
+  it('stellt «Linus-Editor» und «Linus-Kalender» zuoberst ins Rechtsklick-Menü der Mail (K8.7)', async () => {
+    await client.showMail('Workshop')
+    const title = 'Schnellaktionen für «Workshop»'
+
+    const list = await client.quickMenu('list', { title })
+    // Linus-Mail bietet sein Menü nur in der Nachrichtenliste an
+    const page = await client.quickMenu('page', { title })
+
+    expect(list?.top).toEqual(['Linus-Editor', 'Linus-Kalender'])
+    expect(page?.top).toEqual(['Linus-Kalender'])
+  })
 })

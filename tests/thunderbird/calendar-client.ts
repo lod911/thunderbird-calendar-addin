@@ -985,15 +985,23 @@ export class CalendarClient {
 
   /**
    * Öffnet das Rechtsklick-Menü auf der gewählten Zeile der Nachrichtenliste (`list`) oder auf
-   * dem Text der gezeigten Mail (`page`) und liest das Untermenü «Schnellaktionen».
-   * @param title Wartet, bis der Titel so lautet; ohne: bis das Hintergrundskript geantwortet hat
+   * dem Text der gezeigten Mail (`page`) und liest das Untermenü «Linus-Kalender» mit den
+   * Schnellaktionen. `title` ist dessen erste Zeile, `label` sein Name, `top` nennt, was im Menü
+   * zuoberst steht.
+   * @param title Wartet, bis die erste Zeile so lautet; ohne: bis das Hintergrundskript geantwortet hat
    * @param choose Wählt diese Zeile, statt das Menü zu schliessen
    * @returns `null`: Das Menü zeigt keine Schnellaktionen
    */
   quickMenu(
     place: 'list' | 'page',
     { title = null, choose = null }: { title?: string | null; choose?: string | null } = {},
-  ): Promise<{ title: string; rows: string[]; disabled: string[] } | null> {
+  ): Promise<{
+    title: string
+    label: string
+    top: string[]
+    rows: string[]
+    disabled: string[]
+  } | null> {
     return this.chrome(
       `${PRELUDE}
       const [place, wanted, choose] = arguments;
@@ -1026,13 +1034,24 @@ export class CalendarClient {
       }
       if (!popup) throw new Error('Rechtsklick-Menü nicht geöffnet');
       const entry = () => popup.querySelector('[id$="-menuitem-_quick-' + place + '"]');
+      // Die erste Zeile nennt die Mail (K8.7); sie zählt nicht zu den Zeilen
+      const about = () => popup.querySelector('[id$="-menuitem-_quick-' + place + '-about"]');
       // Das Hintergrundskript beschriftet das Menü, nachdem es aufgeklappt ist
       for (let round = 0; round < 40; round += 1) {
         await pause(100);
         const menu = entry();
-        if (wanted === null ? round >= 15 : menu && !menu.hidden && menu.label === wanted) break;
+        if (wanted === null ? round >= 15 : menu && !menu.hidden && about()?.label === wanted) break;
       }
       const menu = entry();
+      // Was im Menü zuoberst steht: nach Thunderbirds Zeile mit den Symbolen bis zur Trennlinie
+      const top = [];
+      let node = popup.querySelector(':scope > #mailContext-sep-navigation')?.nextElementSibling
+        ?? popup.firstElementChild;
+      for (; node; node = node.nextElementSibling) {
+        if (node.hidden) continue;
+        if (node.localName === 'menuseparator') break;
+        top.push(node.label);
+      }
       const close = async () => {
         const hidden = new Promise((resolve) => popup.addEventListener('popuphidden', resolve, { once: true }));
         popup.hidePopup();
@@ -1043,9 +1062,11 @@ export class CalendarClient {
         return null;
       }
       const inner = menu.menupopup;
-      const shown = [...inner.children].filter((item) => !item.hidden);
+      const shown = [...inner.children].filter((item) => !item.hidden && item !== about());
       const result = {
-        title: menu.label,
+        title: about()?.label ?? '',
+        label: menu.label,
+        top,
         rows: shown.map((item) => item.localName === 'menuseparator' ? '—' : item.label),
         disabled: shown.filter((item) => item.disabled).map((item) => item.label),
       };

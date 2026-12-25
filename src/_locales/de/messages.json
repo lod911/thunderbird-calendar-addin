@@ -448,7 +448,7 @@
   "mailActionEvent": { "message": "Termin" },
   "mailNoSubject": { "message": "(ohne Betreff)" },
   "quickMenuTitle": { "message": "Schnellaktionen für «$1»" },
-  "quickMenuGeneric": { "message": "Linus-Kalender: Schnellaktionen" },
+  "quickMenuGeneric": { "message": "Schnellaktionen" },
   "quickRowTask": { "message": "Aufgabe: $1" },
   "quickRowEvent": { "message": "Termin: $1" },
   "quickRuleNext": { "message": "nächster Tag" },

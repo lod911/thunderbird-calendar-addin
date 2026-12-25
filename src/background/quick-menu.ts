@@ -123,7 +123,8 @@ export async function showQuickMenu(
  */
 export async function hideQuickMenu(api: QuickMenuApi): Promise<void> {
   await Promise.all([
-    api.menus.update('quick-list', { title: quickMenuTitle(null, api.t), visible: true }),
+    api.menus.update('quick-list', { visible: true }),
+    api.menus.update('quick-list-about', { title: quickMenuTitle(null, api.t) }),
     api.menus.update('quick-page', { visible: false }),
   ])
 }

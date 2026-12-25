@@ -1,4 +1,5 @@
-// Das Untermenü «Schnellaktionen» im Rechtsklick-Menü einer Mail (V162): Zeilen und Wahl.
+// Das Untermenü «Linus-Kalender» mit den Schnellaktionen im Rechtsklick-Menü einer Mail (V162,
+// K8.7): Zeilen und Wahl.
 import { writableCalendars } from '../calendar/choice'
 import type { ItemType } from '../calendar/types'
 import type { Translate } from '../format/format'
@@ -56,8 +57,8 @@ const FIXED_IDS = ['next', 'friday', 'week'] as const
 
 /**
  * Alle Zeilen eines Menüs, immer dieselben: Das Gerüst entsteht einmal, beim Aufklappen ändern sich
- * nur Titel, Sperre und Sichtbarkeit. Ohne Betreff steht in der Liste der allgemeine Titel; in der
- * gezeigten Mail bleibt das Menü weg, bis feststeht, dass dort genau eine Mail steht.
+ * nur Titel, Sperre und Sichtbarkeit. Ohne Betreff steht in der Liste die allgemeine erste Zeile; in
+ * der gezeigten Mail bleibt das Menü weg, bis feststeht, dass dort genau eine Mail steht.
  */
 export function quickMenu(
   place: QuickPlace,
@@ -90,10 +91,12 @@ export function quickMenu(
     {
       id: root,
       contexts: QUICK_CONTEXTS[place],
-      title: quickMenuTitle(subject, t),
+      // Das Menü heisst wie das Add-in (K8.7); welche Mail gemeint ist, sagt die erste Zeile
+      title: t('extensionName'),
       enabled: true,
       visible: !isHidden && (place === 'list' || subject !== null),
     },
+    row('about', { title: quickMenuTitle(subject, t), enabled: false }),
     ...fixedActions(context.settings).map((action, index) =>
       row(FIXED_IDS[index] ?? '', {
         title: plain(quickLabel(action, context.calendars, t)),

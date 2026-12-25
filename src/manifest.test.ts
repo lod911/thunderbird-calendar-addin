@@ -87,6 +87,8 @@ describe('manifest.json', () => {
         parent: {
           scopes: ['addon_parent'],
           script: 'experiment/mail-tools.js',
+          // Setzt die Menüs zuoberst ins Rechtsklick-Menü, noch vor dem Hintergrundskript (K8.7)
+          events: ['startup'],
           paths: [['mailTools']],
         },
       },
