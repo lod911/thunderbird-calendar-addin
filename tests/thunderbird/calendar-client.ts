@@ -758,6 +758,111 @@ export class CalendarClient {
     )
   }
 
+  /** Wählt in der Nachrichtenliste alle Mails mit einem dieser Betreffe */
+  selectMails(subjects: string[]): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      const about3Pane = tabmail().currentAbout3Pane;
+      const view = about3Pane.gDBView;
+      const rows = [];
+      for (let row = 0; row < view.rowCount; row += 1) {
+        if (arguments[0].includes(view.getMsgHdrAt(row).mime2DecodedSubject)) rows.push(row);
+      }
+      about3Pane.threadTree.selectedIndices = rows;
+      await pause(300);`,
+      [subjects],
+    )
+  }
+
+  /**
+   * Öffnet das Rechtsklick-Menü auf der gewählten Zeile der Nachrichtenliste (`list`) oder auf
+   * dem Text der gezeigten Mail (`page`) und liest das Untermenü «Schnellaktionen».
+   * @param title Wartet, bis der Titel so lautet; ohne: bis das Hintergrundskript geantwortet hat
+   * @param choose Wählt diese Zeile, statt das Menü zu schliessen
+   * @returns `null`: Das Menü zeigt keine Schnellaktionen
+   */
+  quickMenu(
+    place: 'list' | 'page',
+    { title = null, choose = null }: { title?: string | null; choose?: string | null } = {},
+  ): Promise<{ title: string; rows: string[]; disabled: string[] } | null> {
+    return this.chrome(
+      `${PRELUDE}
+      const [place, wanted, choose] = arguments;
+      const about3Pane = tabmail().currentAbout3Pane;
+      const aboutMessage = about3Pane.messageBrowser.contentWindow;
+      let target = null;
+      let view = about3Pane;
+      if (place === 'list') {
+        const tree = about3Pane.threadTree;
+        target = tree.getRowAtIndex(tree.selectedIndex);
+      } else {
+        const browser = aboutMessage.getMessagePaneBrowser();
+        view = browser.contentWindow;
+        target = browser.contentDocument.body;
+      }
+      if (!target) throw new Error('Kein Ziel für den Rechtsklick');
+      const box = target.getBoundingClientRect();
+      const documents = [about3Pane.document, aboutMessage.document, mainWindow().document];
+      const openPopup = () => documents
+        .flatMap((doc) => [...doc.querySelectorAll('menupopup')])
+        .find((popup) => popup.state === 'open' && !popup.closest('menu'));
+      target.dispatchEvent(new view.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, composed: true, button: 2, buttons: 2,
+        clientX: box.left + 30, clientY: box.top + 8, view,
+      }));
+      let popup = null;
+      for (let round = 0; round < 50 && !popup; round += 1) {
+        await pause(100);
+        popup = openPopup();
+      }
+      if (!popup) throw new Error('Rechtsklick-Menü nicht geöffnet');
+      const entry = () => popup.querySelector('[id$="-menuitem-_quick-' + place + '"]');
+      // Das Hintergrundskript beschriftet das Menü, nachdem es aufgeklappt ist
+      for (let round = 0; round < 40; round += 1) {
+        await pause(100);
+        const menu = entry();
+        if (wanted === null ? round >= 15 : menu && !menu.hidden && menu.label === wanted) break;
+      }
+      const menu = entry();
+      const close = async () => {
+        const hidden = new Promise((resolve) => popup.addEventListener('popuphidden', resolve, { once: true }));
+        popup.hidePopup();
+        await hidden;
+      };
+      if (!menu || menu.hidden) {
+        await close();
+        return null;
+      }
+      const inner = menu.menupopup;
+      const shown = [...inner.children].filter((item) => !item.hidden);
+      const result = {
+        title: menu.label,
+        rows: shown.map((item) => item.localName === 'menuseparator' ? '—' : item.label),
+        disabled: shown.filter((item) => item.disabled).map((item) => item.label),
+      };
+      if (choose === null) {
+        await close();
+        return result;
+      }
+      const item = shown.find((row) => row.label === choose);
+      if (!item) {
+        await close();
+        throw new Error('Zeile fehlt: ' + choose + ' in ' + result.rows.join(' | '));
+      }
+      const opened = new Promise((resolve) => inner.addEventListener('popupshown', resolve, { once: true }));
+      menu.openMenu(true);
+      await opened;
+      inner.activateItem(item);
+      return result;`,
+      [place, title, choose],
+    )
+  }
+
+  /** Innere Höhe des Fensters bei der Mail */
+  mailWindowHeight(): Promise<number> {
+    return this.chrome(`${PRELUDE} return mailWindow().innerHeight;`)
+  }
+
   isMailWindowOpen(): Promise<boolean> {
     return this.chrome(`${PRELUDE} return Boolean(mailWindow());`)
   }

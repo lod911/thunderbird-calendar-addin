@@ -1561,6 +1561,9 @@ body.dragging * {
 }
 
 .mailwin .panel {
+  /* Im schmalen Kalender-Tab schwebt das Feld über dem Kalender; hier ist es das ganze Fenster */
+  position: static;
+  box-shadow: none;
   width: auto;
   flex: 1;
   min-width: 0;
@@ -1584,8 +1587,22 @@ body.dragging * {
 .mailwin ~ .toast {
   bottom: auto;
   top: 40%;
-  max-width: calc(100vw - 32px);
+  /* So breit wie der Satz, höchstens wie das Fenster; «left: 50 %» liesse nur die halbe Breite */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  max-width: none;
+  margin-inline: auto;
+  transform: none;
   flex-wrap: wrap;
+}
+
+/* Nach einer Schnellaktion ist das Fenster nur so hoch wie die Meldung (V164) */
+@media (max-height: 300px) {
+  .mailwin ~ .toast {
+    top: 50%;
+    transform: translateY(-50%);
+  }
 }
 
 /* Das Fenster der Erinnerungen (V77): eine Karte je fällige Erinnerung, die neueste zuoberst */

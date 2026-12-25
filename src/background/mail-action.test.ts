@@ -5,6 +5,8 @@ import {
   MAIL_WINDOW,
   type MailActionApi,
   openMailWindow,
+  openRequestWindow,
+  QUICK_WINDOW,
   typeOfMenu,
 } from './mail-action'
 
@@ -98,6 +100,31 @@ describe('Fenster bei der Mail (V135)', () => {
     await openMailWindow(api, 3, 'event')
 
     expect(log.at(-1)).toEqual(['rememberWindow', 9])
+  })
+
+  it('öffnet für eine Schnellaktion ein niedriges Fenster nur für die Meldung (V164)', async () => {
+    const { api, log } = fakeApi({ remembered: 5 })
+    const quick = { type: 'task', rule: 'friday', minute: 480, calendarId: null } as const
+
+    await openRequestWindow(api, { messageId: 40, type: 'task', quick })
+
+    expect(log.map(([name]) => name)).toEqual(['closeWindow', 'openWindow', 'rememberWindow'])
+    const [, opened] = log[1] as [string, { url: string }]
+    expect(opened).toMatchObject({ type: 'popup', ...QUICK_WINDOW })
+    expect(QUICK_WINDOW.height).toBeLessThan(MAIL_WINDOW.height / 3)
+    expect(parseMailRequest(opened.url.slice(opened.url.indexOf('?')))).toEqual({
+      messageId: 40,
+      type: 'task',
+      quick,
+    })
+  })
+
+  it('öffnet für «Aufgabe …» aus dem Rechtsklick-Menü das Feld in voller Höhe', async () => {
+    const { api, log } = fakeApi()
+
+    await openRequestWindow(api, { messageId: 40, type: 'event' })
+
+    expect(log[0]?.[1]).toMatchObject(MAIL_WINDOW)
   })
 })
 

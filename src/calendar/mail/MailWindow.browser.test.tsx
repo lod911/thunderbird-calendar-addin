@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
 import { calendar, item } from '../../../tests/support/items'
 import { press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import type { ItemType } from '../../core/calendar/types'
 import type { MailSource } from '../../core/mail/excerpt'
+import type { QuickAction } from '../../core/quick/quick'
 
 let app: RenderedApp
 afterEach(() => app?.unmount())
@@ -430,6 +432,177 @@ describe('Das Fenster bei der Mail', () => {
     await app.click('.mailwin [data-act="close"]')
 
     expect(app.win.closed).toBe(1)
+  })
+})
+
+describe('Schnellaktion im Fenster bei der Mail (V163, V164)', () => {
+  const friday: QuickAction = { type: 'task', rule: 'friday', minute: 8 * 60, calendarId: null }
+  /** Die Regeln für schmale und niedrige Fenster richten sich nach dem Fenster des Browsers */
+  async function inViewport(width: number, height: number, run: () => Promise<void>) {
+    const before = { width: window.innerWidth, height: window.innerHeight }
+    await page.viewport(width, height)
+    try {
+      await run()
+    } finally {
+      await page.viewport(before.width, before.height)
+    }
+  }
+  const quick = (action: QuickAction = friday, options: AppOptions = {}) =>
+    renderApp({
+      width: 480,
+      height: 150,
+      fromMail: { source: mail(), type: action.type, quick: action },
+      ...options,
+    })
+
+  it('legt die Aufgabe ohne Feld und ohne Frage an', async () => {
+    app = await quick()
+
+    expect(app.$('.panel')).toBeNull()
+    expect(app.$('.dlg')).toBeNull()
+    expect(calls('addItem')).toHaveLength(1)
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      calendarId: 'work',
+      type: 'task',
+      title: 'Offerte Umbau',
+      startMs: at(15, 8),
+      endMs: at(15, 8, 30),
+      isAllDay: false,
+      reminders: [{ minutesBefore: 30 }],
+      mail: { messageId: 'offerte-17@example.com', excerpt: { text: TEXT } },
+    })
+  })
+
+  it('meldet «Aufgabe erstellt» mit «Rückgängig» und «Bearbeiten»; das Fenster bleibt dafür', async () => {
+    app = await quick()
+
+    expect(toast()).toBe('Aufgabe erstellt: Fr. 15. Januar, 08:00')
+    expect(app.$$('.toast button').map((button) => button.textContent)).toEqual([
+      'Rückgängig',
+      'Bearbeiten',
+    ])
+    expect(app.win.closed).toBe(0)
+    expect(app.win.remembered).toEqual([])
+  })
+
+  it('zeigt die Meldung in der Mitte des niedrigen Fensters, über dessen Breite', async () => {
+    await inViewport(620, 150, async () => {
+      app = await quick(friday, { width: 620 })
+
+      const box = element('.toast').getBoundingClientRect()
+      const message = element('.toast .msg').getBoundingClientRect()
+      // Satz und Knöpfe stehen auf einer Zeile
+      expect(message.height).toBeLessThan(24)
+      expect(box.height).toBeLessThan(44)
+      expect(Math.abs(box.left + box.right - 620)).toBeLessThan(2)
+      expect(Math.abs(box.top + box.bottom - 150)).toBeLessThan(2)
+    })
+  })
+
+  it('legt aus «Zuletzt verwendet» einen Termin im gemerkten Kalender an', async () => {
+    app = await quick(
+      { type: 'event', rule: 'days2', minute: 10 * 60, calendarId: 'cloud' },
+      { calendars: calendars(), settings: { excerptLevels: { cloud: 'link' } } },
+    )
+
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      calendarId: 'cloud',
+      type: 'event',
+      startMs: at(14, 10),
+      endMs: at(14, 11),
+      mail: { messageId: 'offerte-17@example.com', excerpt: null },
+    })
+    expect(toast()).toBe('Termin erstellt: Do. 14. Januar, 10:00–11:00')
+  })
+
+  it('lässt auf einem Server mit offener Frage den Mailtext weg und sagt es', async () => {
+    app = await quick(friday, {
+      calendars: calendars(),
+      settings: { defaultCalendarId: 'cloud' },
+    })
+
+    expect(app.$('.dlg')).toBeNull()
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      calendarId: 'cloud',
+      mail: { excerpt: { subject: 'Offerte Umbau', text: '', attachments: [] } },
+    })
+    expect(toast()).toBe('Aufgabe erstellt: Fr. 15. Januar, 08:00 · ohne Mailtext')
+    // Die Frage bleibt offen: Sie kommt beim nächsten Eintrag über das Feld
+    expect(app.settings().excerptLevels).toEqual({})
+  })
+
+  it('nimmt die Aufgabe mit «Rückgängig» zurück und schliesst das Fenster', async () => {
+    app = await quick()
+
+    await app.click('.toast [data-act="undo"]')
+
+    expect(calls('deleteItem')).toHaveLength(1)
+    expect(app.win.closed).toBe(1)
+  })
+
+  it('zeigt mit «Bearbeiten» im selben Fenster das Feld zu diesem Eintrag', async () => {
+    app = await quick()
+
+    await app.click('.toast [data-act="more"]')
+
+    expect(app.win.grown).toBe(1)
+    expect(field('title').value).toBe('Offerte Umbau')
+    // Ein bestehender Eintrag: Er lässt sich löschen
+    expect(app.$('.panel [data-act="delete"]')).not.toBeNull()
+    expect(app.win.closed).toBe(0)
+
+    await act('cancel')
+
+    expect(app.win.closed).toBe(1)
+    expect(calls('addItem')).toHaveLength(1)
+  })
+
+  it('füllt mit dem Feld das schmale Fenster in der ganzen Breite', async () => {
+    await inViewport(480, 760, async () => {
+      app = await quick()
+
+      await app.click('.toast [data-act="more"]')
+
+      const box = element('.panel').getBoundingClientRect()
+      expect([box.left, box.width]).toEqual([0, 480])
+      // Nicht nur so breit wie sein Inhalt: Im schmalen Kalender-Tab schwebt das Feld, hier nie
+      expect(getComputedStyle(element('.panel')).position).toBe('static')
+    })
+  })
+
+  it('sagt, wenn es keinen Kalender für Aufgaben gibt, und legt nichts an', async () => {
+    app = await quick(friday, { calendars: [calendar({ supportsTasks: false })] })
+
+    expect(calls('addItem')).toEqual([])
+    expect(app.text('.mailwin .emp')).toBe(
+      'Es gibt keinen Kalender, in den sich der Eintrag schreiben lässt.',
+    )
+
+    await app.click('.mailwin [data-act="close"]')
+
+    expect(app.win.closed).toBe(1)
+  })
+})
+
+describe('«Zuletzt verwendet» merken (V165)', () => {
+  it('merkt, was aus einer Mail über das Feld gespeichert wurde', async () => {
+    // «bis Freitag» im Mailtext: Freitag, 15. Januar
+    app = await fromMail('task')
+
+    await act('save')
+
+    expect(app.win.remembered).toEqual([
+      { type: 'task', rule: 'friday', minute: 8 * 60, calendarId: 'work' },
+    ])
+  })
+
+  it('merkt nichts, wenn der Tag zu keiner Regel passt', async () => {
+    app = await fromMail('event', mail({ text: 'Treffen am 3. März 2027 um 10 Uhr.' }))
+
+    await act('save')
+
+    expect(calls('addItem')).toHaveLength(1)
+    expect(app.win.remembered).toEqual([])
   })
 })
 

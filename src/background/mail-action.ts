@@ -1,10 +1,12 @@
 // Der Knopf «Aufgabe / Termin» bei der Mail (V134) und das kleine Fenster, das er öffnet (V135).
 import type { ItemType } from '../core/calendar/types'
-import { mailRequestQuery } from '../core/mail/request'
+import { type MailRequest, mailRequestQuery } from '../core/mail/request'
 import { CALENDAR_PAGE } from './calendar-space'
 
 /** Grösse des Fensters, solange nur das Feld darin steht */
 export const MAIL_WINDOW = { width: 480, height: 760 } as const
+/** Grösse des Fensters, solange nur die Meldung einer Schnellaktion darin steht */
+export const QUICK_WINDOW = { width: 620, height: 150 } as const
 
 export interface MenusApi {
   removeAll(): Promise<void>
@@ -56,14 +58,24 @@ export async function openMailWindow(
   type: ItemType,
 ): Promise<void> {
   const messageId = await api.displayedMessage(tabId)
-  if (messageId === null) return
+  if (messageId !== null) await openRequestWindow(api, { messageId, type })
+}
+
+/**
+ * Öffnet das Fenster zu diesem Wunsch: mit dem Feld, oder niedrig für die Meldung einer
+ * Schnellaktion (V164). Ein früheres Fenster schliesst.
+ */
+export async function openRequestWindow(
+  api: Omit<MailActionApi, 'displayedMessage'>,
+  request: MailRequest,
+): Promise<void> {
   const earlier = await api.rememberedWindow()
   // Das frühere Fenster ist meist längst zu
   if (earlier !== null) await api.closeWindow(earlier).catch(() => {})
   const windowId = await api.openWindow({
     type: 'popup',
-    url: CALENDAR_PAGE + mailRequestQuery({ messageId, type }),
-    ...MAIL_WINDOW,
+    url: CALENDAR_PAGE + mailRequestQuery(request),
+    ...(request.quick ? QUICK_WINDOW : MAIL_WINDOW),
   })
   await api.rememberWindow(windowId)
 }

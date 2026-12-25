@@ -11,7 +11,7 @@ import {
 } from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import { requestFind } from '../platform/mail'
-import { loadSettings, onSettingsChange } from '../platform/storage'
+import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
 import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
 import {
   answerCard,
@@ -26,20 +26,32 @@ import {
   type MailActionApi,
   type MenusApi,
   openMailWindow,
+  openRequestWindow,
   typeOfMenu,
 } from './mail-action'
+import {
+  hideQuickMenu,
+  installQuickMenu,
+  type MenuInfo,
+  type QuickMenuApi,
+  quickRequest,
+  showQuickMenu,
+} from './quick-menu'
 import { type ReminderWindowApi, showReminders } from './reminder-window'
+
+interface MenuEvent<Info> {
+  addListener(listener: (info: Info, tab?: { id?: number }) => void): void
+}
 
 /** Was die Typen des Pakets noch nicht oder anders kennen */
 interface BackgroundApi {
   spaces: SpacesApi
-  menus: MenusApi & {
-    onClicked: {
-      addListener(
-        listener: (info: { menuItemId: string | number }, tab?: { id?: number }) => void,
-      ): void
+  menus: MenusApi &
+    QuickMenuApi['menus'] & {
+      onClicked: MenuEvent<MenuInfo & { menuItemId: string | number }>
+      onShown: MenuEvent<MenuInfo>
+      onHidden: { addListener(listener: () => void): void }
     }
-  }
   messageDisplay: {
     getDisplayedMessages(tabId: number): Promise<DisplayedMail[] | { messages: DisplayedMail[] }>
   }
@@ -132,12 +144,49 @@ const fromMail = (type: ItemType, tabId: number) =>
     console.error('[Linus-Kalender] Fenster bei der Mail nicht geöffnet', error)
   })
 
+const quickMenu: QuickMenuApi = {
+  menus,
+  loadSettings,
+  listCalendars,
+  loadRecents,
+  displayedMessage: displayedMail,
+  now: () => Date.now(),
+  t: (key, ...values) => getMessage(key, values.map(String)),
+}
+// Das Gerüst der Menüs entsteht bei jedem Start neu. Was am Menü geschieht, läuft danach und der
+// Reihe nach: Sonst überholte der Stand «zu» den Stand «aufgeklappt».
+let installMenus: () => void = () => {}
+let menuWork = new Promise<void>((resolve) => {
+  installMenus = resolve
+})
+const atMenu = (what: string, run: () => Promise<unknown>) => {
+  menuWork = menuWork.then(run).then(
+    () => {},
+    (error: unknown) => console.error(`[Linus-Kalender] ${what}`, error),
+  )
+  return menuWork
+}
+
 // Die Zuhörer wecken das Hintergrundskript: nach Installation, beim Start, beim Klick im Menü
 messenger.runtime.onInstalled.addListener(ensureSpace)
 messenger.runtime.onStartup.addListener(ensureSpace)
 menus.onClicked.addListener((info, tab) => {
   const type = typeOfMenu(info.menuItemId)
-  if (type && tab?.id !== undefined) void fromMail(type, tab.id)
+  if (type) {
+    if (tab?.id !== undefined) void fromMail(type, tab.id)
+    return
+  }
+  quickRequest(quickMenu, info, tab)
+    .then((request) => request && openRequestWindow(mailAction, request))
+    .catch((error: unknown) => {
+      console.error('[Linus-Kalender] Schnellaktion nicht ausgeführt', error)
+    })
+})
+menus.onShown.addListener((info, tab) => {
+  void atMenu('Schnellaktionen nicht beschriftet', () => showQuickMenu(quickMenu, info, tab))
+})
+menus.onHidden.addListener(() => {
+  void atMenu('Schnellaktionen nicht zurückgesetzt', () => hideQuickMenu(quickMenu))
 })
 // Die Karte in der Mail fragt und wünscht; alles andere überhört das Hintergrundskript
 messenger.runtime.onMessage.addListener((request: unknown, sender) =>
@@ -159,5 +208,7 @@ await Promise.all([
   installMailMenu(menus, {
     task: getMessage('mailActionTask'),
     event: getMessage('mailActionEvent'),
-  }),
+  })
+    .then(() => installQuickMenu(quickMenu))
+    .finally(installMenus),
 ])

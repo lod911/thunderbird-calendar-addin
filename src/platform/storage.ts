@@ -1,8 +1,10 @@
+import { parseRecents, type RecentQuick, withRecent } from '../core/quick/quick'
 import { parseSettings, type Settings } from '../core/settings/settings'
 import type { StartSnapshot } from '../core/store/calendar-store'
 
 const SETTINGS_KEY = 'settings'
 const START_SNAPSHOT_KEY = 'startSnapshot'
+const RECENT_QUICK_KEY = 'recentQuick'
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await messenger.storage.local.get(SETTINGS_KEY)
@@ -41,4 +43,14 @@ export async function loadStartSnapshot(): Promise<unknown> {
 
 export async function saveStartSnapshot(snapshot: StartSnapshot): Promise<void> {
   await messenger.storage.local.set({ [START_SNAPSHOT_KEY]: snapshot })
+}
+
+/** «Zuletzt verwendet» der Schnellaktionen (V165), das Jüngste zuoberst */
+export async function loadRecents(): Promise<RecentQuick[]> {
+  const stored = await messenger.storage.local.get(RECENT_QUICK_KEY)
+  return parseRecents(stored[RECENT_QUICK_KEY])
+}
+
+export async function rememberRecent(entry: RecentQuick): Promise<void> {
+  await messenger.storage.local.set({ [RECENT_QUICK_KEY]: withRecent(await loadRecents(), entry) })
 }

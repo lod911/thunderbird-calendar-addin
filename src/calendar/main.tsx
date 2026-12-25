@@ -28,6 +28,7 @@ import {
   loadSettings,
   loadStartSnapshot,
   onSettingsChange,
+  rememberRecent,
   saveSettings,
   saveStartSnapshot,
 } from '../platform/storage'
@@ -91,6 +92,12 @@ if (root) {
         void resizeWindow(isWide ? WIDE_WINDOW : MAIL_WINDOW.width).catch(
           failed('Fenstergrösse nicht geändert'),
         ),
+      grow: () =>
+        void resizeWindow(MAIL_WINDOW.width, MAIL_WINDOW.height).catch(
+          failed('Fenstergrösse nicht geändert'),
+        ),
+      remember: (entry) =>
+        void rememberRecent(entry).catch(failed('«Zuletzt verwendet» nicht gespeichert')),
       // «Im Kalender zeigen» muss fertig sein, bevor das Fenster verschwindet
       close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
     }
@@ -103,7 +110,13 @@ if (root) {
     ])
     draw = () =>
       render(
-        <MailWindow {...shared()} window={mailWindow} source={source} type={mailRequest.type} />,
+        <MailWindow
+          {...shared()}
+          window={mailWindow}
+          source={source}
+          type={mailRequest.type}
+          quick={mailRequest.quick ?? null}
+        />,
         root,
       )
     draw()

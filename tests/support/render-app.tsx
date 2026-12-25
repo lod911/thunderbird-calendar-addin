@@ -17,6 +17,7 @@ import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
+import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import { installFakeMessenger } from './fake-messenger'
@@ -61,7 +62,7 @@ export interface AppOptions {
   /** Was die Seite «Releases» liefert; ein Fehler steht für «kein Netz» */
   published?: ChangelogEntry[] | Error
   /** Statt des Kalender-Tabs das kleine Fenster bei der Mail; ein Fehler: Mail nicht lesbar */
-  fromMail?: { source: MailSource | Error; type: ItemType }
+  fromMail?: { source: MailSource | Error; type: ItemType; quick?: QuickAction }
   /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
   reminders?: Item[]
 }
@@ -96,6 +97,9 @@ export interface FakeMailWindow extends MailWindowServices {
   shown: Item[]
   /** Jeder Wechsel zwischen schmal und breit */
   wide: boolean[]
+  /** Wie oft das Fenster für das Feld auf volle Höhe wuchs */
+  grown: number
+  remembered: RecentQuick[]
   closed: number
 }
 
@@ -176,9 +180,15 @@ export async function renderApp({
   const win: FakeMailWindow = {
     shown: [],
     wide: [],
+    grown: 0,
+    remembered: [],
     closed: 0,
     showInCalendar: (shown) => void win.shown.push(shown),
     setWide: (isWide) => void win.wide.push(isWide),
+    grow: () => {
+      win.grown += 1
+    },
+    remember: (entry) => void win.remembered.push(entry),
     close: () => {
       win.closed += 1
     },
@@ -222,7 +232,13 @@ export async function renderApp({
       due ? (
         <ReminderWindow {...shared} window={reminders} list={dueList} />
       ) : fromMail ? (
-        <MailWindow {...shared} window={win} source={fromMail.source} type={fromMail.type} />
+        <MailWindow
+          {...shared}
+          window={win}
+          source={fromMail.source}
+          type={fromMail.type}
+          quick={fromMail.quick ?? null}
+        />
       ) : (
         <CalendarApp {...shared} shown={shown} findRequest={findRequest} />
       ),

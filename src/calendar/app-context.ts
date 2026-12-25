@@ -6,6 +6,7 @@ import type { ChangelogEntry } from '../core/changelog/changelog'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
+import type { RecentQuick } from '../core/quick/quick'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import { MINUTE_MS } from '../core/time/days'
@@ -41,6 +42,10 @@ export interface MailWindowServices {
   showInCalendar(item: Item): void
   /** Das Overlay «Wann?» braucht Platz: Das Fenster wächst und schrumpft wieder */
   setWide(isWide: boolean): void
+  /** Nach einer Schnellaktion ist das Fenster niedrig; für das Feld wächst es auf volle Höhe */
+  grow(): void
+  /** Merkt für «Zuletzt verwendet», was aus der Mail über das Feld gespeichert wurde (V165) */
+  remember(entry: RecentQuick): void
   close(): void
 }
 

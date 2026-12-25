@@ -1,14 +1,25 @@
 // Der Wunsch «Aufgabe / Termin aus dieser Mail» reist als Anhang der Adresse ins Fenster.
 import type { ItemRef, ItemType } from '../calendar/types'
+import { QUICK_RULES, type QuickAction, type QuickRule } from '../quick/quick'
 
 export interface MailRequest {
   /** Thunderbirds Nummer der Mail in dieser Sitzung */
   messageId: number
   type: ItemType
+  /** Eine Schnellaktion: Der Eintrag entsteht sofort, ohne Feld (V162) */
+  quick?: QuickAction
 }
 
-export const mailRequestQuery = ({ messageId, type }: MailRequest): string =>
-  `?mail=${messageId}&type=${type}`
+const ALL_DAY = 'allDay'
+const DAY_MINUTES = 24 * 60
+
+export function mailRequestQuery({ messageId, type, quick }: MailRequest): string {
+  const base = `?mail=${messageId}&type=${type}`
+  if (!quick) return base
+  const calendar =
+    quick.calendarId === null ? '' : `&calendar=${encodeURIComponent(quick.calendarId)}`
+  return `${base}&quick=${quick.rule}.${quick.minute ?? ALL_DAY}${calendar}`
+}
 
 /** «Im Kalender zeigen»: Der Kalender-Tab soll die Woche dieses Eintrags zeigen und ihn wählen */
 export interface ShowRequest {
@@ -47,5 +58,15 @@ export function parseMailRequest(search: string): MailRequest | null {
   const messageId = Number.parseInt(query.get('mail') ?? '', 10)
   const type = query.get('type')
   if (!Number.isInteger(messageId) || (type !== 'task' && type !== 'event')) return null
-  return { messageId, type }
+  const wish = query.get('quick')
+  if (wish === null) return { messageId, type }
+  const [rule, time, ...rest] = wish.split('.')
+  if (!QUICK_RULES.includes(rule as QuickRule) || time === undefined || rest.length > 0) return null
+  const minute = time === ALL_DAY ? null : /^\d+$/.test(time) ? Number(time) : Number.NaN
+  if (minute !== null && !(minute < DAY_MINUTES)) return null
+  return {
+    messageId,
+    type,
+    quick: { type, rule: rule as QuickRule, minute, calendarId: query.get('calendar') },
+  }
 }

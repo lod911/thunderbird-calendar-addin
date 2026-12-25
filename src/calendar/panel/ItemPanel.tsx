@@ -38,6 +38,7 @@ import {
   repeatLabel,
 } from '../../core/panel/options'
 import type { PickTarget } from '../../core/pick/pick'
+import { recentOf } from '../../core/quick/quick'
 import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
 import { MINUTE_MS, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
@@ -208,6 +209,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           run: () => mailWindow.showInCalendar(added),
         }))
       isDone = await actions.create(entry, preview, saved, more ?? undefined)
+      // Was aus einer Mail über das Feld gespeichert wurde, steht danach bei den Schnellaktionen
+      const recent = isDone && mailWindow && tidy.mail ? recentOf(preview, context.nowMs) : null
+      if (recent) mailWindow?.remember(recent)
     } else {
       const { changes: edited, calendarId, type } = draftChanges(tidy)
       const wasDone = tidy.item.isCompleted

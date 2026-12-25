@@ -195,9 +195,10 @@ export const onShowRequest = (listener: (request: ShowRequest) => void): (() => 
   onRequest(SHOW_KEY, parseShowRequest, listener)
 
 /** Das Fenster bei der Mail: breiter fürs Overlay «Wann?», danach wieder schmal */
-export async function resizeWindow(width: number): Promise<void> {
+export async function resizeWindow(width: number, height?: number): Promise<void> {
   const current = await messenger.windows.getCurrent()
-  if (current.id !== undefined) await messenger.windows.update(current.id, { width })
+  if (current.id === undefined) return
+  await messenger.windows.update(current.id, { width, ...(height !== undefined && { height }) })
 }
 
 export async function closeWindow(): Promise<void> {
