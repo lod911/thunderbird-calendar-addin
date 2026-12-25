@@ -8,14 +8,15 @@ const areaButtons = () => app.$$<HTMLButtonElement>('[role=group][aria-label="Be
 const pressed = () => areaButtons().find((button) => button.getAttribute('aria-pressed') === 'true')
 
 describe('Gerüst des Kalender-Tabs', () => {
-  it('zeigt die Bereiche in der Reihenfolge Planen, Zeit finden, Heute; der Knopf heisst «Heute anzeigen»', async () => {
+  it('zeigt die Bereiche in der Reihenfolge Planen, Zeit finden, Heute; der Knopf zum Springen heisst «Heute anzeigen»', async () => {
     app = await renderApp()
 
     expect(areaButtons().map((button) => button.textContent)).toEqual([
       'Planen',
       'Zeit finden',
-      'Heute anzeigen',
+      'Heute',
     ])
+    expect(app.text('.tb .nav-today')).toBe('Heute anzeigen')
   })
 
   it('trennt den Bereich «Heute» sichtbar vom Knopf, der zu heute springt (V111)', async () => {
@@ -32,7 +33,7 @@ describe('Gerüst des Kalender-Tabs', () => {
   it('öffnet den eingestellten Startbereich', async () => {
     app = await renderApp({ settings: { startArea: 'today' } })
 
-    expect(pressed()?.textContent).toBe('Heute anzeigen')
+    expect(pressed()?.textContent).toBe('Heute')
     expect(app.$('main')?.dataset.area).toBe('today')
   })
 
@@ -97,7 +98,7 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     expect(areaButtons().map((button) => button.textContent)).toEqual([
       'Planen',
       'Zeit finden',
-      'Heute anzeigen',
+      'Heute',
     ])
     expect(app.$('.tb [data-view="week"]')?.getAttribute('title')).toBe('Woche')
     expect(isOneRow()).toBe(true)
@@ -151,19 +152,19 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     expect(areaButtons().map((button) => button.textContent)).toEqual([
       'Planen',
       'Zeit finden',
-      'Heute anzeigen',
+      'Heute',
     ])
     expect(isCut()).toBe(false)
     expect(isOneRow()).toBe(true)
   })
 
-  it('zeigt «Heute» zum Springen als Symbol, wenn auch das nicht reicht (K8.3)', async () => {
+  it('zeigt «Heute anzeigen» als Symbol, wenn auch das nicht reicht (K8.3)', async () => {
     app = await renderApp({ width: 850 })
 
     const jump = app.$<HTMLElement>('.tb .nav-today') as HTMLElement
     expect(getComputedStyle(jump.querySelector('.lbl') as HTMLElement).display).toBe('none')
     expect(getComputedStyle(jump.querySelector('.i') as SVGElement).display).not.toBe('none')
-    expect(jump.getAttribute('aria-label')).toBe('Heute')
+    expect(jump.getAttribute('aria-label')).toBe('Heute anzeigen')
     expect(isCut()).toBe(false)
     expect(isOneRow()).toBe(true)
   })

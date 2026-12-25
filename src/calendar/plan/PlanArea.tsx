@@ -68,17 +68,20 @@ interface Picking {
 /** Was in Woche, Tagesspalten und Monat den heutigen Tag ausmacht */
 const TODAY_MARKS = '.wkh .dh.today, .wka .adc .today, .tgc.today, .dcol.today, .mc.t'
 const FLASH_MS = 1400
-/** Rahmen und Tönung in der Akzentfarbe, die auf den gewohnten Zustand zurückgehen */
+/** Rahmen und Tönung, die auf den gewohnten Zustand zurückgehen: in der eigenen Farbe für heute, sonst in der Akzentfarbe */
+const FLASH_COLOR = 'var(--today-color, var(--accent))'
+const FLASH_EDGE = `3px solid ${FLASH_COLOR}`
+const FLASH_TINT = `color-mix(in srgb, ${FLASH_COLOR} 45%, transparent)`
 const FLASH: Keyframe[] = [
   {
-    outline: '3px solid var(--accent)',
+    outline: FLASH_EDGE,
     outlineOffset: '-3px',
-    backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+    backgroundColor: FLASH_TINT,
   },
   {
-    outline: '3px solid var(--accent)',
+    outline: FLASH_EDGE,
     outlineOffset: '-3px',
-    backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+    backgroundColor: FLASH_TINT,
     offset: 0.35,
   },
   { outline: '3px solid transparent', outlineOffset: '-3px' },

@@ -8,9 +8,8 @@
   "areaPlan": { "message": "Planen" },
   "areaFindTime": { "message": "Zeit finden" },
   "areaToday": { "message": "Heute" },
-  "areaTodayButton": { "message": "Heute anzeigen" },
 
-  "navToday": { "message": "Heute" },
+  "navToday": { "message": "Heute anzeigen" },
   "navTodayHint": { "message": "Zu heute springen" },
   "navBack": { "message": "Zurück" },
   "navForward": { "message": "Weiter" },
@@ -371,6 +370,8 @@
   "settingsTodayColor": { "message": "Heutiger Tag: eigene Farbe" },
   "settingsTodayColorPick": { "message": "Farbe für den heutigen Tag" },
   "settingsTodayColorReset": { "message": "Wie vorgegeben" },
+  "settingsTodayOpacity": { "message": "Heutiger Tag: Deckkraft der eigenen Farbe" },
+  "settingsPercent": { "message": "$1 %" },
   "settingsCompleted": { "message": "Erledigte Aufgaben in den Ansichten zeigen" },
   "settingsTasksInViews": { "message": "Aufgaben in Woche, Tagesspalten und Monat zeigen" },
   "settingsTasksInViewsHint": {

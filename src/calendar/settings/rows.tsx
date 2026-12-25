@@ -15,6 +15,7 @@ import {
   startChoices,
   startViewChoices,
   toastChoices,
+  todayOpacityChoices,
 } from '../../core/settings/options'
 import type { Settings } from '../../core/settings/settings'
 import { hasFailed } from '../../core/takeover/state'
@@ -271,6 +272,9 @@ export function settingsRows(translate: Translate, nowMs: number): SettingsRow[]
       keywords: [],
       View: TodayColorRow,
     },
+    pickRow('views', 'todayOpacity', translate('settingsTodayOpacity'), () =>
+      todayOpacityChoices(translate),
+    ),
     checkRow('views', 'completedShown', translate('settingsCompleted')),
     checkRow(
       'views',

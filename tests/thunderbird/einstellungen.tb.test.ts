@@ -163,5 +163,32 @@ describe('Einstellungen im echten Thunderbird', () => {
     await client.screenshot('einstellungen-rand.png')
 
     expect(measured).toEqual({ scrolls: true, covered: [] })
+    await client.fill(`${DIALOG} .setq`, '')
+  })
+
+  it('hinterlegt den heutigen Tag in der gewählten Farbe und Deckkraft (K9.2)', async () => {
+    const tint = (selector: string) =>
+      client.page<string>(
+        `return content.getComputedStyle(content.document.querySelector(${JSON.stringify(selector)})).backgroundColor`,
+      )
+    await openTab('Ansichten')
+    await client.waitForElements(`${DIALOG} [data-k="todayColor"]`)
+    await client.fill(`${DIALOG} [data-k="todayColor"]`, '#ff0000')
+    // Die Auswahl steht an der Stelle in der Liste: 10 %, 20 %, … – die sechste ist 60 %
+    await client.fill(field('todayOpacity'), '5')
+    await client.click(`${DIALOG} [data-act="close"]`)
+    await closed()
+
+    await client.click('.tb [data-view="month"]')
+    await client.waitForElements('.mc.t')
+    expect(await tint('.mc.t')).toMatch(/^color\(srgb 1 0 0 \/ 0\.6\)$|^rgba\(255, 0, 0, 0\.6\)$/)
+    await client.screenshot('heute-farbe-monat.png')
+    await client.click('.tb [data-view="week"]')
+    await client.waitForElements('.tgc.today')
+    expect(await tint('.tgc.today')).toMatch(
+      /^color\(srgb 1 0 0 \/ 0\.6\)$|^rgba\(255, 0, 0, 0\.6\)$/,
+    )
+    expect(await tint('.wkh .dh.today')).toMatch(/1 0 0|255, 0, 0/)
+    await client.screenshot('heute-farbe-woche.png')
   })
 })

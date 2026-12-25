@@ -218,6 +218,7 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     await openTab('Ansichten')
     expect(rows()).toEqual([
       'Heutiger Tag: eigene Farbe',
+      'Heutiger Tag: Deckkraft der eigenen Farbe',
       'Erledigte Aufgaben in den Ansichten zeigen',
       'Aufgaben in Woche, Tagesspalten und Monat zeigen',
     ])
@@ -400,6 +401,17 @@ describe('Neue Zeilen der Einstellungen', () => {
     expect(reset()?.textContent).toBe('Wie vorgegeben')
     await app.click(`${DIALOG} [data-act="today-color-reset"]`)
     expect(app.settings().todayColor).toBeNull()
+  })
+
+  it('Deckkraft der Farbe für heute: 40 % ist die Vorgabe (K9.2)', async () => {
+    await opened()
+    await openTab('Ansichten')
+    expect(shown('todayOpacity')).toBe('40 %')
+    expect(
+      [...(select('todayOpacity')?.options ?? [])].map((option) => option.textContent),
+    ).toEqual(['10 %', '20 %', '30 %', '40 %', '50 %', '60 %', '70 %', '80 %', '90 %', '100 %'])
+    await choose('todayOpacity', '80 %')
+    expect(app.settings().todayOpacity).toBe(80)
   })
 
   it('Erledigte und Aufgaben in den Ansichten: zwei Haken', async () => {

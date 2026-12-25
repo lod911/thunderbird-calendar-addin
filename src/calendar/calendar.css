@@ -1390,18 +1390,31 @@ body.dragging * {
   background: var(--panel);
 }
 
-/* Eigene Farbe für den heutigen Tag (Einstellung). Sie tönt nur: So bleibt die Schrift in beiden
-   Schemas lesbar, welche Farbe auch gewählt ist. */
+/* Eigene Farbe für den heutigen Tag samt Deckkraft (Einstellungen). Bis 50 % tönt sie nur, und die
+   Schrift des Schemas bleibt lesbar; darüber gibt `data-today-ink` die passende Schrift vor. */
 .area[data-own-today] {
-  --today-tint: color-mix(in srgb, var(--today-color) 40%, transparent);
+  --today-tint: color-mix(in srgb, var(--today-color) var(--today-opacity), transparent);
 }
 
-.area[data-own-today] :is(.tgc.today, .wka .adc .today, .dcol.today, .mow .mc.t) {
+.area[data-own-today] :is(.wkh .dh.today, .tgc.today, .wka .adc .today, .dcol.today, .mow .mc.t) {
   background-color: var(--today-tint);
 }
 
 .area[data-own-today] .dcol.today .dhd {
-  background-color: color-mix(in srgb, var(--today-color) 40%, var(--surface));
+  background-color: color-mix(in srgb, var(--today-color) var(--today-opacity), var(--surface));
+}
+
+.area[data-today-ink="light"] {
+  --today-ink: #fff;
+}
+
+.area[data-today-ink="dark"] {
+  --today-ink: #111;
+}
+
+.area[data-today-ink]
+  :is(.wkh .dh.today, .dcol.today .dhd, .dcol.today .dhd b, .mow .mc.t, .mow .mc.t .more) {
+  color: var(--today-ink);
 }
 
 .mow .mc.t .n {

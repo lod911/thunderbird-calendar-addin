@@ -6,7 +6,13 @@ import type { CommandRun, CommandTarget } from '../core/commands/commands'
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
-import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
+import {
+  AREAS,
+  type Area,
+  FIND_TIME_DURATIONS,
+  type Settings,
+  todayInk,
+} from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
 import { startOfWeek } from '../core/time/week'
@@ -38,11 +44,11 @@ import { TodayArea } from './today/TodayArea'
 import { useToolbarFit } from './toolbar-fit'
 import './calendar.css'
 
-/** Der Knopf des Bereichs Heute heisst «Heute anzeigen»: «Heute» daneben springt zum heutigen Tag */
+/** Der Bereich heisst «Heute»; der Knopf daneben, der zum heutigen Tag springt, heisst «Heute anzeigen» */
 const AREA_LABELS: Record<Area, string> = {
   plan: 'areaPlan',
   findTime: 'areaFindTime',
-  today: 'areaTodayButton',
+  today: 'areaToday',
 }
 
 export interface ShellProps {
@@ -260,6 +266,7 @@ export function AppShell({
 
 export function CalendarApp({ shown = null, findRequest = null, command = null, ...shell }: Props) {
   const [area, setArea] = useState(shell.settings.startArea)
+  const { todayColor, todayOpacity } = shell.settings
   const [pending, setPending] = useState<TabCommandRun | null>(null)
   // Nur ein neuer Befehl wird ausgeführt
   useEffect(() => setPending(command?.run ?? null), [command])
@@ -326,8 +333,11 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
         <main
           class="area"
           data-area={area}
-          data-own-today={shell.settings.todayColor ? '' : undefined}
-          style={shell.settings.todayColor ? { '--today-color': shell.settings.todayColor } : {}}
+          data-own-today={todayColor ? '' : undefined}
+          data-today-ink={todayInk(todayColor, todayOpacity) ?? undefined}
+          style={
+            todayColor ? { '--today-color': todayColor, '--today-opacity': `${todayOpacity}%` } : {}
+          }
         >
           {area === 'plan' ? (
             <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />

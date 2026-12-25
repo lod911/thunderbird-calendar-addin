@@ -9,6 +9,7 @@ import {
   REMINDER_MINUTES,
   type StartView,
   TOAST_SECONDS,
+  TODAY_OPACITIES,
   VIEWS,
   type View,
 } from './settings'
@@ -71,3 +72,7 @@ export const startViewChoices = (t: Translate): Choice<StartView>[] => [
 /** «Meldung mit Rückgängig: Anzeigedauer» */
 export const toastChoices = (t: Translate): Choice<number>[] =>
   TOAST_SECONDS.map((value) => ({ value, label: t('settingsSeconds', value) }))
+
+/** «Heutiger Tag: Deckkraft der eigenen Farbe» */
+export const todayOpacityChoices = (t: Translate): Choice<number>[] =>
+  TODAY_OPACITIES.map((value) => ({ value, label: t('settingsPercent', value) }))

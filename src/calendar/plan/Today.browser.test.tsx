@@ -89,6 +89,44 @@ describe('Eigene Farbe für den heutigen Tag', () => {
     expect(background('.wka .adc .today')).toBe(background('.tgc.today'))
   })
 
+  it('tönt auch den Kopf des Tages in der Woche (K9.2)', async () => {
+    await shownIn('week', red)
+    expect(background('.wkh .dh.today')).toBe(background('.tgc.today'))
+    expect(background('.wkh .dh:not(.today)')).not.toBe(background('.wkh .dh.today'))
+  })
+
+  it('nimmt die eingestellte Deckkraft (K9.2)', async () => {
+    await shownIn('week', { settings: { todayColor: '#ff0000', todayOpacity: 80 } })
+    expect(background('.tgc.today')).toMatch(
+      /^color\(srgb 1 0 0 \/ 0\.8\)$|^rgba\(255, 0, 0, 0\.8\)$/,
+    )
+    await app.click('[role=group][aria-label="Ansicht"] button[data-view="month"]')
+    expect(background('.mc.t')).toMatch(/^color\(srgb 1 0 0 \/ 0\.8\)$|^rgba\(255, 0, 0, 0\.8\)$/)
+  })
+
+  it('stellt die Schrift auf einer kräftigen Farbe um, damit sie lesbar bleibt (K9.2)', async () => {
+    const ink = (selector: string) => getComputedStyle(app.$(selector) as Element).color
+    await shownIn('week', { settings: { todayColor: '#000080', todayOpacity: 90 } })
+    expect(app.$<HTMLElement>('main.area')?.dataset.todayInk).toBe('light')
+    expect(ink('.wkh .dh.today')).toBe('rgb(255, 255, 255)')
+    app.unmount()
+    await shownIn('week', { settings: { todayColor: '#000080', todayOpacity: 40 } })
+    expect(app.$<HTMLElement>('main.area')?.dataset.todayInk).toBeUndefined()
+    expect(ink('.wkh .dh.today')).toBe(ink('.wkh .dh:not(.today)'))
+  })
+
+  it('«Heute anzeigen» leuchtet in der eigenen Farbe auf, sonst in der Akzentfarbe (K9.2)', async () => {
+    const outline = () => getComputedStyle(app.$('.tgc.today') as Element).outlineColor
+    await shownIn('week', red)
+    await app.click('.tb .nav-today')
+    expect(outline()).toBe('rgb(255, 0, 0)')
+    app.unmount()
+    await shownIn('week')
+    await app.click('.tb .nav-today')
+    expect(outline()).not.toBe('rgb(255, 0, 0)')
+    expect(flashing('.tgc.today')).toBe(1)
+  })
+
   it('hinterlegt in den Tagesspalten die Spalte und im Monat die Zelle von heute', async () => {
     await shownIn('dayColumns', red)
     expect(background('.dcol.today')).not.toBe(background('.dcol:not(.today)'))

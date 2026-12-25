@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { AREAS, DEFAULT_SETTINGS, firstView, parseSettings, TOAST_SECONDS } from './settings'
+import {
+  AREAS,
+  DEFAULT_SETTINGS,
+  firstView,
+  parseSettings,
+  TOAST_SECONDS,
+  TODAY_OPACITIES,
+  todayInk,
+} from './settings'
 
 describe('Einstellungen', () => {
   it('führt die Bereiche in der Reihenfolge Planen, Zeit finden, Heute', () => {
@@ -148,6 +156,23 @@ describe('Einstellungen', () => {
       'dayColumns',
     )
     expect(firstView(parseSettings({ startView: 'month', lastView: 'dayColumns' }))).toBe('month')
+  })
+
+  it('tönt den heutigen Tag mit 40 %, solange keine andere Deckkraft gewählt ist (K9.2)', () => {
+    expect(DEFAULT_SETTINGS.todayOpacity).toBe(40)
+    expect(parseSettings({ todayOpacity: 80 }).todayOpacity).toBe(80)
+    expect(parseSettings({ todayOpacity: 45 }).todayOpacity).toBe(40)
+    expect(parseSettings({ todayOpacity: '80' }).todayOpacity).toBe(40)
+    expect(TODAY_OPACITIES).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
+  })
+
+  it('wählt die Schrift auf einer kräftigen Tagesfarbe nach deren Helligkeit (K9.2)', () => {
+    expect(todayInk('#000080', 80)).toBe('light')
+    expect(todayInk('#ffe08a', 80)).toBe('dark')
+    expect(todayInk('#ff0000', 100)).toBe('light')
+    // Eine Tönung lässt die Schrift des Schemas lesbar
+    expect(todayInk('#000080', 50)).toBeNull()
+    expect(todayInk(null, 100)).toBeNull()
   })
 
   it('zeigt eine Meldung fünf Sekunden, solange nichts anderes gewählt ist', () => {

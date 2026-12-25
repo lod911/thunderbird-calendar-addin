@@ -19,6 +19,22 @@ export type StartView = (typeof START_VIEWS)[number]
 /** So viele Sekunden bleibt eine Meldung mit «Rückgängig» stehen; zur Wahl */
 export const TOAST_SECONDS: readonly number[] = [3, 5, 7, 10, 15, 30]
 
+/** Deckkraft der eigenen Farbe für den heutigen Tag, in Prozent; zur Wahl */
+export const TODAY_OPACITIES: readonly number[] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+/** Ab dieser Deckkraft trägt die Farbe die Schrift selbst; darunter bleibt die Schrift des Schemas lesbar */
+const INK_FROM_OPACITY = 60
+
+/**
+ * Welche Schrift auf der eigenen Farbe für heute lesbar ist: `dark` auf einer hellen, `light` auf
+ * einer dunklen Farbe. `null`: Die Farbe tönt nur, die Schrift des Schemas bleibt.
+ */
+export function todayInk(color: string | null, opacity: number): 'dark' | 'light' | null {
+  if (color === null || opacity < INK_FROM_OPACITY) return null
+  const part = (at: number) => Number.parseInt(color.slice(at, at + 2), 16)
+  // Wahrgenommene Helligkeit (Rec. 601), 0 bis 255
+  return part(1) * 0.299 + part(3) * 0.587 + part(5) * 0.114 > 150 ? 'dark' : 'light'
+}
+
 export interface Settings {
   startArea: Area
   startView: StartView
@@ -28,6 +44,8 @@ export interface Settings {
   toastSeconds: number
   /** Eigene Farbe für den heutigen Tag (`#rrggbb`); `null`: wie vom Schema vorgegeben */
   todayColor: string | null
+  /** Deckkraft dieser Farbe in Prozent */
+  todayOpacity: number
   /** Erledigte Aufgaben erscheinen auch in den Ansichten */
   completedShown: boolean
   /** Aufgaben stehen in Woche, Tagesspalten und Monat; sonst nur in der Aufgabenliste */
@@ -88,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastView: 'week',
   toastSeconds: 5,
   todayColor: null,
+  todayOpacity: 40,
   completedShown: false,
   tasksInViews: true,
   taskListShown: true,
@@ -152,6 +171,9 @@ export function parseSettings(value: unknown): Settings {
       typeof stored.todayColor === 'string' && HEX_COLOR.test(stored.todayColor)
         ? stored.todayColor.toLowerCase()
         : null,
+    todayOpacity: TODAY_OPACITIES.includes(stored.todayOpacity as number)
+      ? (stored.todayOpacity as number)
+      : DEFAULT_SETTINGS.todayOpacity,
     completedShown: stored.completedShown === true,
     // Nur ein ausdrückliches «nein» blendet aus
     tasksInViews: stored.tasksInViews !== false,
