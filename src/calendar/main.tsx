@@ -26,7 +26,7 @@ import {
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
-import { loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
+import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
@@ -57,6 +57,8 @@ const failed = (what: string) => (error: unknown) => {
 
 const root = document.getElementById('app')
 if (root) {
+  // Gleich zu Beginn, damit der Tab beim Aufbau nicht springt; die kleinen Fenster haben keine
+  void hideAddressBar().catch(failed('Adresszeile nicht ausgeblendet'))
   const mailRequest = parseMailRequest(location.search)
   const commandsRequest = parseCommandsRequest(location.search)
   const store = new CalendarStore(calendarData, { save: saveStartSnapshot })

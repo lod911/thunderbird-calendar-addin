@@ -6,7 +6,16 @@ Linus-Kalender ist das Schwester-Add-in von [Linus-Mail](https://github.com/lod9
 
 ## Stand
 
-Testfassung im Aufbau (Versionen 0.x). Linus-Kalender läuft neben dem bisherigen Kalender von Thunderbird und leitet noch nichts um. Braucht Thunderbird 153 oder neuer.
+Linus-Kalender ersetzt Thunderbirds Kalender und Aufgaben. Braucht Thunderbird 153 oder neuer; geprüft ist es mit Thunderbird 162 unter Linux.
+
+## Was Linus-Kalender an Thunderbird ändert
+
+Nach der Installation führt alles, was Thunderbirds Kalender öffnen will, in Linus-Kalender: die Menüs, `Ctrl+I` und `Ctrl+D`, «Umwandeln in» an einer Mail. Thunderbirds Knöpfe «Kalender» und «Aufgaben», der Tagesplan, der Erinnerungsdialog und die Einladungsleiste in der Mail sind ausgeblendet; an ihrer Stelle stehen der Kalender-Tab, das Erinnerungsfenster und die Einladungskarte von Linus-Kalender.
+
+- **Zurück geht es jederzeit:** In den Einstellungen von Linus-Kalender unter «Allgemein» steht «Alles Alte wieder einblenden». Es wirkt sofort, ohne Neustart.
+- **Nichts bleibt zurück:** Linus-Kalender schreibt dafür nichts ins Profil. Wird das Add-in abgeschaltet oder entfernt, ist Thunderbirds Kalender wieder da wie vorher.
+- **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie.
+- **Passt eine Version von Thunderbird nicht:** Linus-Kalender prüft beim Start jede Stelle, an der es eingreift. Fehlt eine, bleibt alles Alte sichtbar, und der Kalender-Tab sagt, welche.
 
 ## Entwickeln
 
@@ -36,7 +45,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 
 | Recht | Wozu |
 |---|---|
-| Voller Zugriff (Experiment) | Thunderbirds Kalender lesen und schreiben. Dafür gibt es keine andere Schnittstelle. |
+| Voller Zugriff (Experimente) | `calendarData`: Thunderbirds Kalender lesen und schreiben. `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben (siehe oben). Für beides gibt es keine andere Schnittstelle. |
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |

@@ -252,6 +252,34 @@ export class CalendarClient {
     return this.chrome(`${PRELUDE} return tabmail().tabInfo.filter(isCalendarTab).length;`)
   }
 
+  /** Ob der gezeigte Tab Thunderbirds Zeile mit der Adresse der Seite zeigt */
+  isAddressBarShown(): Promise<boolean> {
+    return this.chrome(
+      `${PRELUDE}
+       const box = tabmail().currentTabInfo.root?.querySelector('.contentTabToolbox');
+       return Boolean(box) && mainWindow().getComputedStyle(box).display !== 'none';`,
+    )
+  }
+
+  /** Öffnet einen Inhalts-Tab mit einer fremden Seite, oder lädt sie in den gezeigten Tab */
+  async showForeignPage(where: 'newTab' | 'thisTab'): Promise<void> {
+    await this.chrome(
+      `${PRELUDE}
+       const url = 'data:text/html,<title>Fremd</title><p>Fremde Seite</p>';
+       if (arguments[0] === 'newTab') tabmail().openTab('contentTab', { url });
+       else {
+         const { MailE10SUtils } = ChromeUtils.importESModule('resource:///modules/MailE10SUtils.sys.mjs');
+         MailE10SUtils.loadURI(tabmail().currentTabInfo.browser, url);
+       }`,
+      [where],
+    )
+    await this.waitFor('fremde Seite', () =>
+      this.chrome<boolean>(
+        `${PRELUDE} return tabmail().currentTabInfo.browser?.currentURI?.spec.startsWith('data:') === true;`,
+      ),
+    )
+  }
+
   async closeCalendarTab(): Promise<void> {
     await this.chrome(
       `${PRELUDE} for (const tab of tabmail().tabInfo.filter(isCalendarTab)) tabmail().closeTab(tab);`,

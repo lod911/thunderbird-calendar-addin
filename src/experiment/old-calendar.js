@@ -341,6 +341,15 @@
         takeOver: () => this.takeOver(),
         release: async () => this.release(),
         isTakenOver: async () => this.isTakenOver,
+        // Die Zeile mit der Adresse `moz-extension://…` über dem eigenen Tab (V184). Benutzt wird
+        // Thunderbirds eigener Schalter am Tab: Thunderbird stellt ihn bei jedem Seitenwechsel
+        // selbst zurück, und andere Tabs kennen ihn nicht von uns.
+        hideAddressBar: async () => {
+          const root = context.xulBrowser?.closest('.contentTabInstance')
+          if (!root?.querySelector('.contentTabToolbox')) return false
+          root.setAttribute('tabtoolbar', 'false')
+          return true
+        },
         openSetup: async (kind, calendarId) => {
           // Das Fenster, in dem der Kalender-Tab steht; sonst das zuletzt benutzte Hauptfenster
           const own = context.xulBrowser?.ownerGlobal

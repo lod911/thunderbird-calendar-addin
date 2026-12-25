@@ -15,6 +15,7 @@ interface OldCalendarApi {
   takeOver(): Promise<unknown>
   release(): Promise<void>
   isTakenOver(): Promise<boolean>
+  hideAddressBar(): Promise<boolean>
   openSetup(kind: SetupCommand['id'], calendarId: string | null): Promise<void>
   onRequest: { addListener(listener: (request: unknown) => void): void }
 }
@@ -40,6 +41,12 @@ export const release = (): Promise<void> => api().release()
 export const selfCheck = (): Promise<SelfCheck> => api().selfCheck()
 
 export const isTakenOver = (): Promise<boolean> => api().isTakenOver()
+
+/**
+ * Blendet über dem eigenen Tab Thunderbirds Zeile mit der Adresse `moz-extension://…` aus (V184).
+ * `false`: Diese Version von Thunderbird hat die Stelle nicht; die Zeile bleibt.
+ */
+export const hideAddressBar = (): Promise<boolean> => api().hideAddressBar()
 
 /**
  * Öffnet Thunderbirds eigenes Fenster für einen neuen Kalender, die Eigenschaften oder die
