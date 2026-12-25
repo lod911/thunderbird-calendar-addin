@@ -15,6 +15,10 @@ export function ics(...components: string[]): string {
   return `${lines.join('\r\n')}\r\n`
 }
 
+/** Wie `ics`, aber als Mitteilung zwischen Organisator und Eingeladenen (REQUEST, REPLY, CANCEL …) */
+export const icsMessage = (method: string, ...components: string[]): string =>
+  ics(...components).replace('VERSION:2.0\r\n', `VERSION:2.0\r\nMETHOD:${method}\r\n`)
+
 const pad = (value: number) => String(value).padStart(2, '0')
 
 /** Der Tag als `20270112`, in der Zeitzone des Rechners */

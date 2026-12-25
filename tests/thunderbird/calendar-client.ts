@@ -3,6 +3,7 @@
 // `content` nicht kennt. Nur Test-Werkzeug, nicht Teil des Add-ins.
 import fs from 'node:fs'
 import path from 'node:path'
+import { mailSource, type TestMail } from '../support/mail-source'
 import { ADDON_ID, ARTIFACTS_DIR, type RunningThunderbird } from './thunderbird'
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -38,14 +39,10 @@ export interface SentInvitation {
   statuses: string[]
 }
 
-/** Eine erfundene Mail für den Testordner */
-export interface TestMail {
-  messageId: string
-  subject: string
-  from: string
-  date: Date
-  body: string
-}
+export type { TestMail }
+
+/** Wo eine Mail gezeigt wird: im gezeigten Tab oder in ihrem eigenen Fenster */
+export type MailPlace = 'tab' | 'window'
 
 export class CalendarClient {
   private target: 'tab' | 'mailWindow' | 'reminderWindow' = 'tab'
@@ -595,6 +592,15 @@ export class CalendarClient {
     )
   }
 
+  /** Wie `catchInvitations`, aber der Versand scheitert: Thunderbird nimmt die Mail nicht an */
+  refuseInvitations(): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      cal.itip.sentForTest = [];
+      cal.itip.getImipTransport = () => ({ sendItems: () => false });`,
+    )
+  }
+
   /** Die seit dem letzten Abholen abgefangenen Mitteilungen */
   sentInvitations(): Promise<SentInvitation[]> {
     return this.chrome(`${PRELUDE} return cal.itip.sentForTest.splice(0);`)
@@ -609,20 +615,7 @@ export class CalendarClient {
 
   /** Legt die Mail in den Ordner «Post» der lokalen Ordner; nichts wird gesendet oder empfangen */
   addMail(mail: TestMail): Promise<void> {
-    const text = [
-      `From - ${mail.date.toUTCString()}`,
-      `Message-ID: <${mail.messageId}>`,
-      `Date: ${mail.date.toUTCString()}`,
-      `From: ${mail.from}`,
-      'To: Ben Muster <ben.muster@example.com>',
-      `Subject: ${mail.subject}`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: 8bit',
-      '',
-      mail.body,
-      '',
-    ].join('\r\n')
+    const text = mailSource(mail)
     return this.chrome(
       `
       const [name, text] = arguments;
@@ -634,6 +627,17 @@ export class CalendarClient {
       folder.addMessage(String.fromCharCode(...new TextEncoder().encode(text)));
       `,
       [MAIL_FOLDER, text],
+    )
+  }
+
+  /** Thunderbirds Nummer der Mail in dieser Sitzung, gesucht über ihre Kennung (Message-ID) */
+  messageNumber(headerMessageId: string): Promise<number> {
+    return this.waitFor(`Mail ${headerMessageId}`, () =>
+      this.page<number | null>(
+        `const found = await content.wrappedJSObject.messenger.messages.query(
+           content.wrappedJSObject.JSON.parse(${JSON.stringify(JSON.stringify({ headerMessageId }))}));
+         return found.messages[0]?.id ?? null;`,
+      ),
     )
   }
 
@@ -822,6 +826,145 @@ export class CalendarClient {
         win.gContentChanged = false;
         win.close();
       }`,
+    )
+  }
+
+  // ── Die Einladungskarte in der gezeigten Mail (K5.1) ──────────────────────────────────────
+
+  /**
+   * Skript bei der Karte der gezeigten Mail: `card` ist `{ host, root }` oder `null`, `root` der
+   * abgeschirmte Inhalt. `where`: im gezeigten Tab (Mail-Tab oder Tab einer Mail) oder im
+   * eigenen Fenster der Mail.
+   */
+  private inCard<T>(body: string, where: MailPlace, args: unknown[] = []): Promise<T> {
+    return this.chrome<T>(
+      `${PRELUDE}
+      const [where, ...rest] = arguments;
+      const about = where === 'window'
+        ? Services.wm.getMostRecentWindow('mail:messageWindow')?.messageBrowser?.contentWindow
+        : tabmail().currentAboutMessage;
+      const doc = about?.getMessagePaneBrowser?.()?.contentDocument;
+      const host = doc?.getElementById('linus-kalender-karte') ?? null;
+      const card = host && { host, root: host.openOrClosedShadowRoot };
+      ${body}`,
+      [where, ...args],
+    )
+  }
+
+  hasCard(where: MailPlace = 'tab'): Promise<boolean> {
+    return this.inCard('return Boolean(card);', where)
+  }
+
+  /** Wartet, bis die Karte steht und nichts mehr unterwegs ist */
+  async waitForCard(where: MailPlace = 'tab'): Promise<void> {
+    await this.waitFor('Einladungskarte', () =>
+      this.inCard<boolean>(
+        `return card?.root.querySelector('.inv')?.getAttribute('aria-busy') === 'false';`,
+        where,
+      ),
+    )
+  }
+
+  /** Texte der Elemente in der Karte; ohne Karte eine leere Liste */
+  cardTexts(selector: string, where: MailPlace = 'tab'): Promise<string[]> {
+    return this.inCard(
+      `return [...(card?.root.querySelectorAll(rest[0]) ?? [])].map((el) => el.textContent);`,
+      where,
+      [selector],
+    )
+  }
+
+  /** Drückt den Knopf der Karte und wartet, bis sie wieder ruhig steht (oder weg ist) */
+  async cardPress(act: string, where: MailPlace = 'tab'): Promise<void> {
+    await this.inCard(
+      `const button = card?.root.querySelector('button[data-act="' + rest[0] + '"]');
+       if (!button) throw new Error('Knopf der Karte fehlt: ' + rest[0]);
+       button.click();`,
+      where,
+      [act],
+    )
+    await this.waitFor('Karte fertig', () =>
+      this.inCard<boolean>(
+        `return !card || card.root.querySelector('.inv')?.getAttribute('aria-busy') === 'false';`,
+        where,
+      ),
+    )
+  }
+
+  /** Wählt in der Karte den Kalender mit diesem Namen */
+  cardChoose(calendarName: string, where: MailPlace = 'tab'): Promise<void> {
+    return this.inCard(
+      `const select = card.root.querySelector('select');
+       const option = [...select.options].find((entry) => entry.textContent === rest[0]);
+       if (!option) throw new Error('Kalender fehlt in der Karte: ' + rest[0]);
+       select.value = option.value;
+       const view = card.host.ownerDocument.defaultView;
+       select.dispatchEvent(new view.Event('change', { bubbles: true }));`,
+      where,
+      [calendarName],
+    )
+  }
+
+  /** Masse der Karte: Zeit vom Laden der Mail bis zur Karte, Farben, Lage in der Mail */
+  cardFacts(where: MailPlace = 'tab'): Promise<{
+    ms: number
+    background: string
+    color: string
+    isFirst: boolean
+    frame: string
+  } | null> {
+    return this.inCard(
+      `if (!card) return null;
+       const view = card.host.ownerDocument.defaultView;
+       const box = view.getComputedStyle(card.root.querySelector('.inv'));
+       const frame = card.root.querySelector('.strip .sn');
+       return {
+         ms: Number(card.host.dataset.ms ?? -1),
+         background: box.backgroundColor,
+         color: box.color,
+         isFirst: card.host.ownerDocument.body.firstElementChild === card.host,
+         frame: frame ? view.getComputedStyle(frame).borderTopColor : '',
+       };`,
+      where,
+    )
+  }
+
+  /** Öffnet die Mail in einem eigenen Tab oder Fenster und wartet auf ihre Anzeige */
+  async openMailIn(headerMessageId: string, location: 'tab' | 'window'): Promise<void> {
+    await this.page(
+      `await content.wrappedJSObject.messenger.messageDisplay.open(
+         content.wrappedJSObject.JSON.parse(${JSON.stringify(
+           JSON.stringify({ headerMessageId, location, active: true }),
+         )}));`,
+    )
+  }
+
+  /** Schliesst die Tabs und Fenster, die eine einzelne Mail zeigen */
+  closeMailViews(): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      for (const tab of tabmail().tabInfo.filter((tab) => tab.mode.name === 'mailMessageTab')) {
+        tabmail().closeTab(tab);
+      }
+      for (const win of Services.wm.getEnumerator('mail:messageWindow')) win.close();`,
+    )
+  }
+
+  /** Legt das Hintergrundskript schlafen, wie es Thunderbird nach einer Weile selbst tut */
+  async terminateBackground(): Promise<void> {
+    await this.chrome(
+      `const { extension } = WebExtensionPolicy.getByID(arguments[0]);
+       await extension.terminateBackground({ ignoreDevToolsAttached: true });`,
+      [ADDON_ID],
+    )
+  }
+
+  /** Läuft das Hintergrundskript gerade? */
+  isBackgroundRunning(): Promise<boolean> {
+    return this.chrome(
+      `const { extension } = WebExtensionPolicy.getByID(arguments[0]);
+       return extension.backgroundState === 'running';`,
+      [ADDON_ID],
     )
   }
 

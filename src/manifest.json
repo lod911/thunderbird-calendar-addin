@@ -27,7 +27,7 @@
     "default_icon": "assets/icon.svg",
     "type": "menu"
   },
-  "permissions": ["storage", "messagesRead", "menus", "compose"],
+  "permissions": ["storage", "messagesRead", "menus", "compose", "scripting"],
   "experiment_apis": {
     "calendarData": {
       "schema": "experiment/calendar-data.json",

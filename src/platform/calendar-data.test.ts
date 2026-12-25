@@ -3,6 +3,8 @@ import messages from '../_locales/de/messages.json'
 import type { Change } from '../core/calendar/types'
 import {
   addItem,
+  answerInvitation,
+  applyInvitation,
   CalendarDataError,
   deleteItem,
   dismissReminder,
@@ -16,7 +18,9 @@ import {
   onCalendarChange,
   onChange,
   onReminder,
+  readInvitation,
   restoreItem,
+  saveInvitation,
 } from './calendar-data'
 
 const texts: Record<string, { message: string } | undefined> = messages
@@ -43,6 +47,10 @@ const api = {
   getDoneTasks: vi.fn(async (..._args: unknown[]) => []),
   getReminders: vi.fn(async () => []),
   dismissReminder: vi.fn(async (..._args: unknown[]) => undefined),
+  readInvitation: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
+  answerInvitation: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
+  applyInvitation: vi.fn(async (..._args: unknown[]) => undefined),
+  saveInvitation: vi.fn(async (..._args: unknown[]) => undefined),
   onChange: fakeEvent(),
   onCalendarChange: fakeEvent(),
   onReminder: fakeEvent(),
@@ -286,6 +294,46 @@ describe('Hülle um calendarData', () => {
 
       expect(count).toBe(1)
       expect(api.onReminder.listeners.size).toBe(0)
+    })
+  })
+
+  describe('Einladungen aus Mails (K5.1)', () => {
+    it('liest eine Einladung; der Termin kommt als Eintrag des Add-ins', async () => {
+      api.readInvitation.mockResolvedValueOnce({
+        method: 'request',
+        state: 'new',
+        item: { id: 'uid-1', title: 'Workshop', descriptionText: 'Bitte vorbereiten' },
+      })
+
+      const invitation = await readInvitation(7, 'BEGIN:VCALENDAR')
+
+      expect(api.readInvitation).toHaveBeenCalledExactlyOnceWith(7, 'BEGIN:VCALENDAR')
+      expect(invitation).toMatchObject({
+        method: 'request',
+        state: 'new',
+        item: { id: 'uid-1', title: 'Workshop', descriptionText: 'Bitte vorbereiten', mail: null },
+      })
+    })
+
+    it('reicht Antworten, Nachtragen und Eintragen an das Experiment weiter', async () => {
+      api.answerInvitation.mockResolvedValueOnce({ isSent: true })
+
+      expect(await answerInvitation(7, 'ICS', 'tentative', 'k1')).toEqual({ isSent: true })
+      await applyInvitation(7, 'ICS')
+      await saveInvitation(7, 'ICS', 'k2')
+
+      expect(api.answerInvitation).toHaveBeenCalledExactlyOnceWith(7, 'ICS', 'tentative', 'k1')
+      expect(api.applyInvitation).toHaveBeenCalledExactlyOnceWith(7, 'ICS')
+      expect(api.saveInvitation).toHaveBeenCalledExactlyOnceWith(7, 'ICS', 'k2')
+    })
+
+    it('meldet einen Fehler beim Schreiben mit einem Satz für den User', async () => {
+      api.saveInvitation.mockRejectedValueOnce(new Error('calendar-read-only: Feiertage'))
+
+      await expect(saveInvitation(7, 'ICS', 'k2')).rejects.toMatchObject({
+        name: 'CalendarDataError',
+        code: 'calendar-read-only',
+      })
     })
   })
 

@@ -45,7 +45,13 @@ describe('manifest.json', () => {
 
   it('verlangt nur die Rechte, die es braucht, und keinen Zugriff auf Webseiten', () => {
     // Jedes Recht steht mit seinem Grund im README (V133)
-    expect(manifest.permissions).toEqual(['storage', 'messagesRead', 'menus', 'compose'])
+    expect(manifest.permissions).toEqual([
+      'storage',
+      'messagesRead',
+      'menus',
+      'compose',
+      'scripting',
+    ])
     expect(manifest.host_permissions).toBeUndefined()
   })
 

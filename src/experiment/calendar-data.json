@@ -93,6 +93,45 @@
         "parameters": []
       },
       {
+        "name": "readInvitation",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "messageId", "type": "integer" },
+          { "name": "ics", "type": "string" }
+        ]
+      },
+      {
+        "name": "answerInvitation",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "messageId", "type": "integer" },
+          { "name": "ics", "type": "string" },
+          { "name": "answer", "type": "string", "enum": ["accepted", "tentative", "declined"] },
+          { "name": "calendarId", "type": "string" }
+        ]
+      },
+      {
+        "name": "applyInvitation",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "messageId", "type": "integer" },
+          { "name": "ics", "type": "string" }
+        ]
+      },
+      {
+        "name": "saveInvitation",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "messageId", "type": "integer" },
+          { "name": "ics", "type": "string" },
+          { "name": "calendarId", "type": "string" }
+        ]
+      },
+      {
         "name": "getReminders",
         "type": "function",
         "async": true,

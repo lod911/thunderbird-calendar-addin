@@ -443,6 +443,56 @@
   "settingsFindDateFormat": { "message": "Zeit finden: Datumsformat der Tabelle" },
   "panelFindTime": { "message": "Zeit finden" },
   "panelFindUnsaved": { "message": "Bitte zuerst speichern, dann Zeit finden." },
+  "cardYourDay": { "message": "Dein $1" },
+  "cardFree": { "message": "Du bist zu dieser Zeit frei." },
+  "cardOverlap": { "message": "Überschneidet sich mit: $1" },
+  "cardAllDayAside": { "message": "ganztägig: $1" },
+  "cardDayEmpty": { "message": "Du hast an diesem Tag noch nichts." },
+  "cardDayItems": { "message": "An diesem Tag: $1" },
+  "cardRepeats": { "message": "Wiederholt sich: $1" },
+  "cardEnterIn": { "message": "Eintragen in" },
+  "cardCalendar": { "message": "Kalender" },
+  "cardAccept": { "message": "Zusagen" },
+  "cardTentative": { "message": "Vorläufig" },
+  "cardDecline": { "message": "Absagen" },
+  "cardFindTime": { "message": "Andere Zeit vorschlagen" },
+  "cardRouteMail": { "message": "Die Antwort geht per Mail an $1." },
+  "cardRouteServer": { "message": "Die Antwort geht über den Server von «$1» an $2." },
+  "cardAccepted": { "message": "Zugesagt" },
+  "cardTentativeDone": { "message": "Vorläufig zugesagt" },
+  "cardDeclined": { "message": "Abgesagt" },
+  "cardEnteredIn": { "message": "eingetragen in «$1»" },
+  "cardReplySent": { "message": "Antwort an $1 gesendet" },
+  "cardChange": { "message": "Antwort ändern" },
+  "cardSave": { "message": "In den Kalender eintragen" },
+  "cardNotInvited": {
+    "message": "Du stehst nicht auf der Liste der Eingeladenen; es geht keine Antwort hinaus."
+  },
+  "cardPublished": { "message": "Zu diesem Termin erwartet niemand eine Antwort." },
+  "cardSaved": { "message": "Der Termin steht in «$1»." },
+  "cardOutdated": {
+    "message": "Diese Einladung ist überholt; im Kalender steht eine neuere Fassung."
+  },
+  "cardUpdate": { "message": "Diese Einladung ändert einen Termin, der schon in «$1» steht." },
+  "cardNoCalendar": {
+    "message": "Es gibt keinen Kalender, in den sich die Einladung eintragen lässt."
+  },
+  "cardCancelled": { "message": "Der Termin wurde abgesagt." },
+  "cardRemove": { "message": "Aus dem Kalender entfernen" },
+  "cardCancelDone": { "message": "Der Termin wurde abgesagt. In deinem Kalender steht er nicht." },
+  "cardReplyAccepted": { "message": "$1 hat zugesagt." },
+  "cardReplyTentative": { "message": "$1 hat vorläufig zugesagt." },
+  "cardReplyDeclined": { "message": "$1 hat abgesagt." },
+  "cardReplyOther": { "message": "$1 hat geantwortet." },
+  "cardNoteReply": { "message": "Im Termin vermerken" },
+  "cardReplyDone": { "message": "Im Termin ist das vermerkt." },
+  "cardReplyMissing": { "message": "Der Termin dazu steht in keinem deiner Kalender." },
+  "cardUnsupported": {
+    "message": "Diese Art von Einladung verarbeitet Linus-Kalender noch nicht."
+  },
+  "cardSendFailed": { "message": "Die Antwort liess sich nicht senden. ($1)" },
+  "cardFailed": { "message": "Das hat nicht geklappt. ($1)" },
+  "cardBusy": { "message": "Einen Moment …" },
   "settingsExcerpt": { "message": "Auszug der Mail je Kalender" },
   "settingsExcerptLocal": {
     "message": "In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server."

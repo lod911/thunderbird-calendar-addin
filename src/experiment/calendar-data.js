@@ -16,6 +16,12 @@ var { CalAttendee } = ChromeUtils.importESModule('resource:///modules/CalAttende
 var { CalRecurrenceInfo } = ChromeUtils.importESModule(
   'resource:///modules/CalRecurrenceInfo.sys.mjs',
 )
+var { CalItipMessageSender } = ChromeUtils.importESModule(
+  'resource:///modules/CalItipMessageSender.sys.mjs',
+)
+var { setTimeout, clearTimeout } = ChromeUtils.importESModule(
+  'resource://gre/modules/Timer.sys.mjs',
+)
 
 const MINUTE_MS = 60_000
 const DEFAULT_COLOR = '#57606a'
@@ -156,10 +162,11 @@ function describeItem(item) {
   const first = start ?? end
   const startMs = toMs(first)
   const endMs = toMs(end ?? start)
+  // Der Termin einer Einladung aus einer Mail steht noch in keinem Kalender
   const { calendar } = item
   return {
     id: item.id,
-    calendarId: calendar.id,
+    calendarId: calendar?.id ?? '',
     type: isTask ? 'task' : 'event',
     title: item.title ?? '',
     startMs,
@@ -181,12 +188,13 @@ function describeItem(item) {
     reminders: describeReminders(item, startMs, endMs),
     attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
-    ownStatus: ownStatus(item, calendar),
+    ownStatus: calendar ? ownStatus(item, calendar) : null,
     isFree: item.getProperty('TRANSP') === 'TRANSPARENT',
     isCancelled: item.getProperty('STATUS') === 'CANCELLED',
-    isOrganizer: isOrganizer(item),
+    isOrganizer: calendar ? isOrganizer(item) : false,
     lastModifiedMs: toMs(item.lastModifiedTime),
-    isReadOnly: !cal.acl.isCalendarWritable(calendar) || !cal.acl.userCanModifyItem(item),
+    isReadOnly:
+      !calendar || !cal.acl.isCalendarWritable(calendar) || !cal.acl.userCanModifyItem(item),
   }
 }
 
@@ -732,6 +740,251 @@ function readAllCalendars(read, calendarIds = null) {
   )
 }
 
+// ---- Einladungen aus Mails (K5.1) ----
+// Gelesen und beantwortet wird mit Thunderbirds eigener Mechanik (cal.itip), wie es Thunderbirds
+// Leiste über der Mail tut: kein eigener Leser, kein eigener Versand (V146).
+
+const ANSWERS = { accepted: 'ACCEPTED', tentative: 'TENTATIVE', declined: 'DECLINED' }
+const METHODS = { REQUEST: 'request', CANCEL: 'cancel', REPLY: 'reply', PUBLISH: 'publish' }
+const NOT_AN_INVITATION = 'Der Text ist keine Einladung.'
+const emailOf = (id) => (id ?? '').replace(/^mailto:/i, '')
+const describePerson = (who) =>
+  who ? { name: who.commonName ?? '', email: emailOf(who.id) } : null
+
+/** Der Eingeladene, der der User ist; `null`, wenn er nicht auf der Liste steht */
+function invitedSelf(item) {
+  const own = new Set(
+    MailServices.accounts.allIdentities
+      .map((identity) => identity.email?.toLowerCase())
+      .filter(Boolean),
+  )
+  return item.getAttendees().find((attendee) => own.has(emailOf(attendee.id).toLowerCase())) ?? null
+}
+
+/** Setzt eine Eigenschaft, ohne dass der Termin als soeben geändert gilt */
+function setQuietly(item, name, value) {
+  const [stamp, lastModified] = [item.stampTime, item.lastModifiedTime]
+  item.setProperty(name, value)
+  item.setProperty('DTSTAMP', stamp)
+  item.setProperty('LAST-MODIFIED', lastModified)
+}
+
+/**
+ * Fragt Thunderbird, was zu dieser Einladung im Kalender steht und was sich tun lässt.
+ * Thunderbird beobachtet danach den Kalender; wer fertig ist, ruft `close()`.
+ */
+function openInvitation(context, messageId, ics) {
+  const itipItem = Cc['@mozilla.org/calendar/itip-item;1'].createInstance(Ci.calIItipItem)
+  try {
+    itipItem.init(ics)
+  } catch {
+    throw new Error(NOT_AN_INVITATION)
+  }
+  const [first] = itipItem.getItemList()
+  if (!first?.isEvent()) throw new Error(NOT_AN_INVITATION)
+  cal.itip.initItemFromMsgData(itipItem, null, context.extension.messageManager.get(messageId))
+  // Als wer der User eingeladen ist, steht am Termin: Daran erkennt Thunderbird die Antwort und
+  // das Mailkonto, das sie verschickt
+  for (const item of itipItem.getItemList()) {
+    const self = invitedSelf(item)
+    if (self) setQuietly(item, 'X-MOZ-INVITED-ATTENDEE', self.id)
+  }
+  return new Promise((resolve) => {
+    let isFirst = true
+    cal.itip.processItipItem(itipItem, (_item, rc, action, found) => {
+      // Thunderbird meldet sich bei jeder Änderung des Kalenders wieder; es zählt der Stand jetzt
+      if (!isFirst) return
+      isFirst = false
+      resolve({
+        itipItem,
+        first,
+        rc,
+        action: action ?? null,
+        found: found ?? [],
+        method: METHODS[itipItem.receivedMethod?.toUpperCase()] ?? 'other',
+        close: () => cal.itip.cleanupItipItem(itipItem),
+      })
+    })
+  })
+}
+
+function invitationState({ first, rc, action, found, method }) {
+  if (method === 'other') return 'unsupported'
+  if (rc === Ci.calIErrors.CAL_IS_READONLY) return 'noCalendar'
+  if (!Components.isSuccessCode(rc)) return 'unsupported'
+  if (method === 'cancel') return found.length > 0 ? 'pending' : 'done'
+  if (method === 'reply') {
+    if (found.length === 0) return 'missing'
+    return action ? 'pending' : 'done'
+  }
+  if (found.length === 0) return 'new'
+  if (method === 'publish') return 'answered'
+  if (!action) return cal.itip.compare(first, found[0]) < 0 ? 'outdated' : 'answered'
+  return action.method === 'REQUEST:NEEDS-ACTION' ? 'open' : 'update'
+}
+
+/** Kalender, deren Server die Antwort an den Organisator selbst verschickt */
+function selfNotifying(item) {
+  return cal.manager
+    .getCalendars()
+    .filter((calendar) => {
+      try {
+        return (
+          calendar.supportsScheduling && calendar.getSchedulingSupport().canNotify('REPLY', item)
+        )
+      } catch {
+        return false
+      }
+    })
+    .map((calendar) => calendar.id)
+}
+
+function describeInvitation(view) {
+  const { first, found, method } = view
+  const [existing] = found
+  const [replier] = method === 'reply' ? first.getAttendees() : []
+  return {
+    method,
+    state: invitationState(view),
+    item: describeItem(first),
+    organizer: describePerson(first.organizer),
+    isInvited: invitedSelf(first) !== null,
+    replier: replier
+      ? {
+          ...describePerson(replier),
+          status: ATTENDEE_STATUS[replier.participationStatus] ?? 'pending',
+        }
+      : null,
+    existing: existing
+      ? { calendarId: existing.calendar.id, ownStatus: ownStatus(existing, existing.calendar) }
+      : null,
+    selfNotifying: selfNotifying(first),
+  }
+}
+
+const ACTION_TIMEOUT_MS = 30_000
+
+/**
+ * Führt aus, was Thunderbird zur Einladung anbietet (eintragen, ändern, entfernen), ohne dass
+ * Thunderbird dabei selbst etwas verschickt. Liefert den Eintrag danach und davor.
+ */
+function runAction({ action, found }, partStat = null) {
+  // Vorher festhalten: Thunderbird führt die Liste der gefundenen Einträge beim Eintragen nach
+  const oldItem = found[0] ?? null
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Thunderbird hat die Einladung nicht verarbeitet.')),
+      ACTION_TIMEOUT_MS,
+    )
+    const listener = {
+      QueryInterface: ChromeUtils.generateQI(['calIOperationListener']),
+      onGetResult() {},
+      onOperationComplete(_calendar, status, operation, _id, detail) {
+        clearTimeout(timer)
+        if (Components.isSuccessCode(status)) {
+          resolve({ operation, item: detail, oldItem })
+        } else {
+          reject(new Error(detail?.message ?? String(detail)))
+        }
+      },
+    }
+    action(listener, partStat, { responseMode: Ci.calIItipItem.NONE })
+  })
+}
+
+/** Setzt die Antwort des Users an einem Termin, der schon im Kalender steht («Antwort ändern») */
+async function changeAnswer(item, partStat) {
+  const self = cal.itip.getInvitedAttendee(item, item.calendar) ?? invitedSelf(item)
+  if (!self) throw new Error('Du stehst nicht auf der Liste der Eingeladenen.')
+  const changed = item.clone()
+  const attendee = self.clone()
+  attendee.participationStatus = partStat
+  changed.removeAttendee(self)
+  changed.addAttendee(attendee)
+  cal.itip.adaptScheduleAgent(changed)
+  const modified = await item.calendar.modifyItem(changed, item)
+  return { operation: Ci.calIOperationListener.MODIFY, item: modified, oldItem: item }
+}
+
+/**
+ * Schickt die Antwort an den Organisator, auf Thunderbirds eigenem Weg. Verschickt der Server
+ * des Kalenders selbst, gilt sie als gesendet. Liefert `null` oder den Grund, warum es nicht ging.
+ */
+function sendReply({ operation, item, oldItem }) {
+  const self = cal.itip.getInvitedAttendee(item, item.calendar)
+  const sender = new CalItipMessageSender(oldItem, self)
+  const count = sender.buildOutgoingMessages(operation, item, {
+    responseMode: Ci.calIItipItem.AUTO,
+  })
+  if (count === 0) return 'Thunderbird hat keine Antwort vorbereitet.'
+  const transport = cal.itip.getImipTransport(item)
+  if (!transport) return 'Für die eingeladene Adresse ist kein Mailkonto eingerichtet.'
+  return sender.send(transport) ? null : 'Thunderbird hat die Mail nicht angenommen.'
+}
+
+/** Macht rückgängig, was `runAction` oder `changeAnswer` in den Kalender geschrieben hat */
+async function undoAction({ operation, item, oldItem }) {
+  if (operation === Ci.calIOperationListener.ADD) await item.calendar.deleteItem(item)
+  else if (oldItem) await item.calendar.modifyItem(oldItem, item)
+}
+
+async function answerInvitation(context, messageId, ics, answer, calendarId) {
+  const partStat = ANSWERS[answer]
+  if (!partStat) throw new DataError('invalid-item', `Unbekannte Antwort: ${answer}`)
+  const view = await openInvitation(context, messageId, ics)
+  try {
+    if (view.method !== 'request') throw new Error('Das ist keine Einladung.')
+    let done
+    if (view.action) {
+      // Steht der Termin schon in einem Kalender, bleibt er dort (V147)
+      if (view.found.length === 0) {
+        view.itipItem.targetCalendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
+      }
+      done = await runAction(view, partStat)
+    } else if (view.found.length > 0) {
+      done = await changeAnswer(view.found[0], partStat)
+    } else {
+      throw new Error('Thunderbird bietet zu dieser Einladung nichts an.')
+    }
+    const reason = sendReply(done)
+    if (reason === null) return { isSent: true }
+    // Ohne Antwort an den Organisator bleibt der Kalender, wie er war (V146)
+    await undoAction(done)
+    return { isSent: false, reason }
+  } finally {
+    view.close()
+  }
+}
+
+/** Absage: Termin entfernen. Antwort eines Eingeladenen: im Termin vermerken. */
+async function applyInvitation(context, messageId, ics) {
+  const view = await openInvitation(context, messageId, ics)
+  try {
+    if (!view.action || view.method === 'request' || view.method === 'other') {
+      throw new Error('Thunderbird bietet zu dieser Mitteilung nichts an.')
+    }
+    await runAction(view)
+  } finally {
+    view.close()
+  }
+}
+
+/** Trägt den Termin ein, ohne zu antworten: Der User steht nicht unter den Eingeladenen (V147) */
+async function saveInvitation(context, messageId, ics, calendarId) {
+  const view = await openInvitation(context, messageId, ics)
+  try {
+    const calendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
+    // Wie Thunderbirds «Kopie speichern», aber mit der Kennung der Einladung: So findet eine
+    // spätere Änderung oder Absage den Termin wieder
+    const copy = cal.itip.getPublishLikeItemCopy(view.first, view.first.id)
+    copy.calendar = calendar
+    cal.alarms.setDefaultValues(copy)
+    await store(() => calendar.addItem(copy))
+  } finally {
+    view.close()
+  }
+}
+
 const alarmService = () =>
   Cc['@mozilla.org/calendar/alarm-service;1'].getService(Ci.calIAlarmService)
 
@@ -948,6 +1201,19 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
       deleteItem,
       moveItem,
       restoreItem,
+
+      /** Die Einladung einer Mail (ihr Kalendertext) und was der Kalender dazu sagt */
+      readInvitation: async (messageId, ics) => {
+        const view = await openInvitation(context, messageId, ics)
+        try {
+          return describeInvitation(view)
+        } finally {
+          view.close()
+        }
+      },
+      answerInvitation: (...args) => answerInvitation(context, ...args),
+      applyInvitation: (...args) => applyInvitation(context, ...args),
+      saveInvitation: (...args) => saveInvitation(context, ...args),
 
       /**
        * Gibt es ein Mailkonto, das senden kann, mit Absenderadresse (V142)? Massgebend ist das

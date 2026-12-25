@@ -15,6 +15,7 @@ import type {
   WriteOptions,
 } from '../core/calendar/types'
 import type { Translate } from '../core/format/format'
+import type { Answer, AnswerResult, Invitation } from '../core/invitation/types'
 import {
   changesToStored,
   itemFromStored,
@@ -33,6 +34,7 @@ interface StoredItems extends Omit<CalendarItems, 'items'> {
   items: StoredItem[]
 }
 type StoredDraft = StoredChanges & Pick<ItemDraft, 'calendarId' | 'type' | 'title'>
+type StoredInvitation = Omit<Invitation, 'item'> & { item: StoredItem }
 
 interface CalendarDataApi {
   listCalendars(): Promise<Calendar[]>
@@ -56,6 +58,15 @@ interface CalendarDataApi {
   restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<StoredItem>
   getReminders(): Promise<StoredItem[]>
   dismissReminder(ref: ItemRef): Promise<void>
+  readInvitation(messageId: number, ics: string): Promise<StoredInvitation>
+  answerInvitation(
+    messageId: number,
+    ics: string,
+    answer: Answer,
+    calendarId: string,
+  ): Promise<AnswerResult>
+  applyInvitation(messageId: number, ics: string): Promise<void>
+  saveInvitation(messageId: number, ics: string, calendarId: string): Promise<void>
   onChange: ApiEvent<{ what: Change['what']; item: StoredItem }>
   onCalendarChange: ApiEvent<CalendarChange>
   onReminder: ApiEvent<void>
@@ -201,6 +212,31 @@ export const dismissReminder = (ref: ItemRef): Promise<void> => api().dismissRem
 
 /** Eine Erinnerung wurde fällig oder fiel weg */
 export const onReminder = (listener: () => void) => listen(api().onReminder, () => listener())
+
+/** Liest die Einladung einer Mail mit Thunderbirds eigener Mechanik; der Zustand kommt aus dem Kalender */
+export const readInvitation = (messageId: number, ics: string): Promise<Invitation> =>
+  api()
+    .readInvitation(messageId, ics)
+    .then((read) => ({ ...read, item: toItem(read.item) }))
+
+/**
+ * Trägt die Einladung ein (oder ändert die Antwort) und schickt die Antwort an den Organisator.
+ * Geht die Antwort nicht hinaus, bleibt der Kalender, wie er war (V146).
+ */
+export const answerInvitation = (
+  messageId: number,
+  ics: string,
+  answer: Answer,
+  calendarId: string,
+): Promise<AnswerResult> => writing(api().answerInvitation(messageId, ics, answer, calendarId))
+
+/** Absage: Termin entfernen. Antwort eines Eingeladenen: im Termin vermerken. */
+export const applyInvitation = (messageId: number, ics: string): Promise<void> =>
+  writing(api().applyInvitation(messageId, ics))
+
+/** Trägt den Termin ein, ohne zu antworten */
+export const saveInvitation = (messageId: number, ics: string, calendarId: string): Promise<void> =>
+  writing(api().saveInvitation(messageId, ics, calendarId))
 
 /** Ein Kalender kam dazu, verschwand, änderte Name, Farbe oder Zustand, oder wurde neu geladen */
 export const onCalendarChange = (listener: (change: CalendarChange) => void) =>

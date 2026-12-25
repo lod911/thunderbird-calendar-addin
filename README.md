@@ -39,6 +39,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 | Voller Zugriff (Experiment) | Thunderbirds Kalender lesen und schreiben. Dafür gibt es keine andere Schnittstelle. |
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
+| `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |
 | `menus` | Das Menü am Knopf «Aufgabe / Termin» bei der Mail. |
 | `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. |
 
