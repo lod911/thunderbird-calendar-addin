@@ -47,7 +47,8 @@ export type { TestMail }
 export type MailPlace = 'tab' | 'window'
 
 export class CalendarClient {
-  private target: 'tab' | 'mailWindow' | 'reminderWindow' = 'tab'
+  /** `popup:<Teil der Adresse>`: das Fenster eines anderen Add-ins, z. B. der Editor von Linus-Mail */
+  private target: 'tab' | 'mailWindow' | 'reminderWindow' | `popup:${string}` = 'tab'
 
   constructor(private readonly thunderbird: RunningThunderbird) {}
 
@@ -71,9 +72,12 @@ export class CalendarClient {
       ${PRELUDE}
       const [body, timeoutMs, target] = arguments;
       const win = mainWindow();
+      const foreign = (part) => [...Services.wm.getEnumerator('mail:extensionPopup')].find((popup) =>
+        popup.document.querySelector('browser')?.currentURI?.spec.includes(part));
       const browser = target === 'tab'
         ? tabmail().currentTabInfo.browser
-        : (target === 'mailWindow' ? mailWindow() : reminderWindow())?.document.querySelector('browser');
+        : (target.startsWith('popup:') ? foreign(target.slice(6))
+          : target === 'mailWindow' ? mailWindow() : reminderWindow())?.document.querySelector('browser');
       if (!browser) throw new Error('Keine Seite: ' + target);
       const mm = browser.messageManager;
       const topic = 'test:' + Math.random().toString(36).slice(2);
@@ -111,8 +115,31 @@ export class CalendarClient {
     return this.inWindow('reminderWindow', run)
   }
 
+  /** Wie `inMailWindow`, für das Fenster eines anderen Add-ins, dessen Adresse `urlPart` enthält */
+  inPopup<T>(urlPart: string, run: () => Promise<T>): Promise<T> {
+    return this.inWindow(`popup:${urlPart}`, run)
+  }
+
+  /** Adressen der offenen Fenster von Add-ins */
+  popupUrls(): Promise<string[]> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator('mail:extensionPopup')].map((win) =>
+        win.document.querySelector('browser')?.currentURI?.spec ?? '');`,
+    )
+  }
+
+  /** Schliesst die Fenster von Add-ins, deren Adresse `urlPart` enthält */
+  closePopups(urlPart: string): Promise<void> {
+    return this.chrome(
+      `for (const win of [...Services.wm.getEnumerator('mail:extensionPopup')]) {
+        if (win.document.querySelector('browser')?.currentURI?.spec.includes(arguments[0])) win.close();
+      }`,
+      [urlPart],
+    )
+  }
+
   private async inWindow<T>(
-    target: 'mailWindow' | 'reminderWindow',
+    target: 'mailWindow' | 'reminderWindow' | `popup:${string}`,
     run: () => Promise<T>,
   ): Promise<T> {
     this.target = target
@@ -745,7 +772,8 @@ export class CalendarClient {
     return this.screenshotPopup('?mail=', name)
   }
 
-  private async screenshotPopup(query: string, name: string): Promise<string> {
+  /** Bild des Fensters eines Add-ins, dessen Adresse `query` enthält */
+  async screenshotPopup(query: string, name: string): Promise<string> {
     const { marionette } = this.thunderbird
     const before = await marionette.send<{ value: string }>('WebDriver:GetWindowHandle')
     const handles = await marionette.send<string[]>('WebDriver:GetWindowHandles')
