@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import type { SeriesScope } from '../../core/calendar/types'
 import type { Answer, Question } from '../../core/write/question'
 import { t } from '../app-context'
+import { useDraggable } from './drag-dialog'
 
 interface Props {
   question: Question
@@ -67,6 +68,7 @@ export function AskDialog({ question, onAnswer }: Props) {
   /** Serie und Mitteilung zusammen: oben der Umfang als Auswahl, unten die Knöpfe zur Mitteilung */
   const withScopeChoice = question.askScope && question.notify !== null
 
+  useDraggable(dialog)
   useEffect(() => {
     const before = document.activeElement
     primary.current?.focus()

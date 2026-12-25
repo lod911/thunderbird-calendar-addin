@@ -1,6 +1,8 @@
-// Was jeder Dialog braucht: Fokus hinein, Tab bleibt drin, Escape schliesst, Fokus danach zurück.
+// Was jeder Dialog braucht: Fokus hinein, Tab bleibt drin, Escape schliesst, Fokus danach zurück;
+// dazu lässt er sich am Kopf verschieben (K9.7).
 import type { RefObject } from 'preact'
 import { useEffect } from 'preact/hooks'
+import { useDraggable } from './drag-dialog'
 
 const FOCUSABLE = 'button:not([disabled]), input, select, textarea, [tabindex="0"]'
 
@@ -14,6 +16,7 @@ export function useDialog(
   onClose: () => void,
   first?: RefObject<HTMLElement | null>,
 ): (event: KeyboardEvent) => void {
+  useDraggable(root)
   useEffect(() => {
     const before = document.activeElement
     ;(first?.current ?? root.current)?.focus()

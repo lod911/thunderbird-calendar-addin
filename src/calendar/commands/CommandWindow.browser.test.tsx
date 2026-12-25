@@ -100,6 +100,21 @@ describe('Befehlsmenü im kleinen Fenster bei der Mail (V166, V167)', () => {
     expect(getComputedStyle(element('.scrim')).backgroundColor).toBe('rgba(0, 0, 0, 0)')
   })
 
+  it('lässt sich im eigenen Fenster nicht verschieben: Dort bewegt man das Fenster (K9.7)', async () => {
+    app = await inWindow()
+    const before = element('.pal').getBoundingClientRect()
+    const grip = element('.pal .cx')
+    const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1 }
+
+    grip.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 20, clientY: 60 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientX: 80, clientY: 120 }))
+    window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: 80, clientY: 120 }))
+
+    expect(element('.pal').getBoundingClientRect().left).toBe(before.left)
+    expect(element('.pal').getBoundingClientRect().top).toBe(before.top)
+    expect(getComputedStyle(grip).cursor).not.toBe('move')
+  })
+
   it('schliesst das Fenster mit Escape', async () => {
     app = await inWindow()
 

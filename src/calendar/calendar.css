@@ -2591,6 +2591,10 @@ button.gap:focus-visible {
   flex-direction: column;
 }
 
+.mailwin > .scrim .pal .cx {
+  cursor: default;
+}
+
 .mailwin > .scrim .pal .list {
   flex: 1;
   min-height: 0;
@@ -2608,6 +2612,11 @@ button.gap:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Am Kopf lässt sich ein Dialog verschieben (K9.7) */
+:is(.dlg, .pick, .pal) :is(h2, .shead, .pkh, .cx) {
+  cursor: move;
 }
 
 .dlg h2 {
