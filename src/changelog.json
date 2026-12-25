@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Aufgaben stehen neu als Liste rechts neben «Tagesspalten», «Woche» und «Monat»: überfällige, jene im gezeigten Zeitraum und ungeplante. In den Ansichten selbst lassen sich Aufgaben ausblenden. Erledigte Aufgaben sind ausgeblendet, bis du sie in den Einstellungen wieder zeigst.",
+      "Wiederholung: Ein Knopf öffnet den Dialog «Wiederholung» mit eigenen Regeln, zum Beispiel alle zwei Wochen am Montag und Donnerstag, am zweiten Dienstag des Monats, bis zu einem Datum oder zehnmal.",
+      "Rechtsklick auf eine freie Stelle in «Planen» legt dort einen Termin an. «Heute» lässt den heutigen Tag kurz aufleuchten. Der Bereich daneben heisst neu «Heute anzeigen».",
+      "Die Einstellungen haben links eine Seitenleiste und oben ein Suchfeld, das unscharf sucht: Es genügen Anfangsbuchstaben oder ein paar Zeichen der Reihe nach. Neu einstellbar: das Datumsformat «Freitag, 25.12.2026», die Startansicht «Letzte geöffnete Ansicht», die Anzeigedauer der Meldung mit «Rückgängig» (Vorgabe 5 Sekunden) und eine eigene Farbe für den heutigen Tag.",
+      "Das Befehlsmenü sucht unscharf und kennt neu «Antworten», «Allen antworten», «Weiterleiten», «Spam» und «Löschen» für die gewählte Mail.",
+      "Im Menü der Kalender steht «Mit Server synchronisieren»: Es holt die Einträge aller Kalender neu von ihren Servern.",
+      "Rechtsklick auf eine Mail: «Linus-Kalender» steht zuoberst, darunter die Schnellaktionen.",
+      "Zusammen mit dem Add-in Linus-Editor: Dessen Einstellungen stehen im selben Dialog; Antworten und Weiterleiten öffnen den Linus-Editor; und aus einer Mail, die dort offen ist, öffnet der Befehl «Zeit finden: Termine vorschlagen …» den Bereich «Zeit finden». Die gewählten Zeiten landen als Tabelle in dieser Mail.",
+      "Eine Mail mit winmail.dat ohne Einladung sagt neu in einer Zeile, welche Dateien Outlook hineingepackt hat.",
+      "Behoben: Der Bezug zur Einladung in «Zeit finden» schwebte über dem Text daneben."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-25",
     "changes": [
