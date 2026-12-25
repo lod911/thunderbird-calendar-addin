@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../tests/support/items'
 import { t } from '../../tests/support/texts'
+import {
+  APPOINTMENT,
+  globalObjectId,
+  MEETING,
+  named,
+  PT,
+  prop,
+  type TnefProp,
+  tnefFile,
+} from '../../tests/support/tnef'
 import type { Invitation } from '../core/invitation/types'
 import { DEFAULT_SETTINGS } from '../core/settings/settings'
-import { answerCard, findIcs, type InvitationApi, registerCardScript } from './invitation'
+import { answerCard, findSource, type InvitationApi, registerCardScript } from './invitation'
 
 const ICS = 'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR'
 const at = (hour: number) => new Date(2027, 3, 13, hour).getTime()
@@ -12,7 +22,25 @@ const MAIL = {
   headerMessageId: 'einladung@example.com',
   author: 'Rita Beispiel <rita@example.com>',
   subject: 'Workshop',
+  recipients: ['Ben Muster <ben.muster@example.com>'],
+  ccList: ['carla@example.com'],
+  date: new Date(Date.UTC(2027, 3, 1, 7, 20)),
 }
+const WINMAIL = { name: 'winmail.dat', contentType: 'application/ms-tnef', partName: '1.2' }
+
+/** Ein erfundenes `winmail.dat` mit einer Einladung von 10 bis 11 Uhr */
+const winmailBytes = (extra: TnefProp[] = []) =>
+  tnefFile({
+    messageClass: 'IPM.Microsoft Schedule.MtgReq',
+    props: [
+      prop(PT.unicode, 0x0037, 'Workshop'),
+      prop(PT.time, 0x0039, new Date(Date.UTC(2027, 3, 1, 7, 15))),
+      named(APPOINTMENT, PT.time, 0x820d, new Date(at(10))),
+      named(APPOINTMENT, PT.time, 0x820e, new Date(at(11))),
+      named(MEETING, PT.binary, 0x0003, globalObjectId({ uid: 'workshop-1@example.com' })),
+      ...extra,
+    ],
+  })
 
 function invitation(fields: Partial<Invitation> = {}): Invitation {
   return {
@@ -39,6 +67,7 @@ interface Fake {
   inline?: { contentType: string; content: string }[]
   files?: { name: string; contentType: string; partName: string; size: number }[]
   fileText?: string
+  fileBytes?: Uint8Array
   read?: Invitation | Error
   answer?: { isSent: boolean; reason?: string } | Error
 }
@@ -59,6 +88,10 @@ function fakeApi(fake: Fake = {}) {
     attachmentText: async (messageId, partName) => {
       log.push(['attachmentText', messageId, partName])
       return fake.fileText ?? ICS
+    },
+    attachmentBytes: async (messageId, partName) => {
+      log.push(['attachmentBytes', messageId, partName])
+      return fake.fileBytes ?? new Uint8Array()
     },
     readInvitation: async (messageId, ics) => {
       log.push(['readInvitation', messageId, ics])
@@ -102,6 +135,12 @@ function fakeApi(fake: Fake = {}) {
   }
   const called = (name: string) => log.filter(([first]) => first === name)
   return { api, log, called }
+}
+
+/** Die Kalenderdaten, die zur Mail gefunden werden */
+async function icsOf(api: InvitationApi): Promise<string | null> {
+  const source = await findSource(api, MAIL)
+  return source?.kind === 'invitation' ? source.ics : null
 }
 
 describe('Skript der Karte anmelden (V145)', () => {
@@ -152,7 +191,7 @@ describe('Einladung in der Mail finden (V146)', () => {
       ],
     })
 
-    expect(await findIcs(api, 7)).toBe(ICS)
+    expect(await icsOf(api)).toBe(ICS)
   })
 
   it('nimmt sonst einen Anhang mit Kalenderdaten', async () => {
@@ -169,7 +208,7 @@ describe('Einladung in der Mail finden (V146)', () => {
       ],
     })
 
-    expect(await findIcs(api, 7)).toBe(ICS)
+    expect(await icsOf(api)).toBe(ICS)
     expect(called('attachmentText')).toEqual([['attachmentText', 7, '1.3']])
   })
 
@@ -179,7 +218,7 @@ describe('Einladung in der Mail finden (V146)', () => {
       files: [{ name: 'termin', contentType: 'text/calendar', partName: '1.2', size: 9 }],
     })
 
-    expect(await findIcs(api, 7)).toBe(ICS)
+    expect(await icsOf(api)).toBe(ICS)
   })
 
   it('liefert nichts, wenn die Mail keine Kalenderdaten hat', async () => {
@@ -201,11 +240,148 @@ describe('Einladung in der Mail finden (V146)', () => {
       fileText: 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR',
     })
 
-    expect(await findIcs(exported.api, 7)).toBeNull()
-    expect(await findIcs(plain.api, 7)).toBeNull()
-    expect(await findIcs(fake.api, 7)).toBeNull()
-    expect(await findIcs(huge.api, 7)).toBeNull()
+    expect(await findSource(exported.api, MAIL)).toBeNull()
+    expect(await findSource(plain.api, MAIL)).toBeNull()
+    expect(await findSource(fake.api, MAIL)).toBeNull()
+    expect(await findSource(huge.api, MAIL)).toBeNull()
     expect(huge.called('attachmentText')).toEqual([])
+  })
+})
+
+describe('Einladung in winmail.dat (V43, V149, V150)', () => {
+  const winmail = (fields: Partial<Fake> & { size?: number; name?: string; type?: string } = {}) =>
+    fakeApi({
+      inline: [],
+      files: [
+        {
+          ...WINMAIL,
+          name: fields.name ?? WINMAIL.name,
+          contentType: fields.type ?? WINMAIL.contentType,
+          size: fields.size ?? 900,
+        },
+      ],
+      fileBytes: winmailBytes(),
+      ...fields,
+    })
+
+  it('liest die Einladung aus dem Anhang und schreibt sie als Kalenderdaten', async () => {
+    const { api, called } = winmail()
+
+    const source = await findSource(api, MAIL)
+
+    expect(called('attachmentBytes')).toEqual([['attachmentBytes', 7, '1.2']])
+    expect(source).toMatchObject({ kind: 'invitation', winmail: { isRecurring: false } })
+    // Umbrochene Zeilen wieder zusammengesetzt
+    const lines = (source?.kind === 'invitation' ? source.ics : '')
+      .replaceAll('\r\n ', '')
+      .split('\r\n')
+    expect(lines).toContain('METHOD:REQUEST')
+    expect(lines).toContain('UID:workshop-1@example.com')
+    expect(lines).toContain('DTSTAMP:20270401T071500Z')
+    // Lücken der Datei füllt die Mail: Organisatorin und Eingeladene (V149)
+    expect(
+      lines.filter((line) => line.includes('mailto:')).map((line) => line.split(':')[0]),
+    ).toEqual([
+      'ORGANIZER;CN="Rita Beispiel"',
+      'ATTENDEE;CN="Ben Muster";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE',
+      'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE',
+    ])
+    expect(lines.at(-4)).toMatch(/mailto:carla@example\.com$/)
+  })
+
+  it('erkennt den Anhang am Namen oder an der Art', async () => {
+    const byName = winmail({ name: 'WINMAIL.DAT', type: 'application/octet-stream' })
+    const byType = winmail({ name: 'anhang.bin', type: 'application/vnd.ms-tnef' })
+    const other = winmail({ name: 'daten.dat', type: 'application/octet-stream' })
+
+    expect((await findSource(byName.api, MAIL))?.kind).toBe('invitation')
+    expect((await findSource(byType.api, MAIL))?.kind).toBe('invitation')
+    expect(await findSource(other.api, MAIL)).toBeNull()
+    expect(other.called('attachmentBytes')).toEqual([])
+  })
+
+  it('zieht den Kalenderteil der Mail dem winmail.dat vor', async () => {
+    const { api, called } = winmail({ inline: [{ contentType: 'text/calendar', content: ICS }] })
+
+    expect(await findSource(api, MAIL)).toEqual({ kind: 'invitation', ics: ICS, winmail: null })
+    expect(called('attachmentBytes')).toEqual([])
+  })
+
+  it('merkt eine Wiederholung', async () => {
+    const { api } = winmail({
+      fileBytes: winmailBytes([named(APPOINTMENT, PT.flag, 0x8223, true)]),
+    })
+
+    expect(await findSource(api, MAIL)).toMatchObject({ winmail: { isRecurring: true } })
+  })
+
+  it('zeigt bei einem winmail.dat ohne Einladung nichts und lädt kein übergrosses', async () => {
+    const note = winmail({ fileBytes: tnefFile({ messageClass: 'IPM.Note' }) })
+    const huge = winmail({ size: 5_000_001 })
+
+    expect(await findSource(note.api, MAIL)).toBeNull()
+    expect(await answerCard(note.api, { type: 'card' }, 3)).toEqual({
+      card: null,
+      problem: '',
+      notice: '',
+    })
+    expect(await findSource(huge.api, MAIL)).toBeNull()
+    expect(huge.called('attachmentBytes')).toEqual([])
+  })
+
+  it('zeigt die Karte mit dem Vermerk zur Herkunft', async () => {
+    const { api, called } = winmail({
+      fileBytes: winmailBytes([named(APPOINTMENT, PT.flag, 0x8223, true)]),
+    })
+
+    const reply = await answerCard(api, { type: 'card' }, 3)
+
+    expect(reply).toMatchObject({
+      notice: '',
+      card: {
+        view: {
+          source: { text: 'Aus winmail.dat gelesen (Einladung im Outlook-Format).' },
+          notes: [
+            'Diese Einladung wiederholt sich. Linus-Kalender trägt nur den ersten Termin ein.',
+          ],
+        },
+      },
+    })
+    const [, , ics] = called('readInvitation')[0] ?? []
+    expect(ics).toContain('UID:workshop-1@example.com')
+  })
+
+  it('antwortet mit denselben Kalenderdaten, die die Karte gezeigt hat', async () => {
+    const { api, called } = winmail()
+
+    await answerCard(api, { type: 'card' }, 3)
+    await answerCard(
+      api,
+      { type: 'cardAnswer', messageId: 7, answer: 'accepted', calendarId: 'work' },
+      3,
+    )
+
+    const shown = called('readInvitation')[0]?.[2]
+    expect(called('answerInvitation')).toEqual([['answerInvitation', 7, shown, 'accepted', 'work']])
+  })
+
+  it('sagt bei einer unlesbaren Datei ruhig, was zu tun ist (V150)', async () => {
+    const { api, called } = winmail({ fileBytes: new TextEncoder().encode('kaputt') })
+
+    expect(await findSource(api, MAIL)).toEqual({ kind: 'unreadable' })
+    expect(await answerCard(api, { type: 'card' }, 3)).toEqual({
+      card: null,
+      problem: '',
+      notice:
+        'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein.',
+    })
+    // Ein Wunsch der Karte zu einer solchen Mail führt nichts aus
+    expect(await answerCard(api, { type: 'cardApply', messageId: 7 }, 3)).toEqual({
+      card: null,
+      problem: '',
+      notice: '',
+    })
+    expect(called('applyInvitation')).toEqual([])
   })
 })
 
@@ -243,7 +419,7 @@ describe('Karte zur gezeigten Mail', () => {
   })
 
   it('hat keine Karte ohne Tab, ohne Mail, ohne Kalenderdaten und bei unlesbaren Daten', async () => {
-    const none = { card: null, problem: '' }
+    const none = { card: null, problem: '', notice: '' }
 
     expect(await answerCard(fakeApi().api, { type: 'card' }, undefined)).toEqual(none)
     expect(await answerCard(fakeApi({ mail: null }).api, { type: 'card' }, 3)).toEqual(none)
@@ -350,7 +526,7 @@ describe('Wünsche der Karte', () => {
 
     const reply = await answerCard(api, { type: 'cardApply', messageId: 8 }, 3)
 
-    expect(reply).toEqual({ card: null, problem: '' })
+    expect(reply).toEqual({ card: null, problem: '', notice: '' })
     expect(called('applyInvitation')).toEqual([])
   })
 })

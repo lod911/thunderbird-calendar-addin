@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mailSource, textAttachment } from './mail-source'
+import { bytesAttachment, mailSource, textAttachment } from './mail-source'
 
 const mail = {
   messageId: 'a@example.com',
@@ -50,6 +50,16 @@ describe('Quelltext einer erfundenen Mail', () => {
     expect(source).toContain('Content-Type: multipart/mixed; boundary="linus-mixed"')
     expect(source).toContain('Content-Disposition: attachment; filename="einladung.ics"')
     expect(source).toContain('--linus-mixed--')
+  })
+
+  it('hängt auch Dateien an, die kein Text sind', () => {
+    const file = bytesAttachment('winmail.dat', 'application/ms-tnef', Uint8Array.of(0, 255, 16))
+
+    expect(file).toEqual({
+      name: 'winmail.dat',
+      contentType: 'application/ms-tnef',
+      base64: 'AP8Q',
+    })
   })
 
   it('bricht Base64 nach 76 Zeichen um', () => {

@@ -450,6 +450,13 @@
   "cardDayEmpty": { "message": "Du hast an diesem Tag noch nichts." },
   "cardDayItems": { "message": "An diesem Tag: $1" },
   "cardRepeats": { "message": "Wiederholt sich: $1" },
+  "cardFromWinmail": { "message": "Aus $1 gelesen (Einladung im Outlook-Format)." },
+  "cardWinmailRepeats": {
+    "message": "Diese Einladung wiederholt sich. Linus-Kalender trägt nur den ersten Termin ein."
+  },
+  "cardWinmailUnreadable": {
+    "message": "winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein."
+  },
   "cardEnterIn": { "message": "Eintragen in" },
   "cardCalendar": { "message": "Kalender" },
   "cardAccept": { "message": "Zusagen" },

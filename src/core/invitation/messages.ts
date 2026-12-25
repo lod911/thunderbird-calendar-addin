@@ -23,6 +23,8 @@ export interface CardReply {
   card: Card | null
   /** Was nicht geklappt hat, als Satz für den User; sonst leer */
   problem: string
+  /** Eine ruhige Zeile statt der Karte, z. B. zu einem unlesbaren `winmail.dat` (V150); sonst leer */
+  notice: string
 }
 
 const ANSWERS: readonly string[] = ['accepted', 'tentative', 'declined'] satisfies Answer[]

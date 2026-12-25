@@ -188,6 +188,14 @@ function cardElement(doc: Document, state: State, actions: Actions): HTMLElement
     }
   }
 
+  /** Der Vermerk zur Herkunft; der genannte Teil steht fett */
+  const sourceLine = ({ text, strong }: { text: string; strong: string }) => {
+    const at = strong ? text.indexOf(strong) : -1
+    if (at < 0) return el('div', { class: 'note' }, text)
+    const rest = text.slice(at + strong.length)
+    return el('div', { class: 'note' }, text.slice(0, at), el('b', {}, strong), rest)
+  }
+
   const { day, verdict } = view
   return el(
     'div',
@@ -200,6 +208,7 @@ function cardElement(doc: Document, state: State, actions: Actions): HTMLElement
       view.place ? el('span', {}, icon('pin'), view.place) : null,
       el('span', {}, icon('user'), view.sender),
     ),
+    view.source ? sourceLine(view.source) : null,
     ...view.notes.map((note) => el('div', { class: 'note' }, note)),
     day ? el('div', { class: 'daylabel' }, day.label) : null,
     day
@@ -242,7 +251,7 @@ export async function showCard(
 ): Promise<{ host: HTMLElement; root: ShadowRoot } | null> {
   if (doc.getElementById(HOST_ID) || !doc.body) return null
   const first = await send({ type: 'card' }).catch(() => null)
-  if (!first?.card || doc.getElementById(HOST_ID)) return null
+  if (!first || (!first.card && !first.notice) || doc.getElementById(HOST_ID)) return null
 
   const host = doc.createElement('div')
   host.id = HOST_ID
@@ -252,6 +261,16 @@ export async function showCard(
   style.textContent = styles
   const pane = doc.createElement('div')
   root.append(style, pane)
+
+  if (!first.card) {
+    // Statt der Karte eine ruhige Zeile, ohne Knöpfe und ohne Warnung (V150)
+    const line = doc.createElement('div')
+    line.className = 'quiet'
+    line.textContent = first.notice
+    pane.append(line)
+    doc.body.prepend(host)
+    return { host, root }
+  }
 
   let state: State = {
     card: first.card,

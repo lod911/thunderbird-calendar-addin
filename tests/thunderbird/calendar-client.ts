@@ -34,6 +34,8 @@ export interface SentInvitation {
   method: string
   to: string[]
   title: string
+  /** Kennung des Termins, an der der Organisator die Antwort zuordnet */
+  uid: string
   recurrenceId: string | null
   /** Stand der Zusage der Eingeladenen in der Mitteilung */
   statuses: string[]
@@ -583,6 +585,7 @@ export class CalendarClient {
             method: itipItem.responseMethod,
             to: recipients.map((recipient) => recipient.id.toLowerCase()).sort(),
             title: item.title,
+            uid: item.id,
             recurrenceId: item.recurrenceId ? item.recurrenceId.icalString : null,
             statuses: item.getAttendees().map((attendee) => attendee.participationStatus),
           });

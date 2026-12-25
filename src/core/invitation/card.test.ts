@@ -71,6 +71,23 @@ describe('Kopf der Einladungskarte', () => {
     ])
     expect(view().notes).toEqual([])
   })
+
+  it('sagt, wenn die Einladung aus winmail.dat stammt (V43)', () => {
+    expect(view().source).toBeNull()
+    expect(view({ winmail: { isRecurring: false } })).toMatchObject({
+      source: {
+        text: 'Aus winmail.dat gelesen (Einladung im Outlook-Format).',
+        strong: 'winmail.dat',
+      },
+      notes: [],
+    })
+  })
+
+  it('sagt bei winmail.dat mit Wiederholung, dass nur der erste Termin kommt (V149)', () => {
+    expect(view({ winmail: { isRecurring: true } }).notes).toEqual([
+      'Diese Einladung wiederholt sich. Linus-Kalender trägt nur den ersten Termin ein.',
+    ])
+  })
 })
 
 describe('Tagesstreifen (07:00 bis 20:00)', () => {

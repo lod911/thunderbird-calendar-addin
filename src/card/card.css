@@ -290,6 +290,22 @@ select:disabled {
   color: var(--success);
 }
 
+.quiet {
+  margin: 0 0 14px;
+  max-width: 760px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font:
+    12.5px / 1.4 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  text-align: left;
+}
+
 .problem {
   margin-top: 10px;
   border: 1px solid var(--danger);

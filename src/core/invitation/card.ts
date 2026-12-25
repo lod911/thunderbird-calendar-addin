@@ -53,6 +53,8 @@ export interface CardView {
   when: string
   place: string
   sender: string
+  /** Woher die Einladung stammt, wenn nicht aus Kalenderdaten; `strong`: der Teil in Fett */
+  source: { text: string; strong: string } | null
   notes: string[]
   day: { label: string; blocks: CardBlock[]; frame: CardSpan | null; isBad: boolean } | null
   verdict: { isBad: boolean; text: string; aside: string } | null
@@ -69,6 +71,8 @@ export interface CardInput {
   defaultCalendarId: string | null
   /** Gleich nach dem Antworten: Die Antwort ging eben hinaus */
   isSent: boolean
+  /** Die Einladung stammt aus `winmail.dat`; `isRecurring`: Sie wiederholt sich (V149) */
+  winmail?: { isRecurring: boolean } | null
 }
 
 /** Die festen Beschriftungen der Karte */
@@ -239,15 +243,22 @@ function body(input: CardInput, organizer: string, t: Translate): CardBody {
   return requestBody(input, organizer, t)
 }
 
+const WINMAIL = 'winmail.dat'
+
 export function cardView(input: CardInput, t: Translate): CardView {
   const { item, organizer } = input.invitation
+  const { winmail } = input
   const sender = personName(organizer) || senderName(input.author)
   return {
     title: item.title,
     when: describeWhen(item, t),
     place: item.location,
     sender,
-    notes: item.isSeries ? [t('cardRepeats', repeatLabel(item.repeat, t))] : [],
+    source: winmail ? { text: t('cardFromWinmail', WINMAIL), strong: WINMAIL } : null,
+    notes: [
+      ...(item.isSeries ? [t('cardRepeats', repeatLabel(item.repeat, t))] : []),
+      ...(winmail?.isRecurring ? [t('cardWinmailRepeats')] : []),
+    ],
     ...dayPart(input, t),
     body: body(input, sender, t),
   }

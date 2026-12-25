@@ -114,6 +114,8 @@ const invitation: InvitationApi = {
   attachments: (messageId) => messages.listAttachments(messageId),
   attachmentText: async (messageId, partName) =>
     (await messages.getAttachmentFile(messageId, partName)).text(),
+  attachmentBytes: async (messageId, partName) =>
+    new Uint8Array(await (await messages.getAttachmentFile(messageId, partName)).arrayBuffer()),
   readInvitation,
   answerInvitation,
   applyInvitation,

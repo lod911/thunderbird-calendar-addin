@@ -16,6 +16,7 @@ import { senderName } from '../core/mail/excerpt'
 import type { Settings } from '../core/settings/settings'
 import { MINUTE_MS, startOfDay } from '../core/time/days'
 import { addDays } from '../core/time/week'
+import { tnefIcs, tnefInvitation } from '../core/tnef/invitation'
 
 export interface DisplayedMail {
   /** Thunderbirds Nummer der Mail in dieser Sitzung */
@@ -23,6 +24,9 @@ export interface DisplayedMail {
   headerMessageId: string
   author: string
   subject: string
+  recipients: string[]
+  ccList: string[]
+  date: Date
 }
 
 export interface MailFile {
@@ -39,6 +43,7 @@ export interface InvitationApi {
   inlineParts(messageId: number): Promise<{ contentType: string; content: string }[]>
   attachments(messageId: number): Promise<MailFile[]>
   attachmentText(messageId: number, partName: string): Promise<string>
+  attachmentBytes(messageId: number, partName: string): Promise<Uint8Array>
   readInvitation(messageId: number, ics: string): Promise<Invitation>
   answerInvitation(
     messageId: number,
@@ -89,17 +94,51 @@ const isCalendarFile = ({ name, contentType, size }: MailFile) =>
   size <= MAX_ICS_BYTES &&
   (/^(text\/calendar|application\/ics)\b/i.test(contentType) || /\.ics$/i.test(name))
 
-/** Die Kalenderdaten der Mail: der Teil im Text, sonst ein Anhang; `null`, wenn sie keine hat */
-export async function findIcs(api: InvitationApi, messageId: number): Promise<string | null> {
-  const parts = await api.inlineParts(messageId)
+/** Ein `winmail.dat` mit Einladung ist klein; ein grösseres trägt Anhänge und wird nicht geladen */
+const MAX_WINMAIL_BYTES = 5_000_000
+const isWinmailFile = ({ name, contentType, size }: MailFile) =>
+  size <= MAX_WINMAIL_BYTES &&
+  (/^application\/(vnd\.)?ms-tnef\b/i.test(contentType) || /^winmail\.dat$/i.test(name))
+
+export type MailSource =
+  /** `winmail`: Die Kalenderdaten sind aus `winmail.dat` gelesen (V43) */
+  | { kind: 'invitation'; ics: string; winmail: { isRecurring: boolean } | null }
+  /** Ein `winmail.dat`, das sich nicht lesen liess (V150) */
+  | { kind: 'unreadable' }
+
+/**
+ * Die Einladung der Mail: der Kalenderteil im Text, sonst ein Anhang mit Kalenderdaten, sonst
+ * ein `winmail.dat`; `null`, wenn sie keine hat.
+ */
+export async function findSource(
+  api: InvitationApi,
+  mail: DisplayedMail,
+): Promise<MailSource | null> {
+  const parts = await api.inlineParts(mail.id)
   const inline = parts.find(
     (part) => /^text\/calendar\b/i.test(part.contentType) && isCalendarText(part.content),
   )
-  if (inline) return inline.content
-  for (const file of (await api.attachments(messageId)).filter(isCalendarFile)) {
-    const text = await api.attachmentText(messageId, file.partName)
+  if (inline) return { kind: 'invitation', ics: inline.content, winmail: null }
+  const files = await api.attachments(mail.id)
+  for (const file of files.filter(isCalendarFile)) {
+    const text = await api.attachmentText(mail.id, file.partName)
     // Ein Anhang ohne Methode ist ein Termin zum Weitergeben, keine Einladung (V146)
-    if (isCalendarText(text) && /^METHOD:/im.test(text)) return text
+    if (isCalendarText(text) && /^METHOD:/im.test(text)) {
+      return { kind: 'invitation', ics: text, winmail: null }
+    }
+  }
+  for (const file of files.filter(isWinmailFile)) {
+    const read = tnefInvitation(await api.attachmentBytes(mail.id, file.partName), {
+      subject: mail.subject,
+      sender: mail.author,
+      recipients: [...mail.recipients, ...mail.ccList],
+      dateMs: mail.date.getTime(),
+    })
+    if (read.kind === 'unreadable') return { kind: 'unreadable' }
+    if (read.kind === 'invitation') {
+      const { isRecurring } = read.invitation
+      return { kind: 'invitation', ics: tnefIcs(read.invitation), winmail: { isRecurring } }
+    }
   }
   return null
 }
@@ -107,7 +146,7 @@ export async function findIcs(api: InvitationApi, messageId: number): Promise<st
 async function buildCard(
   api: InvitationApi,
   mail: DisplayedMail,
-  ics: string,
+  { ics, winmail }: Extract<MailSource, { kind: 'invitation' }>,
   isSent = false,
 ): Promise<Card> {
   const [invitation, calendars, settings] = await Promise.all([
@@ -132,11 +171,12 @@ async function buildCard(
     ),
     defaultCalendarId: settings.defaultCalendarId,
     isSent,
+    winmail,
   }
   return { messageId: mail.id, view: cardView(input, api.t), labels: cardLabels(api.t) }
 }
 
-const NO_CARD: CardReply = { card: null, problem: '' }
+const NO_CARD: CardReply = { card: null, problem: '', notice: '' }
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Führt aus, was die Karte wünscht; `isSent`: Die Antwort ging hinaus */
@@ -188,20 +228,24 @@ async function reply(
   const mail = tabId === undefined ? null : await api.displayedMail(tabId)
   // Zeigt der Tab inzwischen eine andere Mail, gilt der Wunsch nicht mehr
   if (!mail || (request.type !== 'card' && request.messageId !== mail.id)) return NO_CARD
-  const ics = await findIcs(api, mail.id)
-  if (!ics) return NO_CARD
+  const source = await findSource(api, mail)
+  if (!source) return NO_CARD
+  if (source.kind === 'unreadable') {
+    return request.type === 'card'
+      ? { ...NO_CARD, notice: api.t('cardWinmailUnreadable') }
+      : NO_CARD
+  }
   if (request.type === 'card') {
     // Kalenderdaten, die Thunderbird nicht als Einladung liest, bekommen keine Karte
-    return buildCard(api, mail, ics).then(
-      (card) => ({ card, problem: '' }),
+    return buildCard(api, mail, source).then(
+      (card) => ({ card, problem: '', notice: '' }),
       () => NO_CARD,
     )
   }
-  const { isSent, problem } = await carryOut(api, request, mail, ics).catch((error: unknown) => ({
-    isSent: false,
-    problem: api.t('cardFailed', reasonOf(error)),
-  }))
-  return { card: await buildCard(api, mail, ics, isSent), problem }
+  const { isSent, problem } = await carryOut(api, request, mail, source.ics).catch(
+    (error: unknown) => ({ isSent: false, problem: api.t('cardFailed', reasonOf(error)) }),
+  )
+  return { card: await buildCard(api, mail, source, isSent), problem, notice: '' }
 }
 
 /**

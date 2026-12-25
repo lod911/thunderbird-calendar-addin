@@ -30,12 +30,13 @@ const multipart = (kind: string, boundary: string, parts: string[]): string =>
     [...parts.map((each) => `--${boundary}\r\n${each}`), `--${boundary}--`, ''].join('\r\n'),
   )
 
-const toBase64 = (text: string): string => {
-  const bytes = new TextEncoder().encode(text)
+const bytesToBase64 = (bytes: Uint8Array): string => {
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary)
 }
+
+const toBase64 = (text: string): string => bytesToBase64(new TextEncoder().encode(text))
 
 /** Base64 in Zeilen zu 76 Zeichen, wie es Mails verlangen */
 const wrapped = (base64: string): string => base64.match(/.{1,76}/g)?.join('\r\n') ?? ''
@@ -93,4 +94,15 @@ export const textAttachment = (
   name,
   contentType,
   base64: toBase64(text),
+})
+
+/** Eine Datei als Anhang, z. B. ein erfundenes `winmail.dat` */
+export const bytesAttachment = (
+  name: string,
+  contentType: string,
+  bytes: Uint8Array,
+): TestAttachment => ({
+  name,
+  contentType,
+  base64: bytesToBase64(bytes),
 })

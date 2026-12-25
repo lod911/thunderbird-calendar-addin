@@ -61,7 +61,7 @@ function background(...replies: (CardReply | Error)[]) {
   const send = async (request: CardRequest): Promise<CardReply> => {
     requests.push(request)
     if (isHeld) await new Promise<void>((resolve) => waiting.push(resolve))
-    const next = replies.shift() ?? { card: null, problem: '' }
+    const next = replies.shift() ?? { card: null, problem: '', notice: '' }
     if (next instanceof Error) throw next
     return next
   }
@@ -101,7 +101,7 @@ describe('Einladungskarte in der Mail (V145)', () => {
   it('steht über dem Text der Mail, abgeschirmt von dessen Gestaltung', async () => {
     document.body.innerHTML = '<p>Text der Mail</p>'
 
-    const fake = await shown({ card: card(), problem: '' })
+    const fake = await shown({ card: card(), problem: '', notice: '' })
 
     expect(fake.requests).toEqual([{ type: 'card' }])
     expect(document.body.firstElementChild?.id).toBe(HOST_ID)
@@ -111,7 +111,7 @@ describe('Einladungskarte in der Mail (V145)', () => {
   })
 
   it('zeigt nichts, wenn die Mail keine Einladung hat', async () => {
-    await shown({ card: null, problem: '' })
+    await shown({ card: null, problem: '', notice: '' })
 
     expect(document.getElementById(HOST_ID)).toBeNull()
   })
@@ -123,15 +123,18 @@ describe('Einladungskarte in der Mail (V145)', () => {
   })
 
   it('setzt sich nicht doppelt in dieselbe Mail', async () => {
-    await shown({ card: card(), problem: '' })
-    const second = await showCard(document, background({ card: card(), problem: '' }).send)
+    await shown({ card: card(), problem: '', notice: '' })
+    const second = await showCard(
+      document,
+      background({ card: card(), problem: '', notice: '' }).send,
+    )
 
     expect(second).toBeNull()
     expect(document.querySelectorAll(`#${HOST_ID}`)).toHaveLength(1)
   })
 
   it('nennt Titel, Zeit, Ort und Organisator', async () => {
-    await shown({ card: card(), problem: '' })
+    await shown({ card: card(), problem: '', notice: '' })
 
     expect(text('h3')).toBe('Workshop')
     expect($$('.when span').map((span) => span.textContent)).toEqual([
@@ -144,13 +147,13 @@ describe('Einladungskarte in der Mail (V145)', () => {
 
   it('lässt den Ort weg, wenn es keinen gibt', async () => {
     const plain = invitation({ item: event('Workshop', 10, 11) })
-    await shown({ card: card({ invitation: plain }), problem: '' })
+    await shown({ card: card({ invitation: plain }), problem: '', notice: '' })
 
     expect($$('.when span')).toHaveLength(2)
   })
 
   it('zeigt den Tagesstreifen mit Terminen, Rahmen, Stunden und Urteil', async () => {
-    await shown({ card: card(), problem: '' })
+    await shown({ card: card(), problem: '', notice: '' })
 
     expect(text('.daylabel')).toBe('Dein Di. 13. April')
     const [block] = $$('.strip .sb')
@@ -180,6 +183,7 @@ describe('Einladungskarte in der Mail (V145)', () => {
         dayItems: [event('Standup', 10, 11), event('Ferien', 0, 24, { isAllDay: true })],
       }),
       problem: '',
+      notice: '',
     })
 
     expect($('.strip')?.className).toBe('strip bad')
@@ -195,15 +199,50 @@ describe('Einladungskarte in der Mail (V145)', () => {
     const series = invitation({
       item: event('Workshop', 10, 11, { isSeries: true, repeat: 'weekly' }),
     })
-    await shown({ card: card({ invitation: series }), problem: '' })
+    await shown({ card: card({ invitation: series }), problem: '', notice: '' })
 
     expect($$('.note').map((note) => note.textContent)).toEqual(['Wiederholt sich: Wöchentlich'])
+  })
+
+  it('sagt, dass die Einladung aus winmail.dat stammt, den Namen der Datei fett (V43)', async () => {
+    await shown({ card: card({ winmail: { isRecurring: true } }), problem: '', notice: '' })
+
+    expect($$('.note').map((note) => note.textContent)).toEqual([
+      'Aus winmail.dat gelesen (Einladung im Outlook-Format).',
+      'Diese Einladung wiederholt sich. Linus-Kalender trägt nur den ersten Termin ein.',
+    ])
+    expect($$('.note b').map((bold) => bold.textContent)).toEqual(['winmail.dat'])
+  })
+})
+
+describe('Unlesbares winmail.dat (V150)', () => {
+  const notice =
+    'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein.'
+
+  it('zeigt statt der Karte eine ruhige Zeile', async () => {
+    document.body.innerHTML = '<p>Text der Mail</p>'
+
+    await shown({ card: null, problem: '', notice })
+
+    expect(document.body.firstElementChild?.id).toBe(HOST_ID)
+    expect(text('.quiet')).toBe(notice)
+    expect($('.inv')).toBeNull()
+    expect($$('button')).toEqual([])
+  })
+
+  it('meldet nichts als Fehler: kein Rot, kein Warnhinweis', async () => {
+    await shown({ card: null, problem: '', notice })
+
+    const line = $('.quiet') as HTMLElement
+    expect($('[role="alert"]')).toBeNull()
+    expect(getComputedStyle(line).color).toBe('rgb(87, 96, 106)')
+    expect(getComputedStyle(line).fontSize).toBe('12.5px')
   })
 })
 
 describe('Antworten auf der Karte (V146, V147)', () => {
   it('bietet Kalender, drei Antworten und «Andere Zeit vorschlagen» an', async () => {
-    await shown({ card: card(), problem: '' })
+    await shown({ card: card(), problem: '', notice: '' })
 
     expect(text('.enter .muted')).toBe('Eintragen in')
     const select = $('select') as HTMLSelectElement
@@ -223,7 +262,7 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('sagt beim Wechsel des Kalenders, auf welchem Weg die Antwort geht', async () => {
-    await shown({ card: card(), problem: '' })
+    await shown({ card: card(), problem: '', notice: '' })
     const select = $('select') as HTMLSelectElement
 
     select.value = 'work'
@@ -235,7 +274,10 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('schickt die Antwort mit dem gewählten Kalender und zeigt danach den Stand', async () => {
-    const fake = await shown({ card: card(), problem: '' }, { card: answered(true), problem: '' })
+    const fake = await shown(
+      { card: card(), problem: '', notice: '' },
+      { card: answered(true), problem: '', notice: '' },
+    )
     const select = $('select') as HTMLSelectElement
     select.value = 'work'
     select.dispatchEvent(new Event('change', { bubbles: true }))
@@ -258,7 +300,10 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('sperrt die Knöpfe, solange die Antwort unterwegs ist', async () => {
-    const fake = await shown({ card: card(), problem: '' }, { card: answered(), problem: '' })
+    const fake = await shown(
+      { card: card(), problem: '', notice: '' },
+      { card: answered(), problem: '', notice: '' },
+    )
     fake.hold()
 
     press('accepted')
@@ -277,7 +322,10 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('zeigt eine gegebene Antwort und lässt sie ändern', async () => {
-    const fake = await shown({ card: answered(), problem: '' }, { card: answered(), problem: '' })
+    const fake = await shown(
+      { card: answered(), problem: '', notice: '' },
+      { card: answered(), problem: '', notice: '' },
+    )
 
     expect(text('.state .said')).toBe('Zugesagt · eingetragen in «Arbeit»')
     expect(text('.state button')).toBe('Antwort ändern')
@@ -296,8 +344,12 @@ describe('Antworten auf der Karte (V146, V147)', () => {
 
   it('sagt, wenn sich die Antwort nicht senden liess, und lässt es nochmals versuchen', async () => {
     await shown(
-      { card: card(), problem: '' },
-      { card: card(), problem: 'Die Antwort liess sich nicht senden. (Kein Mailkonto.)' },
+      { card: card(), problem: '', notice: '' },
+      {
+        card: card(),
+        problem: 'Die Antwort liess sich nicht senden. (Kein Mailkonto.)',
+        notice: '',
+      },
     )
 
     press('accepted')
@@ -310,7 +362,7 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('sagt, wenn das Hintergrundskript nicht mehr antwortet', async () => {
-    await shown({ card: card(), problem: '' }, new Error('Verbindung weg'))
+    await shown({ card: card(), problem: '', notice: '' }, new Error('Verbindung weg'))
 
     press('accepted')
     await settled()
@@ -320,7 +372,7 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('verschwindet, wenn es zur Mail keine Karte mehr gibt', async () => {
-    await shown({ card: card(), problem: '' }, { card: null, problem: '' })
+    await shown({ card: card(), problem: '', notice: '' }, { card: null, problem: '', notice: '' })
 
     press('accepted')
     await settled()
@@ -329,7 +381,10 @@ describe('Antworten auf der Karte (V146, V147)', () => {
   })
 
   it('öffnet «Zeit finden» über «Andere Zeit vorschlagen»', async () => {
-    const fake = await shown({ card: card(), problem: '' }, { card: card(), problem: '' })
+    const fake = await shown(
+      { card: card(), problem: '', notice: '' },
+      { card: card(), problem: '', notice: '' },
+    )
 
     press('find-time')
     await settled()
@@ -343,7 +398,7 @@ describe('Antworten auf der Karte (V146, V147)', () => {
       state: 'update',
       existing: { calendarId: 'work', ownStatus: 'accepted' },
     })
-    await shown({ card: card({ invitation: update }), problem: '' })
+    await shown({ card: card({ invitation: update }), problem: '', notice: '' })
 
     expect($$('.note').map((note) => note.textContent)).toEqual([
       'Diese Einladung ändert einen Termin, der schon in «Arbeit» steht.',
@@ -355,8 +410,8 @@ describe('Antworten auf der Karte (V146, V147)', () => {
 describe('Karte ohne Antwort', () => {
   it('trägt für einen, der nicht eingeladen ist, nur ein', async () => {
     const fake = await shown(
-      { card: card({ invitation: invitation({ isInvited: false }) }), problem: '' },
-      { card: card(), problem: '' },
+      { card: card({ invitation: invitation({ isInvited: false }) }), problem: '', notice: '' },
+      { card: card(), problem: '', notice: '' },
     )
 
     expect($$('.actions button').map((button) => button.textContent)).toEqual([
@@ -374,8 +429,8 @@ describe('Karte ohne Antwort', () => {
   it('bietet bei einer Absage an, den Termin zu entfernen', async () => {
     const cancel = invitation({ method: 'cancel', state: 'pending' })
     const fake = await shown(
-      { card: card({ invitation: cancel }), problem: '' },
-      { card: card({ invitation: { ...cancel, state: 'done' } }), problem: '' },
+      { card: card({ invitation: cancel }), problem: '', notice: '' },
+      { card: card({ invitation: { ...cancel, state: 'done' } }), problem: '', notice: '' },
     )
 
     expect(text('.told')).toBe('Der Termin wurde abgesagt.')
@@ -393,7 +448,7 @@ describe('Karte ohne Antwort', () => {
       state: 'outdated',
       existing: { calendarId: 'work', ownStatus: 'accepted' },
     })
-    await shown({ card: card({ invitation: outdated }), problem: '' })
+    await shown({ card: card({ invitation: outdated }), problem: '', notice: '' })
 
     expect(text('.told')).toBe(
       'Diese Einladung ist überholt; im Kalender steht eine neuere Fassung.',
@@ -407,7 +462,7 @@ describe('Aussehen der Karte', () => {
     document.body.innerHTML = '<p>Text</p>'
     document.body.style.cssText = 'color: rgb(255, 0, 0); font: 30px serif'
 
-    await shown({ card: card(), problem: '' })
+    await shown({ card: card(), problem: '', notice: '' })
     document.body.style.cssText = ''
 
     const box = getComputedStyle($('.inv') as HTMLElement)
