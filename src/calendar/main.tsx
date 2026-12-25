@@ -27,6 +27,7 @@ import {
   showInCalendar,
 } from '../platform/mail'
 import { runMailAction } from '../platform/mail-action'
+import { changeMailSetting, loadMailSettings } from '../platform/mail-settings'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
@@ -94,6 +95,8 @@ if (root) {
     composeTable,
     replyWithTable,
     assign: assignByMail,
+    settings: loadMailSettings,
+    setSetting: changeMailSetting,
   }
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail, takeover })
 

@@ -11,6 +11,7 @@ import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
 import type { RecentQuick } from '../core/quick/quick'
+import type { MailSettingSection } from '../core/settings/mail-settings'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
@@ -44,6 +45,13 @@ export interface MailServices {
    * der User sie abschickt (V172).
    */
   assign(task: Item, request: AssignRequest): Promise<MailOutcome>
+  /**
+   * Die Einstellungen des Add-ins Linus-Mail für den Dialog «Einstellungen» (K8.8).
+   * `null`: Es ist nicht installiert, oder seine Version beschreibt sie nicht.
+   */
+  settings(): Promise<MailSettingSection[] | null>
+  /** Ändert ein Feld bei Linus-Mail; die Antwort ist der Stand danach */
+  setSetting(key: string, value: string | boolean): Promise<MailSettingSection[] | null>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */

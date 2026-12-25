@@ -23,6 +23,7 @@ import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
 import type { NoticeRequest } from '../../src/core/mail/request'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
+import type { MailSettingSection } from '../../src/core/settings/mail-settings'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import type { TakeoverState } from '../../src/core/takeover/state'
@@ -89,6 +90,8 @@ export interface AppOptions {
   setUpError?: string
   /** So viele Kalender gleicht Thunderbird bei «Mit Server synchronisieren» ab */
   refreshed?: number
+  /** Linus-Mail ist installiert und beschreibt diese Einstellungen (K8.8) */
+  mailSettings?: MailSettingSection[]
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -116,6 +119,8 @@ export interface FakeMail extends MailServices {
   isGone: boolean
   /** So geht jeder Aufruf aus; `null`: Es geht, ausser die Mail ist weg */
   outcome: MailOutcome | null
+  /** Was im Dialog «Einstellungen» an Linus-Mail geändert worden wäre */
+  settingChanges: [key: string, value: string | boolean][]
 }
 
 /** Attrappe des kleinen Fensters bei der Mail */
@@ -161,7 +166,9 @@ export async function renderApp({
   setUp: canSetUp = true,
   setUpError,
   refreshed = 1,
+  mailSettings,
 }: AppOptions = {}): Promise<RenderedApp> {
+  let mailSections: MailSettingSection[] | null = mailSettings ?? null
   const setUps: SetupCommand[] = []
   const setUp = async (command: SetupCommand) => {
     setUps.push(command)
@@ -224,6 +231,17 @@ export async function renderApp({
       const outcome = mail.outcome ?? MAIL_DONE
       if (outcome.status === 'done') mail.assigned.push({ id: task.id, ...request })
       return outcome
+    },
+    settingChanges: [],
+    settings: async () => mailSections,
+    setSetting: async (key, value) => {
+      mail.settingChanges.push([key, value])
+      mailSections =
+        mailSections?.map((section) => ({
+          ...section,
+          fields: section.fields.map((field) => (field.key === key ? { ...field, value } : field)),
+        })) ?? null
+      return mailSections
     },
   }
   function mailOutcome(): MailOutcome {

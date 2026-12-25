@@ -237,4 +237,50 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     expect(list?.top).toEqual(['Linus-Editor', 'Linus-Kalender'])
     expect(page?.top).toEqual(['Linus-Kalender'])
   })
+
+  it('zeigt die Einstellungen von Linus-Mail im selben Dialog und ändert sie dort (K8.8)', async () => {
+    const DIALOG = '[role="dialog"].setd'
+    const field = `${DIALOG} [data-mk="sendCheck"]`
+    const openSection = (label: string) =>
+      client.page(
+        `[...content.document.querySelectorAll('${DIALOG} [role="tab"]')]
+          .find((tab) => tab.textContent === ${JSON.stringify(label)}).click();`,
+      )
+    await client.openCalendarTab()
+    await client.click('.tb [data-act="settings"]')
+    await client.waitFor(
+      'Gruppe von Linus-Mail',
+      async () => (await client.texts(`${DIALOG} .setn .grp`)).length === 2,
+    )
+
+    expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender', 'Linus-Editor'])
+    expect((await client.texts(`${DIALOG} [role="tab"]`)).slice(8)).toEqual([
+      'Arbeitsweise',
+      'Text',
+      'Antworten und Senden',
+      'Bilder und Sicherung',
+    ])
+    await openSection('Antworten und Senden')
+    expect(await client.values(field)).toEqual(['errors'])
+    await client.screenshot('einstellungen-linus-mail.png')
+
+    await client.fill(field, 'off')
+    await client.click(`${DIALOG} [data-act="close"]`)
+    // Gespeichert hat Linus-Mail: Beim nächsten Öffnen nennt es den neuen Wert
+    await client.click('.tb [data-act="settings"]')
+    await client.waitFor(
+      'Gruppe von Linus-Mail',
+      async () => (await client.texts(`${DIALOG} .setn .grp`)).length === 2,
+    )
+    await openSection('Antworten und Senden')
+
+    expect(await client.values(field)).toEqual(['off'])
+    await client.fill(field, 'errors')
+    await client.fill(`${DIALOG} input[type="search"]`, 'schriftart')
+    expect(await client.texts(`${DIALOG} [role="tabpanel"] h3`)).toEqual(['Linus-Editor · Text'])
+    await client.setDark(true)
+    await client.screenshot('einstellungen-linus-mail-suche-dunkel.png')
+    await client.setDark(false)
+    await client.click(`${DIALOG} [data-act="close"]`)
+  })
 })

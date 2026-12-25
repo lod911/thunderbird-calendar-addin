@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { calendar } from '../../../tests/support/items'
 import { type AppOptions, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+import type { MailSettingSection } from '../../core/settings/mail-settings'
 
 let app: RenderedApp
 
@@ -622,5 +623,142 @@ describe('Dialog in einem niedrigen Fenster (V198)', () => {
     } finally {
       await page.viewport(before.width, before.height)
     }
+  })
+})
+
+describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
+  const MAIL: MailSettingSection[] = [
+    {
+      id: 'work',
+      title: 'Arbeitsweise',
+      fields: [
+        {
+          key: 'workMode',
+          kind: 'select',
+          label: 'Mails schreiben',
+          hint: 'Eine Änderung gilt ab der nächsten Mail.',
+          value: 'editorOnly',
+          options: [
+            { value: 'editorOnly', label: 'Nur Editor' },
+            { value: 'sideBySide', label: 'Editor und Thunderbird-Fenster' },
+          ],
+        },
+        { key: 'hideOriginalButtons', kind: 'check', label: 'Knöpfe ausblenden', value: false },
+      ],
+    },
+    {
+      id: 'text',
+      title: 'Text',
+      fields: [
+        {
+          key: 'font',
+          kind: 'select',
+          label: 'Schriftart',
+          value: 'Arial',
+          options: [
+            { value: 'Arial', label: 'Arial' },
+            { value: 'Verdana', label: 'Verdana' },
+          ],
+        },
+      ],
+    },
+  ]
+  const groups = () => app.$$(`${DIALOG} .setn .grp`).map((group) => group.textContent)
+  const tabs = () => app.$$(`${DIALOG} [role="tab"]`).map((tab) => tab.textContent)
+  const mailField = <T extends HTMLElement>(key: string) =>
+    app.$<T>(`${DIALOG} [role="tabpanel"] [data-mk="${key}"]`)
+  const type = async (text: string) => {
+    const field = app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)
+    if (!field) throw new Error('Suchfeld fehlt')
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+  }
+
+  it('zeigt ohne Linus-Mail nur die eigene Gruppe', async () => {
+    await opened()
+
+    expect(groups()).toEqual(['Linus-Kalender'])
+    expect(tabs()).toHaveLength(8)
+  })
+
+  it('zeigt mit Linus-Mail eine zweite Gruppe mit dessen Abschnitten', async () => {
+    await opened({ mailSettings: MAIL })
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor'])
+    expect(tabs().slice(8)).toEqual(['Arbeitsweise', 'Text'])
+    // Die zweite Gruppe steht unter der ersten
+    const [own, other] = app
+      .$$(`${DIALOG} .setn .grp`)
+      .map((group) => group.getBoundingClientRect())
+    const last = app.$$(`${DIALOG} [role="tab"]`)[7]?.getBoundingClientRect()
+    expect(own && other && last && other.top >= last.bottom && own.top < other.top).toBe(true)
+  })
+
+  it('zeigt die Felder eines Abschnitts mit Hinweis', async () => {
+    await opened({ mailSettings: MAIL }, 'Arbeitsweise')
+
+    expect(app.$$(`${DIALOG} [role="tabpanel"] .row .rl`).map((row) => row.textContent)).toEqual([
+      'Mails schreiben',
+      'Knöpfe ausblenden',
+    ])
+    const select = mailField<HTMLSelectElement>('workMode')
+    expect(select?.selectedOptions[0]?.textContent).toBe('Nur Editor')
+    expect(app.text(`${DIALOG} [role="tabpanel"] .row .sub`)).toBe(
+      'Eine Änderung gilt ab der nächsten Mail.',
+    )
+    expect(mailField<HTMLInputElement>('hideOriginalButtons')?.checked).toBe(false)
+    expect(app.text(`${DIALOG} [role="tabpanel"] .hint`)).toContain('Linus-Editor')
+  })
+
+  it('ändert eine Auswahl bei Linus-Mail und zeigt, was es danach meldet', async () => {
+    await opened({ mailSettings: MAIL }, 'Arbeitsweise')
+    const select = mailField<HTMLSelectElement>('workMode') as HTMLSelectElement
+    select.focus()
+
+    select.value = 'sideBySide'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await app.settled()
+
+    expect(app.mail.settingChanges).toEqual([['workMode', 'sideBySide']])
+    expect(mailField<HTMLSelectElement>('workMode')?.value).toBe('sideBySide')
+    // Das Feld bleibt dasselbe: Der Fokus geht nicht verloren
+    expect(document.activeElement).toBe(select)
+  })
+
+  it('setzt einen Haken bei Linus-Mail', async () => {
+    await opened({ mailSettings: MAIL }, 'Arbeitsweise')
+
+    mailField<HTMLInputElement>('hideOriginalButtons')?.click()
+    await app.settled()
+
+    expect(app.mail.settingChanges).toEqual([['hideOriginalButtons', true]])
+    expect(mailField<HTMLInputElement>('hideOriginalButtons')?.checked).toBe(true)
+  })
+
+  it('findet auch die Einstellungen von Linus-Mail und nennt die Gruppe', async () => {
+    await opened({ mailSettings: MAIL })
+
+    await type('schrift')
+
+    expect(app.$$(`${DIALOG} [role="tabpanel"] .row .rl`).map((row) => row.textContent)).toEqual([
+      'Schriftart',
+    ])
+    expect(app.$$(`${DIALOG} [role="tabpanel"] h3`).map((head) => head.textContent)).toEqual([
+      'Linus-Editor · Text',
+    ])
+    // Auch über das, was zur Wahl steht
+    await type('verdana')
+    expect(mailField('font')).not.toBeNull()
+  })
+
+  it('erreicht die Abschnitte von Linus-Mail mit den Pfeiltasten', async () => {
+    await opened({ mailSettings: MAIL }, 'Über')
+    app.$$<HTMLElement>(`${DIALOG} [role="tab"]`)[7]?.focus()
+
+    await press('ArrowDown')
+
+    expect(document.activeElement?.textContent).toBe('Arbeitsweise')
+    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true')
   })
 })

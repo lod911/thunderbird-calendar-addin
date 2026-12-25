@@ -25,7 +25,8 @@ export type SectionId = 'general' | 'views' | 'newItems' | 'findTime' | 'mail'
 
 export interface SettingsRow {
   id: string
-  section: SectionId
+  /** Ein eigener Abschnitt (`SectionId`) oder einer von Linus-Mail */
+  section: string
   title: string
   /** Weitere Wörter, unter denen die Suche die Zeile findet */
   keywords: string[]

@@ -357,7 +357,10 @@
   "settingsTabNewItems": { "message": "Neue Einträge" },
   "settingsTabMail": { "message": "Aus der Mail" },
   "settingsGroupCalendar": { "message": "Linus-Kalender" },
-  "settingsGroupMail": { "message": "Linus-Mail" },
+  "settingsGroupMail": { "message": "Linus-Editor" },
+  "settingsMailHint": {
+    "message": "Diese Einstellungen gehören zum Add-in Linus-Editor und gelten sofort. Das Übertragen auf einen anderen Computer steht im Editor unter «Einstellungen»."
+  },
   "settingsSearch": { "message": "Einstellungen durchsuchen" },
   "settingsSearchShort": { "message": "Suchen …" },
   "settingsSearchNone": { "message": "Dazu gibt es keine Einstellung." },

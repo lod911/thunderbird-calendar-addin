@@ -2673,7 +2673,8 @@ button.gap:focus-visible {
 }
 
 .setd .setn {
-  flex: 0 0 190px;
+  /* Breit genug für «Antworten und Senden» in fetter Schrift, auf einer Zeile */
+  flex: 0 0 216px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2730,6 +2731,21 @@ button.gap:focus-visible {
 
 .setd .row.chkrow {
   display: block;
+}
+
+/* Auswahl mit Hinweis darunter (Einstellungen von Linus-Mail, K8.8) */
+.setd .row.wrap {
+  flex-wrap: wrap;
+}
+
+.setd .row.wrap .sub {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+
+.setd .grp:not(:first-child) {
+  margin-top: 10px;
 }
 
 .setd .row.chkrow .chk {
