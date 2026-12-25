@@ -2,6 +2,7 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { AssignRequest } from '../core/assign/assign'
+import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
 import type { TabCommandRun } from '../core/commands/request'
@@ -83,6 +84,8 @@ export interface AppServices {
   mailWindow: MailWindowServices | null
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover: TakeoverState | null
+  /** Öffnet Thunderbirds eigenes Fenster zum Einrichten (V177); `null`: hier nicht möglich */
+  setUp: ((command: SetupCommand) => Promise<void>) | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

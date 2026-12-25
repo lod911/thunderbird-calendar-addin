@@ -1,10 +1,79 @@
 // Die Kalender in der Seitenleiste: ein- und ausblenden, Kalender für neue Einträge wählen.
+import { useRef, useState } from 'preact/hooks'
 import { defaultCalendarId, listedCalendars, writableCalendars } from '../../core/calendar/choice'
+import { type SetupCommand, setupMenu } from '../../core/calendar/setup-menu'
+import type { Calendar } from '../../core/calendar/types'
+import { useActions } from '../actions'
 import { DEFAULT_COLOR, t, useApp } from '../app-context'
 import { Icon } from '../icons'
+import { PopMenu } from '../menu/PopMenu'
+
+/**
+ * «Kalender einrichten …» (V177): Neu anlegen, Eigenschaften und Entfernen bleiben bei Thunderbirds
+ * eigenen Fenstern; die Zeile macht sie ohne den alten Kalender-Tab erreichbar.
+ */
+function SetupRow({
+  calendars,
+  setUp,
+}: {
+  calendars: Calendar[]
+  setUp(command: SetupCommand): Promise<void>
+}) {
+  const { toast } = useActions()
+  const row = useRef<HTMLButtonElement>(null)
+  const [place, setPlace] = useState<{ x: number; y: number } | null>(null)
+  // Ein Klick auf die Zeile bei offenem Menü schliesst es nur
+  const wasOpen = useRef(false)
+  const menu = setupMenu(calendars, t)
+
+  return (
+    <>
+      <button
+        ref={row}
+        type="button"
+        class="setup"
+        data-act="setup"
+        aria-haspopup="menu"
+        aria-expanded={place !== null}
+        onPointerDown={() => {
+          wasOpen.current = place !== null
+        }}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          setPlace(wasOpen.current ? null : { x: box.left, y: box.bottom + 2 })
+          wasOpen.current = false
+        }}
+      >
+        <Icon name="gear" />
+        {t('setupRow')}
+      </button>
+      {place && (
+        <PopMenu
+          title={menu.title}
+          groups={menu.groups}
+          {...place}
+          onClose={(keepsFocus) => {
+            setPlace(null)
+            if (keepsFocus) row.current?.focus()
+          }}
+          onRun={(command) =>
+            void setUp(command).catch((error: unknown) =>
+              toast(t('setupFailed', error instanceof Error ? error.message : String(error)), {
+                isError: true,
+              }),
+            )
+          }
+          attrs={(command): Record<string, string> =>
+            'calendarId' in command ? { 'data-calendar': command.calendarId } : {}
+          }
+        />
+      )}
+    </>
+  )
+}
 
 export function Calendars() {
-  const { store, settings, updateSettings } = useApp()
+  const { store, settings, updateSettings, setUp } = useApp()
   const calendars = listedCalendars(store.calendars)
   const writable = writableCalendars(store.calendars)
   const standardId = defaultCalendarId(store.calendars, settings.defaultCalendarId)
@@ -67,6 +136,7 @@ export function Calendars() {
           </select>
         </div>
       )}
+      {setUp && <SetupRow calendars={store.calendars} setUp={setUp} />}
     </section>
   )
 }

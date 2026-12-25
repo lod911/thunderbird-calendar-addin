@@ -12,6 +12,7 @@ import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { AssignRequest } from '../../src/core/assign/assign'
+import type { SetupCommand } from '../../src/core/calendar/setup-menu'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import type { TabCommand, TabCommandRun } from '../../src/core/commands/request'
@@ -49,6 +50,8 @@ export interface RenderedApp {
   command(run: TabCommandRun): Promise<void>
   /** Der Hintergrund meldet, ob die Übernahme von Thunderbirds Kalender gilt */
   setTakeover(state: TakeoverState | null): Promise<void>
+  /** Was die Seite in Thunderbirds eigenen Fenstern einrichten wollte */
+  setUps: SetupCommand[]
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -79,6 +82,10 @@ export interface AppOptions {
   notice?: NoticeRequest
   /** Ob die Übernahme gilt; `null`: Der Hintergrund hat noch nicht entschieden */
   takeover?: TakeoverState | null
+  /** `false`: Die Seite kann Thunderbirds Fenster zum Einrichten nicht öffnen */
+  setUp?: boolean
+  /** Thunderbird lehnt das Öffnen mit diesem Grund ab */
+  setUpError?: string
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -144,7 +151,14 @@ export async function renderApp({
   reminders: due,
   notice,
   takeover = null,
+  setUp: canSetUp = true,
+  setUpError,
 }: AppOptions = {}): Promise<RenderedApp> {
+  const setUps: SetupCommand[] = []
+  const setUp = async (command: SetupCommand) => {
+    setUps.push(command)
+    if (setUpError) throw new Error(setUpError)
+  }
   let dueList = due ?? []
   const reminders: FakeReminders = {
     dismissed: [],
@@ -261,6 +275,7 @@ export async function renderApp({
       about,
       mail,
       takeover: takeoverState,
+      ...(canSetUp && { setUp }),
       onSettingsChange: (next: Settings) => {
         current = next
         draw()
@@ -314,6 +329,7 @@ export async function renderApp({
     mail,
     win,
     reminders,
+    setUps,
     show: async (item, area = 'plan', isOpen = false) => {
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area, ...(isOpen && { isOpen }) }
       draw()

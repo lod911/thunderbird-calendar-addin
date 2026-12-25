@@ -1442,6 +1442,54 @@ export class CalendarClient {
     )
   }
 
+  /** Thunderbirds eigene Fenster zum Einrichten eines Kalenders, die gerade offen sind */
+  setupWindows(): Promise<{ kind: 'new' | 'properties'; calendar: string | null }[]> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator(null)].flatMap((win) => {
+         const href = win.location?.href ?? '';
+         if (href.includes('calendar-creation')) return [{ kind: 'new', calendar: null }];
+         if (href.includes('calendar-properties-dialog')) {
+           return [{ kind: 'properties', calendar: win.arguments?.[0]?.calendar?.name ?? null }];
+         }
+         return [];
+       });`,
+    )
+  }
+
+  closeSetupWindows(): Promise<void> {
+    return this.chrome(
+      `for (const win of [...Services.wm.getEnumerator(null)]) {
+         if (/calendar-creation|calendar-properties-dialog/.test(win.location?.href ?? '')) win.close();
+       }`,
+    )
+  }
+
+  /** Die Namen aller Kalender, die Thunderbird kennt */
+  calendarNames(): Promise<string[]> {
+    return this.chrome(
+      `${PRELUDE} return cal.manager.getCalendars().map((calendar) => calendar.name);`,
+    )
+  }
+
+  /** Thunderbirds offene Rückfrage (etwa vor dem Entfernen eines Kalenders); `null`: keine */
+  async openQuestion(): Promise<string | null> {
+    try {
+      const text = await this.thunderbird.marionette.send<{ value: string }>(
+        'WebDriver:GetAlertText',
+      )
+      return text.value
+    } catch {
+      return null
+    }
+  }
+
+  /** Beantwortet Thunderbirds offene Rückfrage mit dem ersten Knopf oder mit «Abbrechen» */
+  async answerQuestion(isAccepted: boolean): Promise<void> {
+    await this.thunderbird.marionette.send(
+      isAccepted ? 'WebDriver:AcceptAlert' : 'WebDriver:DismissAlert',
+    )
+  }
+
   /** Ist das Add-in geladen und eingeschaltet? */
   addon(): Promise<{ version: string; isActive: boolean; isTemporary: boolean } | null> {
     return this.chrome(

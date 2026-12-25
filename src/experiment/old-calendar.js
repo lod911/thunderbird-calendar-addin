@@ -68,6 +68,31 @@
     return Services.wm.getMostRecentWindow('mail:3pane')
   }
 
+  /**
+   * Thunderbirds eigene Fenster zum Einrichten (V177): neuer Kalender, Eigenschaften, Rückfrage
+   * vor dem Entfernen. Es sind dieselben Aufrufe wie hinter Thunderbirds Menüzeilen; angelegt,
+   * geändert und entfernt wird nur dort.
+   */
+  function openSetup(window, kind, calendarId) {
+    if (kind === 'new') {
+      cal.window.openCalendarWizard(window)
+      return
+    }
+    const calendar = cal.manager.getCalendarById(calendarId)
+    if (!calendar) throw new Error('calendar-not-found')
+    if (kind === 'properties') {
+      cal.window.openCalendarProperties(window, { calendar })
+    } else if (kind === 'remove') {
+      if (typeof window.promptDeleteCalendar !== 'function') {
+        throw new Error('promptDeleteCalendar fehlt')
+      }
+      // Die Rückfrage hält ihren Aufrufer an, bis sie beantwortet ist: Die Seite wartet nicht
+      window.setTimeout(() => window.promptDeleteCalendar(calendar), 0)
+    } else {
+      throw new Error(`Unbekannt: ${kind}`)
+    }
+  }
+
   function checksOf(window) {
     const tabmail = window ? tabmailOf(window) : null
     const isBool = (name) => Services.prefs.getPrefType(name) === Services.prefs.PREF_BOOL
@@ -316,6 +341,11 @@
         takeOver: () => this.takeOver(),
         release: async () => this.release(),
         isTakenOver: async () => this.isTakenOver,
+        openSetup: async (kind, calendarId) => {
+          // Das Fenster, in dem der Kalender-Tab steht; sonst das zuletzt benutzte Hauptfenster
+          const own = context.xulBrowser?.ownerGlobal
+          openSetup(isReady(own) ? own : await mainWindow(), kind, calendarId)
+        },
       }
       // Ohne das meldet Thunderbird dem Add-in nur «An unexpected error occurred»
       const withMessage = ([name, run]) => [

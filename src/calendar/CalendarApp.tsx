@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Item } from '../core/calendar/types'
 import type { CommandRun, CommandTarget } from '../core/commands/commands'
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
@@ -51,6 +52,8 @@ export interface ShellProps {
   now?: () => number
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover?: TakeoverState | null
+  /** Öffnet Thunderbirds eigenes Fenster zum Einrichten der Kalender (V177) */
+  setUp?: (command: SetupCommand) => Promise<void>
 }
 
 interface Props extends ShellProps {
@@ -221,6 +224,7 @@ export function AppShell({
   mailWindow = null,
   now = Date.now,
   takeover = null,
+  setUp,
   children,
 }: ShellProps & { mailWindow?: MailWindowServices | null; children: ComponentChildren }) {
   const services = useMemo<AppServices>(
@@ -233,8 +237,9 @@ export function AppShell({
       mail,
       mailWindow,
       takeover,
+      setUp: setUp ?? null,
     }),
-    [store, settings, onSettingsChange, now, about, mail, mailWindow, takeover],
+    [store, settings, onSettingsChange, now, about, mail, mailWindow, takeover, setUp],
   )
   return (
     <AppContext.Provider value={services}>

@@ -6,7 +6,16 @@
       { "name": "selfCheck", "type": "function", "async": true, "parameters": [] },
       { "name": "takeOver", "type": "function", "async": true, "parameters": [] },
       { "name": "release", "type": "function", "async": true, "parameters": [] },
-      { "name": "isTakenOver", "type": "function", "async": true, "parameters": [] }
+      { "name": "isTakenOver", "type": "function", "async": true, "parameters": [] },
+      {
+        "name": "openSetup",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "kind", "type": "string", "enum": ["new", "properties", "remove"] },
+          { "name": "calendarId", "choices": [{ "type": "string" }, { "type": "null" }] }
+        ]
+      }
     ],
     "events": [
       {

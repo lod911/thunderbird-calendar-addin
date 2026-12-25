@@ -26,7 +26,7 @@ import {
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
-import { loadTakeover, onTakeoverChange } from '../platform/old-calendar'
+import { loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
@@ -204,7 +204,13 @@ if (root) {
     let command: TabCommand | null = null
     draw = () =>
       render(
-        <CalendarApp {...shared()} shown={shown} findRequest={findRequest} command={command} />,
+        <CalendarApp
+          {...shared()}
+          setUp={openSetup}
+          shown={shown}
+          findRequest={findRequest}
+          command={command}
+        />,
         root,
       )
     draw()

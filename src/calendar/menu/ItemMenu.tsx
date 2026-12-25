@@ -1,13 +1,12 @@
 // Das Rechtsklick-Menü am Eintrag (K3.4, V36). Es geht auch mit der Menütaste und Shift+F10 auf:
 // Firefox meldet beides als `contextmenu`.
-import { Fragment } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
-import { type ItemCommand, itemMenu } from '../../core/menu/item-menu'
+import { itemMenu } from '../../core/menu/item-menu'
 import { t } from '../app-context'
-import { Icon } from '../icons'
 import { useDraftContext } from '../panel/panel-context'
 import { useItemCommand } from './item-command'
+import { PopMenu } from './PopMenu'
 
 interface Opened {
   item: Item
@@ -22,8 +21,6 @@ interface Options {
   onEdit(item: Item): void
   onSelect(item: Item): void
 }
-
-const EDGE = 4
 
 /** Hört auf Rechtsklicks an Einträgen und liefert das offene Menü zum Zeichnen */
 export function useItemMenu(options: Options) {
@@ -76,95 +73,15 @@ interface Props extends Opened {
 
 function ItemMenu({ item, x, y, onClose, onEdit }: Props) {
   const commands = useItemCommand(onEdit)
-  const context = useDraftContext()
-  const root = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState({ left: x, top: y })
-  const menu = itemMenu(item, context, t)
-  const close = useRef(onClose)
-  close.current = onClose
-
-  // Das Menü bleibt im Fenster; der erste Befehl hat den Fokus
-  useLayoutEffect(() => {
-    const box = root.current
-    if (!box) return
-    setPlace({
-      left: Math.max(EDGE, Math.min(x, window.innerWidth - box.offsetWidth - EDGE)),
-      top: Math.max(EDGE, Math.min(y, window.innerHeight - box.offsetHeight - EDGE)),
-    })
-    box.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-  }, [x, y])
-
-  useEffect(() => {
-    const outside = (event: Event) => {
-      if (!(event.target instanceof Node && root.current?.contains(event.target))) {
-        close.current(false)
-      }
-    }
-    const away = () => close.current(false)
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('wheel', outside, true)
-    window.addEventListener('blur', away)
-    window.addEventListener('resize', away)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('wheel', outside, true)
-      window.removeEventListener('blur', away)
-      window.removeEventListener('resize', away)
-    }
-  }, [])
-
-  function run(command: ItemCommand) {
-    onClose(true)
-    commands.run(item, command)
-  }
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    const lines = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
-    const index = lines.indexOf(document.activeElement as HTMLElement)
-    const go = (to: number) => {
-      event.preventDefault()
-      lines[(to + lines.length) % lines.length]?.focus()
-    }
-    if (event.key === 'ArrowDown') go(index + 1)
-    else if (event.key === 'ArrowUp') go(index - 1)
-    else if (event.key === 'Home') go(0)
-    else if (event.key === 'End') go(lines.length - 1)
-    else if (event.key === 'Escape' || event.key === 'Tab') {
-      event.preventDefault()
-      event.stopPropagation()
-      onClose(true)
-    }
-  }
-
+  const menu = itemMenu(item, useDraftContext(), t)
   return (
-    <div
-      ref={root}
-      class="ctx"
-      role="menu"
-      aria-label={menu.title}
-      style={{ left: `${place.left}px`, top: `${place.top}px` }}
-      onKeyDown={onKeyDown}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <div class="lb">{menu.title}</div>
-      {menu.groups.map((group, index) => (
-        <Fragment key={group.label ?? index}>
-          {index > 0 && <hr />}
-          {group.label && <div class="lb">{group.label}</div>}
-          {group.entries.map((entry) => (
-            <button
-              key={entry.label}
-              type="button"
-              role="menuitem"
-              data-cmd={entry.command.id}
-              onClick={() => run(entry.command)}
-            >
-              <Icon name={entry.icon} />
-              {entry.label}
-            </button>
-          ))}
-        </Fragment>
-      ))}
-    </div>
+    <PopMenu
+      title={menu.title}
+      groups={menu.groups}
+      x={x}
+      y={y}
+      onClose={onClose}
+      onRun={(command) => commands.run(item, command)}
+    />
   )
 }

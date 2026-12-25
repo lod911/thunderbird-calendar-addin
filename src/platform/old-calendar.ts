@@ -1,6 +1,8 @@
 // Das Experiment `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben. Ob die
 // Übernahme gilt, steht für den Kalender-Tab bereit, solange Thunderbird läuft.
+import type { SetupCommand } from '../core/calendar/setup-menu'
 import { parseTakeoverState, type TakeoverState } from '../core/takeover/state'
+import { getMessage } from './i18n'
 
 export interface SelfCheck {
   /** Die Version von Thunderbird */
@@ -13,6 +15,7 @@ interface OldCalendarApi {
   takeOver(): Promise<unknown>
   release(): Promise<void>
   isTakenOver(): Promise<boolean>
+  openSetup(kind: SetupCommand['id'], calendarId: string | null): Promise<void>
   onRequest: { addListener(listener: (request: unknown) => void): void }
 }
 interface SessionApi {
@@ -37,6 +40,19 @@ export const release = (): Promise<void> => api().release()
 export const selfCheck = (): Promise<SelfCheck> => api().selfCheck()
 
 export const isTakenOver = (): Promise<boolean> => api().isTakenOver()
+
+/**
+ * Öffnet Thunderbirds eigenes Fenster für einen neuen Kalender, die Eigenschaften oder die
+ * Rückfrage vor dem Entfernen (V177). Geht unabhängig davon, ob die Übernahme gilt.
+ */
+export async function openSetup(command: SetupCommand): Promise<void> {
+  try {
+    await api().openSetup(command.id, 'calendarId' in command ? command.calendarId : null)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(reason === 'calendar-not-found' ? getMessage('errorCalendarNotFound') : reason)
+  }
+}
 
 /** Meldet, was Thunderbirds eigenen Kalender öffnen wollte; weckt das Hintergrundskript */
 export const onOldRequest = (listener: (request: unknown) => void): void =>
