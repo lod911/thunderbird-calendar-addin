@@ -73,6 +73,13 @@ describe('Einstellungen im echten Thunderbird', () => {
     expect(formats.filter((text) => /^[A-Z][a-z]+, \d{2}\.\d{2}\.\d{4}$/.test(text))).toHaveLength(
       1,
     )
+    // Die gefundene Stelle ist blau und fett hervorgehoben (K9.6)
+    expect(await client.texts(`${DIALOG} .fnd mark`)).toEqual(['Datumsformat'])
+    expect(
+      await client.page<string>(
+        `return content.getComputedStyle(content.document.querySelector('${DIALOG} .fnd mark')).fontWeight`,
+      ),
+    ).toBe('700')
     await client.screenshot('einstellungen-suche.png')
     await client.fill(`${DIALOG} .setq`, '')
   })

@@ -21,6 +21,7 @@ import type { Settings } from '../../core/settings/settings'
 import { hasFailed } from '../../core/takeover/state'
 import { t, useApp } from '../app-context'
 import { excerptLevelLabel } from '../panel/MailParts'
+import { Marked } from './Marked'
 
 export type SectionId = 'general' | 'views' | 'newItems' | 'findTime' | 'mail'
 
@@ -75,7 +76,7 @@ function Row({
   return (
     <div class="row">
       <label class="rl" for={`setting-${name}`}>
-        {title}
+        <Marked text={title} />
       </label>
       {children}
     </div>
@@ -123,11 +124,13 @@ function checkRow(section: SectionId, name: Flag, title: string, hint?: string):
               aria-describedby={hint ? `setting-${name}-hint` : undefined}
               onChange={(event) => updateSettings({ [name]: event.currentTarget.checked })}
             />
-            <span class="rl">{title}</span>
+            <span class="rl">
+              <Marked text={title} />
+            </span>
           </label>
           {hint && (
             <p id={`setting-${name}-hint`} class="sub">
-              {hint}
+              <Marked text={hint} />
             </p>
           )}
         </div>
@@ -169,7 +172,9 @@ function TodayColorRow() {
 function FindDayRow() {
   return (
     <div class="row">
-      <span class="rl">{t('settingsFindDay')}</span>
+      <span class="rl">
+        <Marked text={t('settingsFindDay')} />
+      </span>
       <span class="rc">
         <Pick name="findTimeFrom" choices={findFromChoices()} label={t('settingsFindDayStarts')} />
         {t('settingsFindDayTo')}
@@ -192,7 +197,9 @@ function ExcerptRow() {
   }
   return (
     <div class="row" data-row="excerpt">
-      <span class="rl">{t('settingsExcerpt')}</span>
+      <span class="rl">
+        <Marked text={t('settingsExcerpt')} />
+      </span>
       <span class="rc col">
         {calendars.length === 0 && <span class="muted">{t('settingsExcerptLocal')}</span>}
         {calendars.map((calendar) => (
@@ -236,10 +243,10 @@ function ShowOldRow() {
           aria-describedby={isLocked ? 'show-old-locked' : 'show-old-hint'}
           onChange={(event) => updateSettings({ showOld: event.currentTarget.checked })}
         />
-        {t('settingsShowOld')}
+        <Marked text={t('settingsShowOld')} />
       </label>
       <p id="show-old-hint" class="sub">
-        {t('settingsShowOldHint')}
+        <Marked text={t('settingsShowOldHint')} />
       </p>
       {isLocked && (
         <p id="show-old-locked" class="lock" data-note="show-old-locked">

@@ -2762,6 +2762,13 @@ button.gap:focus-visible {
   display: block;
 }
 
+/* Fundstellen der Suche: blau und fett, ohne Leuchtstift */
+.setd mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* Auswahl mit Hinweis darunter (Einstellungen von Linus-Mail, K8.8) */
 .setd .row.wrap {
   flex-wrap: wrap;

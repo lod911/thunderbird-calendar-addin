@@ -143,6 +143,36 @@ describe('Einstellungen durchsuchen', () => {
     ])
   })
 
+  it('hebt die gefundenen Stellen blau und fett hervor (K9.6)', async () => {
+    const marks = (within = '') =>
+      app.$$(`${DIALOG} [role="tabpanel"] ${within} mark`).map((mark) => mark.textContent)
+    await opened()
+    expect(marks()).toEqual([])
+
+    await type('start')
+    expect(marks('.row .rl')).toEqual(['Start', 'Start'])
+    const mark = app.$(`${DIALOG} [role="tabpanel"] .rl mark`) as HTMLElement
+    const style = getComputedStyle(mark)
+    const accent = getComputedStyle(app.$('.tb .btn.pri') as HTMLElement).backgroundColor
+    expect(style.color).toBe(accent)
+    expect(Number(style.fontWeight)).toBeGreaterThanOrEqual(700)
+    expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+
+    // Auch im Namen des Abschnitts, im Hinweis unter einer Zeile und über Umlaute hinweg
+    await type('ruckgangig')
+    expect(marks('.rl')).toEqual(['Rückgängig'])
+    await type('allgemein')
+    expect(marks('h3')).toEqual(['Allgemein'])
+    await type('woche tagesspalten monat')
+    expect(marks('.rl')).toEqual(['Woche', 'Tagesspalten', 'Monat'])
+    await type('change')
+    expect(marks('.row.whole')).toEqual(['Change'])
+
+    // Ohne Suche ist nichts hervorgehoben
+    await type('')
+    expect(marks()).toEqual([])
+  })
+
   it('sucht unscharf: Tippfehler bei Umlauten und ausgelassene Zeichen stören nicht', async () => {
     await opened()
     await type('ruckgangig')

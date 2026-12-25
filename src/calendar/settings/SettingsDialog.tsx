@@ -9,6 +9,7 @@ import type { MailSettingSection } from '../../core/settings/mail-settings'
 import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { Icon } from '../icons'
+import { Marked, SearchProvider } from './Marked'
 import { EDITOR_PREFIX, MailSettingsContext, mailRows } from './mail-rows'
 import { type SectionId, type SettingsRow, settingsRows } from './rows'
 
@@ -250,10 +251,12 @@ function Found({ rows, sections, query, onOpen }: FoundProps) {
   const whole = sections.filter((section) => section.load && rankQuery([section.title], query) > 0)
   if (found.length === 0 && whole.length === 0) return <p class="hint">{t('settingsSearchNone')}</p>
   return (
-    <>
+    <SearchProvider value={query}>
       {hit.map((sectionId) => (
         <section key={sectionId} class="fnd">
-          <h3>{headingOf(sectionOf(sectionId))}</h3>
+          <h3>
+            <Marked text={headingOf(sectionOf(sectionId))} />
+          </h3>
           {found
             .filter((row) => row.section === sectionId)
             .map((row) => (
@@ -263,7 +266,9 @@ function Found({ rows, sections, query, onOpen }: FoundProps) {
       ))}
       {whole.map((section) => (
         <div key={section.id} class="row whole">
-          <span>{section.title}</span>
+          <span>
+            <Marked text={section.title} />
+          </span>
           <button
             type="button"
             class="btn"
@@ -274,7 +279,7 @@ function Found({ rows, sections, query, onOpen }: FoundProps) {
           </button>
         </div>
       ))}
-    </>
+    </SearchProvider>
   )
 }
 

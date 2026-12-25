@@ -3,6 +3,7 @@
 import { type ComponentType, createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 import type { MailSettingSection } from '../../core/settings/mail-settings'
+import { Marked } from './Marked'
 import type { SettingsRow } from './rows'
 
 /** Trennt die Abschnitte von Linus-Mail von den eigenen; «mail» heisst schon ein eigener */
@@ -24,7 +25,7 @@ function MailRow({ name }: { name: string }) {
   const id = `editor-setting-${field.key}`
   const hint = field.hint && (
     <p id={`${id}-hint`} class="sub">
-      {field.hint}
+      <Marked text={field.hint ?? ''} />
     </p>
   )
   const describedBy = field.hint ? `${id}-hint` : undefined
@@ -39,7 +40,9 @@ function MailRow({ name }: { name: string }) {
             aria-describedby={describedBy}
             onChange={(event) => state.change(field.key, event.currentTarget.checked)}
           />
-          <span class="rl">{field.label}</span>
+          <span class="rl">
+            <Marked text={field.label} />
+          </span>
         </label>
         {hint}
       </div>
@@ -48,7 +51,7 @@ function MailRow({ name }: { name: string }) {
   return (
     <div class="row wrap">
       <label class="rl" for={id}>
-        {field.label}
+        <Marked text={field.label} />
       </label>
       <select
         id={id}

@@ -16,7 +16,7 @@ export const RANK = {
 export const fold = (text: string): string =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-const WORD_BREAK = /[\s\-:/.,;()«»"']+/
+export const WORD_BREAK = /[\s\-:/.,;()«»"']+/
 
 const acronymOf = (folded: string): string =>
   folded
@@ -27,22 +27,33 @@ const acronymOf = (folded: string): string =>
 /** Ein loser Treffer darf höchstens doppelt so lang sein wie die Suche: sonst ist er Zufall */
 const MAX_SPREAD = 2
 
-/** Die kürzeste Strecke, auf der die Zeichen der Suche der Reihe nach vorkommen; `null`: keine */
-function looseSpread(folded: string, query: string): number | null {
+/**
+ * Die Stellen der kürzesten Strecke, auf der die Zeichen der Suche der Reihe nach vorkommen;
+ * `null`: keine, oder die Strecke ist zu lang. Beide Texte sind schon gefaltet.
+ */
+export function looseMatch(folded: string, query: string): number[] | null {
   const first = query.charAt(0)
-  let best: number | null = null
+  let best: number[] | null = null
+  const spreadOf = (positions: number[]) => (positions.at(-1) ?? 0) + 1 - (positions[0] ?? 0)
   for (let from = folded.indexOf(first); from !== -1; from = folded.indexOf(first, from + 1)) {
+    const positions: number[] = []
     let at = from
     for (const sign of query) {
       at = folded.indexOf(sign, at)
       if (at === -1) break
+      positions.push(at)
       at += 1
     }
     // Fehlt ein Zeichen ab hier, fehlt es auch ab jeder späteren Stelle
     if (at === -1) break
-    if (best === null || at - from < best) best = at - from
+    if (best === null || spreadOf(positions) < spreadOf(best)) best = positions
   }
-  return best !== null && best <= query.length * MAX_SPREAD ? best : null
+  return best !== null && spreadOf(best) <= query.length * MAX_SPREAD ? best : null
+}
+
+const looseSpread = (folded: string, query: string): number | null => {
+  const positions = looseMatch(folded, query)
+  return positions && (positions.at(-1) ?? 0) + 1 - (positions[0] ?? 0)
 }
 
 /** Rang eines Textes für ein Suchwort; `RANK.none`: kein Treffer */
