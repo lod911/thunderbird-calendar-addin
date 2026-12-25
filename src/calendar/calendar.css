@@ -1504,6 +1504,71 @@ body.dragging * {
   padding-inline: 7px;
 }
 
+/* Feld «Ort» mit Vorschlägen (K10.4) */
+.placef {
+  position: relative;
+}
+
+.placef > input {
+  width: 100%;
+}
+
+.places {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  top: calc(100% + 2px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.places .pl {
+  padding: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.places .opt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.places .opt:hover,
+.places .opt[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.places .pt {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.places .ps {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.places mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.places .credit {
+  margin: 0;
+  padding: 4px 12px 6px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .panel input.ttl {
   font-size: 17px;
   font-weight: 600;

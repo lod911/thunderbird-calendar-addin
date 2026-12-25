@@ -40,7 +40,7 @@ Zum Ausprobieren: `npm run build`, dann in Thunderbird unter *Add-ons und Themes
 
 ## Grundsätze
 
-- Alles läuft lokal. Keine Daten verlassen den Rechner, ausser über den Abgleich, den Thunderbird ohnehin macht.
+- Alles läuft lokal. Keine Daten verlassen den Rechner, ausser über den Abgleich, den Thunderbird ohnehin macht. Zwei Ausnahmen, beide ohne Angaben über dich: Die Lasche «Change-Log» liest die Liste der Versionen bei GitHub. Und nur wenn du es in den Einstellungen einschaltest, geht, was du im Feld «Ort» tippst, an geo.admin.ch und photon.komoot.io, um Adressen und Orte vorzuschlagen.
 - Schnell nach dem Laden, nichts doppelt oder uneinheitlich in der Oberfläche.
 - Keine Mischlösung: Linus-Kalender ersetzt den alten Tab ganz oder gar nicht.
 
@@ -54,7 +54,8 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |
-| `menus` | Das Menü am Knopf «Aufgabe / Termin» bei der Mail und die Schnellaktionen im Rechtsklick-Menü einer Mail. |
+| `addressBooks` | Vorschläge im Feld «Ort»: Anschriften aus deinen Adressbüchern lesen. Geändert wird dort nichts, und nichts davon verlässt den Rechner. |
+| `menus` | Das Menü am Knopf «Termin / Aufgabe» bei der Mail und die Schnellaktionen im Rechtsklick-Menü einer Mail. |
 | `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags und «Aufgabe zuweisen»: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. Ist eine Mail abgeschickt, die eine Aufgabe zuweist, merkt sich die Aufgabe «wartet auf …». |
 
 ## Tastenkürzel

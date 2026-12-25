@@ -261,6 +261,7 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Erinnerung: Standard-Vorlauf',
       'Neuer Termin beginnt',
       'Neue Aufgabe beginnt',
+      'Ort: auch Adressen und Orte aus dem Netz vorschlagen',
     ])
     expect(app.text(`${DIALOG} .hint`)).toBe(
       'Die Startzeiten gelten auch, wenn du einen Eintrag ohne Uhrzeit auf einen Tag ziehst. Der Standardkalender steht links unter «Neue Einträge landen in».',
@@ -456,6 +457,18 @@ describe('Neue Zeilen der Einstellungen', () => {
     ).toEqual(['10 %', '20 %', '30 %', '40 %', '50 %', '60 %', '70 %', '80 %', '90 %', '100 %'])
     await choose('todayOpacity', '80 %')
     expect(app.settings().todayOpacity).toBe(80)
+  })
+
+  it('Ortsvorschläge aus dem Netz: aus, bis der Haken gesetzt ist; der Hinweis nennt die Dienste (K10.4)', async () => {
+    await opened()
+    await openTab('Neue Einträge')
+    const box = () => app.$<HTMLInputElement>(`${DIALOG} input[data-k="placesOnline"]`)
+    expect(box()?.checked).toBe(false)
+    const hint = app.$(`${DIALOG} #setting-placesOnline-hint`)?.textContent ?? ''
+    expect(hint).toContain('geo.admin.ch')
+    expect(hint).toContain('photon.komoot.io')
+    await app.click(`${DIALOG} input[data-k="placesOnline"]`)
+    expect(app.settings().placesOnline).toBe(true)
   })
 
   it('Erledigte und Aufgaben in den Ansichten: zwei Haken', async () => {

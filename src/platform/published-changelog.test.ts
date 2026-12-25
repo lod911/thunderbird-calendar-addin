@@ -12,7 +12,8 @@ describe('Veröffentlichter Change-Log', () => {
     const folder = `https://api.github.com/repos/${repo}/`
     expect(PUBLISHED_RELEASES_URL).toBe(`${folder}releases?per_page=100`)
     const csp = manifest.content_security_policy.extension_pages
-    expect(csp.endsWith(`connect-src 'self' ${folder}`)).toBe(true)
+    expect(csp.startsWith("script-src 'self'")).toBe(true)
+    expect(csp.endsWith(` ${folder}`)).toBe(true)
   })
 
   it('verrät beim Abrufen nichts über den User und meldet Fehler', async () => {

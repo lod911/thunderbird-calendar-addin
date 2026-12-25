@@ -33,7 +33,7 @@
       "description": "__MSG_commandsShortcut__"
     }
   },
-  "permissions": ["storage", "messagesRead", "menus", "compose", "scripting"],
+  "permissions": ["storage", "messagesRead", "menus", "compose", "scripting", "addressBooks"],
   "experiment_apis": {
     "calendarData": {
       "schema": "experiment/calendar-data.json",
@@ -62,6 +62,6 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com/repos/lod911/thunderbird-calendar-addin/"
+    "extension_pages": "script-src 'self'; object-src 'none'; img-src 'self' data: blob:; connect-src 'self' https://api3.geo.admin.ch/rest/services/api/SearchServer https://photon.komoot.io/api/ https://api.github.com/repos/lod911/thunderbird-calendar-addin/"
   }
 }

@@ -304,6 +304,12 @@ export function settingsRows(translate: Translate, nowMs: number): SettingsRow[]
     pickRow('newItems', 'newTaskStart', translate('settingsTaskStart'), () =>
       startChoices(translate),
     ),
+    checkRow(
+      'newItems',
+      'placesOnline',
+      translate('settingsPlacesOnline'),
+      translate('settingsPlacesOnlineHint'),
+    ),
     pickRow('findTime', 'findTimeDuration', translate('settingsFindDuration'), durationChoices),
     {
       id: 'findTimeDay',

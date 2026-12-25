@@ -50,6 +50,7 @@ import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
 import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
+import { PlaceField } from './PlaceField'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
 import { RepeatDialog } from './RepeatDialog'
 
@@ -596,13 +597,10 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
               {field(
                 'location',
                 t('panelLocation'),
-                <input
-                  id="lk-location"
-                  type="text"
-                  data-f="location"
+                <PlaceField
                   value={draft.location}
                   disabled={isLocked}
-                  onInput={(event) => setField({ location: inputValue(event) })}
+                  onChange={(location) => setField({ location })}
                 />,
               )}
               {field(

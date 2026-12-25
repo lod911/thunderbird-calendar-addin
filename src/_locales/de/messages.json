@@ -362,6 +362,16 @@
   "settingsTasksInViewsHint": {
     "message": "Ohne Haken stehen Aufgaben nur noch rechts in der Aufgabenliste."
   },
+  "settingsPlacesOnline": { "message": "Ort: auch Adressen und Orte aus dem Netz vorschlagen" },
+  "settingsPlacesOnlineHint": {
+    "message": "Ohne Haken kommen die Vorschläge nur aus deinen bisherigen Terminen und dem Adressbuch. Mit Haken geht, was du im Feld «Ort» tippst, ab drei Zeichen zu geo.admin.ch (Adressen der Schweiz) und zu photon.komoot.io (Orte und Lokale aus OpenStreetMap)."
+  },
+  "placesUsed": { "message": "schon verwendet" },
+  "placesContact": { "message": "Adressbuch" },
+  "placesSwisstopo": { "message": "geo.admin.ch" },
+  "placesOsm": { "message": "OpenStreetMap" },
+  "placesList": { "message": "Vorschläge für den Ort" },
+  "placesCredit": { "message": "Daten: © swisstopo, © OpenStreetMap-Mitwirkende" },
   "settingsTabChangelog": { "message": "Change-Log" },
   "settingsTabLibraries": { "message": "3rd-Party Libraries" },
   "settingsTabAbout": { "message": "Über" },

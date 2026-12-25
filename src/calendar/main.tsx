@@ -30,6 +30,7 @@ import {
 import { runMailAction } from '../platform/mail-action'
 import { changeMailSetting, loadMailSettings } from '../platform/mail-settings'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
+import { localPlaces, onlinePlaces } from '../platform/places'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
@@ -45,6 +46,7 @@ import type {
   AboutServices,
   MailServices,
   MailWindowServices,
+  PlaceServices,
   ReminderServices,
 } from './app-context'
 import { CalendarApp } from './CalendarApp'
@@ -53,6 +55,8 @@ import { ReminderWindow } from './reminder/ReminderWindow'
 
 /** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
 const WIDE_WINDOW = 1120
+/** So lange gelten die gelesenen Orte für das Feld «Ort» (K10.4) */
+const PLACES_FRESH_MS = 5 * 60 * 1000
 
 const failed = (what: string) => (error: unknown) => {
   console.error(`[Linus-Kalender] ${what}`, error)
@@ -100,7 +104,27 @@ if (root) {
     settings: loadMailSettings,
     setSetting: changeMailSetting,
   }
-  const shared = () => ({ store, settings, onSettingsChange: change, about, mail, takeover })
+  // Die Orte ohne Netz gelten ein paar Minuten; so liest nicht jedes Öffnen des Felds alles neu
+  let knownPlaces: { atMs: number; list: ReturnType<typeof localPlaces> } | null = null
+  const places: PlaceServices = {
+    local: () => {
+      const nowMs = Date.now()
+      if (!knownPlaces || nowMs - knownPlaces.atMs > PLACES_FRESH_MS) {
+        knownPlaces = { atMs: nowMs, list: localPlaces(calendarData.getItems, nowMs) }
+      }
+      return knownPlaces.list
+    },
+    online: onlinePlaces,
+  }
+  const shared = () => ({
+    store,
+    settings,
+    onSettingsChange: change,
+    about,
+    mail,
+    places,
+    takeover,
+  })
 
   let draw: () => void = () => {}
   onTakeoverChange((state) => {

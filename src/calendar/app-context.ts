@@ -10,6 +10,7 @@ import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
+import type { Place } from '../core/places/places'
 import type { RecentQuick } from '../core/quick/quick'
 import type { MailSettingSection } from '../core/settings/mail-settings'
 import type { Settings } from '../core/settings/settings'
@@ -24,7 +25,7 @@ export interface AboutServices {
   version: string
   /** Öffnet die Adresse im Browser des Systems */
   openLink(url: string): void
-  /** Die veröffentlichten Versionen; der einzige Netzzugriff des Add-ins */
+  /** Die veröffentlichten Versionen; neben den Ortsvorschlägen der einzige Netzzugriff */
   loadPublishedChangelog(): Promise<ChangelogEntry[]>
 }
 
@@ -57,6 +58,14 @@ export interface MailServices {
   settings(): Promise<MailSettingSection[] | null>
   /** Ändert ein Feld bei Linus-Mail; die Antwort ist der Stand danach */
   setSetting(key: string, value: string | boolean): Promise<MailSettingSection[] | null>
+}
+
+/** Woher das Feld «Ort» seine Vorschläge nimmt (K10.4) */
+export interface PlaceServices {
+  /** Orte aus bisherigen Terminen und Anschriften aus dem Adressbuch; ohne Netz */
+  local(): Promise<Place[]>
+  /** Adressen und Orte zu dieser Eingabe von geo.admin.ch und Photon */
+  online(query: string, signal: AbortSignal): Promise<Place[]>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */
@@ -100,6 +109,8 @@ export interface AppServices {
   now(): number
   about: AboutServices
   mail: MailServices
+  /** `null`: Hier gibt es keine Vorschläge für das Feld «Ort» */
+  places: PlaceServices | null
   /** `null` im Kalender-Tab */
   mailWindow: MailWindowServices | null
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */

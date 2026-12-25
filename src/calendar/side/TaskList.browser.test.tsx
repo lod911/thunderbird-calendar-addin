@@ -113,13 +113,16 @@ describe('Aufgabenliste rechts (K8.4)', () => {
       calendars,
       items: [
         task({ id: 'alt', title: 'Mahnung', startMs: at(11, 11), endMs: at(11, 11, 15) }),
-        task({ id: 'heute', title: 'Heute fällig', startMs: at(12, 8), endMs: at(12, 9) }),
+        // Heute, die Uhrzeit ist vorbei: überfällig wie im Bereich Heute
+        task({ id: 'frueh', title: 'Heute früh', startMs: at(12, 8), endMs: at(12, 9) }),
+        task({ id: 'heute', title: 'Heute fällig', startMs: at(12, 14), endMs: at(12, 15) }),
       ],
     })
 
     const overdue = section('overdue')
     expect(overdue?.querySelector('h3.late')?.textContent).toBe('Überfällig')
-    expect(overdue?.querySelector('.cnt')?.textContent).toBe('1')
+    expect(overdue?.querySelector('.cnt')?.textContent).toBe('2')
+    expect(titles('overdue')).toEqual(['Mahnung', 'Heute früh'])
     expect(overdue?.querySelector('.card .bt')?.textContent).toBe('Mahnung')
     expect(overdue?.querySelector('.card .tm.late')?.textContent).toBe(
       'Mo. 11. Januar, 11:00 · 15 Min',

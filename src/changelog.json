@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Das Feld «Ort» schlägt beim Tippen vor: Orte aus deinen Terminen eines Jahres zurück und voraus und Anschriften aus dem Adressbuch (auch über den Namen der Person gefunden). Das läuft ohne Netz; das Add-in liest dafür neu die Adressbücher.",
+      "Auf Wunsch kommen Adressen und Orte aus dem Netz dazu: In den Einstellungen unter «Neue Einträge» den Haken «Ort: auch Adressen und Orte aus dem Netz vorschlagen» setzen. Dann geht, was du im Feld «Ort» tippst, ab drei Zeichen zu geo.admin.ch (Adressen der Schweiz) und zu photon.komoot.io (Orte und Lokale aus OpenStreetMap). Ohne Haken geht nichts hinaus.",
+      "Berichtigt: Eine heutige Aufgabe, deren Uhrzeit vorbei ist, steht in «Planen» jetzt unter «Überfällig», wie sie im Bereich «Heute» schon als überfällig galt.",
+      "Berichtigt: Das Farbfeld «Heutiger Tag: eigene Farbe» zeigt ohne eigene Wahl das vorgegebene Blau statt Gelb.",
+      "Im Menü am Knopf «Termin / Aufgabe» bei der Mail steht «Termin» neu zuoberst."
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-25",
     "changes": [

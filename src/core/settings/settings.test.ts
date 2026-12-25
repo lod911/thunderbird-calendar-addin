@@ -190,6 +190,12 @@ describe('Einstellungen', () => {
     expect(parseSettings({ todayColor: '#fff' }).todayColor).toBeNull()
   })
 
+  it('fragt für Ortsvorschläge keine Dienste im Netz, solange es nicht eingeschaltet ist (K10.4)', () => {
+    expect(DEFAULT_SETTINGS.placesOnline).toBe(false)
+    expect(parseSettings({ placesOnline: true }).placesOnline).toBe(true)
+    expect(parseSettings({ placesOnline: 'ja' }).placesOnline).toBe(false)
+  })
+
   it('blendet erledigte Aufgaben in den Ansichten aus, solange nichts anderes gewählt ist', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
       completedShown: false,

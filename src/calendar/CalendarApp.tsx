@@ -25,6 +25,7 @@ import {
   type AreaServices,
   type MailServices,
   type MailWindowServices,
+  type PlaceServices,
   type ShowRequest,
   t,
   useApp,
@@ -57,6 +58,8 @@ export interface ShellProps {
   onSettingsChange(settings: Settings): void
   about: AboutServices
   mail: MailServices
+  /** Vorschläge für das Feld «Ort» (K10.4); ohne das schlägt es nichts vor */
+  places?: PlaceServices
   now?: () => number
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover?: TakeoverState | null
@@ -235,6 +238,7 @@ export function AppShell({
   onSettingsChange,
   about,
   mail,
+  places,
   mailWindow = null,
   now = Date.now,
   takeover = null,
@@ -249,11 +253,12 @@ export function AppShell({
       now,
       about,
       mail,
+      places: places ?? null,
       mailWindow,
       takeover,
       setUp: setUp ?? null,
     }),
-    [store, settings, onSettingsChange, now, about, mail, mailWindow, takeover, setUp],
+    [store, settings, onSettingsChange, now, about, mail, places, mailWindow, takeover, setUp],
   )
   return (
     <AppContext.Provider value={services}>

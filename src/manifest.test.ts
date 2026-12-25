@@ -51,6 +51,8 @@ describe('manifest.json', () => {
       'menus',
       'compose',
       'scripting',
+      // Anschriften als Vorschläge im Feld «Ort» (K10.4)
+      'addressBooks',
     ])
     expect(manifest.host_permissions).toBeUndefined()
   })
@@ -102,9 +104,12 @@ describe('manifest.json', () => {
     const csp = (manifest.content_security_policy as { extension_pages: string }).extension_pages
     expect(csp).toContain("script-src 'self'")
     expect(csp).toContain("img-src 'self' data: blob:")
-    // Aus dem Netz nur der veröffentlichte Change-Log, siehe platform/published-changelog.test.ts
-    expect(csp).toContain("connect-src 'self' https://api.github.com/repos/lod911/")
-    expect(csp.match(/https?:|wss?:|\*/g)).toEqual(['https:'])
+    // Aus dem Netz nur der veröffentlichte Change-Log (platform/published-changelog.test.ts) und,
+    // wenn eingeschaltet, die Ortsvorschläge (platform/places.test.ts)
+    expect(csp).toContain(
+      "connect-src 'self' https://api3.geo.admin.ch/rest/services/api/SearchServer https://photon.komoot.io/api/ https://api.github.com/repos/lod911/",
+    )
+    expect(csp.match(/https?:|wss?:|\*/g)).toEqual(['https:', 'https:', 'https:'])
   })
 
   it('findet jeden __MSG_…__-Schlüssel in _locales/de', () => {

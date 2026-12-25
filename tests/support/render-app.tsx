@@ -22,6 +22,7 @@ import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
 import type { NoticeRequest } from '../../src/core/mail/request'
+import type { Place } from '../../src/core/places/places'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
 import type { MailSettingSection } from '../../src/core/settings/mail-settings'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
@@ -44,6 +45,8 @@ export interface RenderedApp {
   mail: FakeMail
   win: FakeMailWindow
   reminders: FakeReminders
+  /** Was das Feld «Ort» im Netz gefragt hat (K10.4) */
+  placeQueries: string[]
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
   show(item: Item, area?: ShowArea, isOpen?: boolean): Promise<void>
   /** «Andere Zeit vorschlagen» aus einer Einladung kommt im Kalender-Tab an */
@@ -92,6 +95,8 @@ export interface AppOptions {
   refreshed?: number
   /** Linus-Mail ist installiert und beschreibt diese Einstellungen (K8.8) */
   mailSettings?: MailSettingSection[]
+  /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
+  places?: { local?: Place[]; online?: Place[] | Error }
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -169,7 +174,17 @@ export async function renderApp({
   setUpError,
   refreshed = 1,
   mailSettings,
+  places: placeAnswers = {},
 }: AppOptions = {}): Promise<RenderedApp> {
+  const placeQueries: string[] = []
+  const places = {
+    local: async () => placeAnswers.local ?? [],
+    online: async (query: string) => {
+      placeQueries.push(query)
+      if (placeAnswers.online instanceof Error) throw placeAnswers.online
+      return placeAnswers.online ?? []
+    },
+  }
   let mailSections: MailSettingSection[] | null = mailSettings ?? null
   const setUps: SetupCommand[] = []
   const setUp = async (command: SetupCommand) => {
@@ -315,6 +330,7 @@ export async function renderApp({
       now,
       about,
       mail,
+      places,
       takeover: takeoverState,
       ...(canSetUp && { setUp }),
       onSettingsChange: (next: Settings) => {
@@ -370,6 +386,7 @@ export async function renderApp({
     mail,
     win,
     reminders,
+    placeQueries,
     setUps,
     show: async (item, area = 'plan', isOpen = false) => {
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area, ...(isOpen && { isOpen }) }

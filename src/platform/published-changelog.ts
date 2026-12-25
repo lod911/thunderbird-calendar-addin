@@ -9,7 +9,7 @@ export const PUBLISHED_RELEASES_URL =
 
 const TIMEOUT_MS = 10_000
 
-/** Holt die Liste der veröffentlichten Versionen. Der einzige Netzzugriff des Add-ins. */
+/** Holt die Liste der veröffentlichten Versionen. Sonst geht nur `places.ts` ins Netz. */
 export async function loadPublishedChangelog(): Promise<ChangelogEntry[]> {
   const response = await fetch(PUBLISHED_RELEASES_URL, {
     credentials: 'omit',

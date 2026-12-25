@@ -699,6 +699,17 @@ export class CalendarClient {
     return this.chrome(`${PRELUDE} return cal.itip.sentForTest.splice(0);`)
   }
 
+  /** Legt eine erfundene Karte ins persönliche Adressbuch des Wegwerf-Profils */
+  addContact(vCard: string): Promise<void> {
+    return this.chrome(
+      `const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const { VCardUtils } = ChromeUtils.importESModule('resource:///modules/VCardUtils.sys.mjs');
+      const book = MailServices.ab.getDirectory('jsaddrbook://abook.sqlite');
+      book.addCard(VCardUtils.vCardToAbCard(arguments[0]));`,
+      [vCard],
+    )
+  }
+
   setCalendarReadOnly(calendarId: string, isReadOnly: boolean): Promise<void> {
     return this.chrome(
       `${PRELUDE} cal.manager.getCalendarById(arguments[0]).readOnly = arguments[1];`,

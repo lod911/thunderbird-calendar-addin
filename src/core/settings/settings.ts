@@ -66,6 +66,11 @@ export interface Settings {
   newTaskStart: DefaultStart
   /** Vorlauf der Erinnerung bei einem neuen Eintrag, in Minuten; `null`: keine */
   defaultReminder: number | null
+  /**
+   * Das Feld «Ort» fragt beim Tippen auch geo.admin.ch und Photon (K10.4). Ohne das kommen die
+   * Vorschläge nur aus bisherigen Terminen und dem Adressbuch.
+   */
+  placesOnline: boolean
   /** Der Teil des Tages, in dem freie Zeit gesucht und grün gezeigt wird (Minuten) */
   findTimeFrom: number
   findTimeTo: number
@@ -118,6 +123,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newEventStart: 'allDay',
   newTaskStart: 8 * 60,
   defaultReminder: 30,
+  placesOnline: false,
   findTimeFrom: 8 * 60,
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
@@ -201,6 +207,7 @@ export function parseSettings(value: unknown): Settings {
       stored.defaultReminder === null || REMINDER_MINUTES.includes(stored.defaultReminder as number)
         ? (stored.defaultReminder as number | null)
         : DEFAULT_SETTINGS.defaultReminder,
+    placesOnline: stored.placesOnline === true,
     ...findWindow(stored.findTimeFrom, stored.findTimeTo),
     findTimeDuration: FIND_TIME_DURATIONS.includes(stored.findTimeDuration as number)
       ? (stored.findTimeDuration as number)
