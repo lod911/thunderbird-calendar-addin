@@ -71,7 +71,7 @@ describe('Aufgabe und Termin aus der Mail im echten Thunderbird', () => {
   it('zeigt bei der Mail den Knopf «Termin / Aufgabe» mit den zwei Zeilen und «Befehle …»', async () => {
     const { label, items } = await client.mailAction()
     expect(label.trimEnd()).toBe('Termin / Aufgabe')
-    expect(items).toEqual(['Aufgabe', 'Termin', 'Befehle …'])
+    expect(items).toEqual(['Termin', 'Aufgabe', 'Befehle …'])
   })
 
   // Unter Windows lag der Pfeil des Menüs auf den letzten Buchstaben der Beschriftung

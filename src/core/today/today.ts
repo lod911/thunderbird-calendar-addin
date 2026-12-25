@@ -2,6 +2,7 @@
 // wurde. Ungeplante offene Aufgaben gehören nicht hierher.
 import type { Item } from '../calendar/types'
 import { describeWhen, formatDateShort, formatTime, type Translate } from '../format/format'
+import { isOverdue } from '../layout/day-list'
 import { startOfDay } from '../time/days'
 import { addDays } from '../time/week'
 import { itemKey } from '../view-cache/view-cache'
@@ -24,16 +25,9 @@ export interface TodaySources {
   doneTasks: Item[]
 }
 
-/**
- * Überfällig ist eine offene Aufgabe von einem früheren Tag, und eine heutige, deren Uhrzeit
- * vorbei ist. Diese bleibt unter «Aufgaben heute» und trägt nur den Vermerk.
- */
-export function isOverdue(item: Item, nowMs: number): boolean {
-  if (item.type !== 'task' || item.isCompleted || item.startMs === null) return false
-  const today = startOfDay(nowMs)
-  const day = startOfDay(item.startMs)
-  return day < today || (day === today && !item.isAllDay && item.startMs < nowMs)
-}
+// Eine heutige Aufgabe, deren Uhrzeit vorbei ist, bleibt hier unter «Aufgaben heute» und trägt
+// nur den Vermerk.
+export { isOverdue }
 
 const byStart = (a: Item, b: Item): number => (a.startMs ?? 0) - (b.startMs ?? 0)
 const allDayFirst = (a: Item, b: Item): number =>

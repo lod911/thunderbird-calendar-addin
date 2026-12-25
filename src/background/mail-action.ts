@@ -39,7 +39,7 @@ export const COMMANDS_MENU_ID = 'mail-commands'
 
 /**
  * Thunderbird lässt je Add-in nur einen Knopf bei der Mail zu. Er trägt darum ein Menü mit den
- * zwei Zeilen «Aufgabe» und «Termin», darunter abgesetzt «Befehle …».
+ * zwei Zeilen «Termin» und «Aufgabe», darunter abgesetzt «Befehle …».
  */
 export async function installMailMenu(
   menus: MenusApi,
@@ -47,7 +47,7 @@ export async function installMailMenu(
 ): Promise<void> {
   const contexts = ['message_display_action_menu']
   await menus.removeAll()
-  for (const type of ['task', 'event'] as const) {
+  for (const type of ['event', 'task'] as const) {
     menus.create({ id: MENU_IDS[type], title: labels[type], contexts })
   }
   menus.create({ id: 'mail-sep', type: 'separator', contexts })

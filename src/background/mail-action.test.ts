@@ -32,7 +32,7 @@ function fakeApi({ displayed = 42 as number | null, remembered = null as number 
 }
 
 describe('Knopf «Termin / Aufgabe» bei der Mail (V134)', () => {
-  it('hängt die zwei Zeilen «Aufgabe» und «Termin» ans Menü des Knopfs', async () => {
+  it('hängt die zwei Zeilen «Termin» und «Aufgabe» ans Menü des Knopfs', async () => {
     const calls: unknown[][] = []
     const menus = {
       removeAll: async () => void calls.push(['removeAll']),
@@ -44,8 +44,8 @@ describe('Knopf «Termin / Aufgabe» bei der Mail (V134)', () => {
     const contexts = ['message_display_action_menu']
     expect(calls).toEqual([
       ['removeAll'],
-      ['create', { id: 'mail-task', title: 'Aufgabe', contexts }],
       ['create', { id: 'mail-event', title: 'Termin', contexts }],
+      ['create', { id: 'mail-task', title: 'Aufgabe', contexts }],
       // Darunter, abgesetzt: der Weg ins Befehlsmenü ohne Kürzel (V166)
       ['create', { id: 'mail-sep', type: 'separator', contexts }],
       ['create', { id: 'mail-commands', title: 'Befehle …', contexts }],

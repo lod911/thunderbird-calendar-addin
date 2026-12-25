@@ -433,6 +433,20 @@ describe('Neue Zeilen der Einstellungen', () => {
     expect(app.settings().todayColor).toBeNull()
   })
 
+  it('Farbe für heute: das Farbfeld zeigt ohne eigene Wahl das vorgegebene Blau', async () => {
+    await opened()
+    await openTab('Ansichten')
+    const color = () => app.$<HTMLInputElement>(`${DIALOG} input[type="color"]`)
+    expect(color()?.value).toBe('#1f6feb')
+    const field = color()
+    if (!field) throw new Error('Farbfeld fehlt')
+    field.value = '#ffe08a'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+    await app.click(`${DIALOG} [data-act="today-color-reset"]`)
+    expect(color()?.value).toBe('#1f6feb')
+  })
+
   it('Deckkraft der Farbe für heute: 40 % ist die Vorgabe (K9.2)', async () => {
     await opened()
     await openTab('Ansichten')

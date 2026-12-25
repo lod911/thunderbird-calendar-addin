@@ -139,8 +139,14 @@ function checkRow(section: SectionId, name: Flag, title: string, hint?: string):
   }
 }
 
-/** Die Farbe, die das Farbfeld zeigt, solange keine eigene gewählt ist */
-const TODAY_COLOR_SAMPLE = '#fff3c4'
+/**
+ * Die Farbe, die das Farbfeld zeigt, solange keine eigene gewählt ist: das Blau, in dem der
+ * heutige Tag dann auch erscheint (hell und dunkel verschieden).
+ */
+function defaultTodayColor(): string {
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+  return /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : '#1f6feb'
+}
 
 function TodayColorRow() {
   const { settings, updateSettings } = useApp()
@@ -152,7 +158,7 @@ function TodayColorRow() {
           type="color"
           data-k="todayColor"
           aria-label={t('settingsTodayColorPick')}
-          value={settings.todayColor ?? TODAY_COLOR_SAMPLE}
+          value={settings.todayColor ?? defaultTodayColor()}
           onInput={(event) => updateSettings({ todayColor: event.currentTarget.value })}
         />
         <button

@@ -63,6 +63,16 @@ describe('Aufgabenliste neben den Ansichten (K8.4)', () => {
     expect(ids(result.planned)).toEqual([])
   })
 
+  it('zählt eine heutige Aufgabe, deren Uhrzeit vorbei ist, zu «überfällig» wie der Bereich Heute', () => {
+    const passed = task('heute früh', { startMs: at(12, 8), endMs: at(12, 8) })
+    const ahead = task('heute später', { startMs: at(12, 14), endMs: at(12, 14) })
+    const allDay = task('heute ganztägig', { startMs: at(12), endMs: at(13), isAllDay: true })
+    const result = sections([passed, ahead, allDay], [passed, ahead, allDay])
+
+    expect(ids(result.overdue)).toEqual(['heute früh'])
+    expect(ids(result.planned)).toEqual(['heute ganztägig', 'heute später'])
+  })
+
   it('ordnet Überfälliges und Geplantes nach Zeit, dann nach Titel; Ungeplantes nach Titel', () => {
     const b = task('B', { startMs: at(14, 9), endMs: at(14, 9) })
     const a = task('A', { startMs: at(14, 9), endMs: at(14, 9) })

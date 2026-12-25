@@ -117,7 +117,7 @@ describe('Befehlsmenü im Mail-Tab (V166, V167)', () => {
   })
 
   it('zeigt im Menü des Knopfs «Termin / Aufgabe» die Zeile «Befehle …»', async () => {
-    expect((await client.mailAction()).items).toEqual(['Aufgabe', 'Termin', 'Befehle …'])
+    expect((await client.mailAction()).items).toEqual(['Termin', 'Aufgabe', 'Befehle …'])
 
     await client.chooseMailAction('Befehle …')
 

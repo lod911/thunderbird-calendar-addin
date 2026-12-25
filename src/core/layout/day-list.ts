@@ -29,9 +29,13 @@ export function countDay(items: Item[]): { events: number; openTasks: number } {
   }
 }
 
-/** Eine Aufgabe, deren Tag vorbei ist und die noch offen ist */
-export const isOverdue = (item: Item, nowMs: number): boolean =>
-  item.type === 'task' &&
-  !item.isCompleted &&
-  item.startMs !== null &&
-  item.startMs < startOfDay(nowMs)
+/**
+ * Überfällig ist eine offene Aufgabe von einem früheren Tag, und eine heutige, deren Uhrzeit
+ * vorbei ist. Die Regel gilt für «Planen» und «Heute» gleich.
+ */
+export function isOverdue(item: Item, nowMs: number): boolean {
+  if (item.type !== 'task' || item.isCompleted || item.startMs === null) return false
+  const today = startOfDay(nowMs)
+  const day = startOfDay(item.startMs)
+  return day < today || (day === today && !item.isAllDay && item.startMs < nowMs)
+}
