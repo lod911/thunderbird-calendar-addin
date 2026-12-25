@@ -214,7 +214,7 @@ describe('winmail.dat ohne Einladung (K8.10)', () => {
     await client.showMail('Unterlagen')
 
     expect(await quietLine()).toEqual([
-      'winmail.dat enthält keine Einladung, aber 3 Dateien: «Protokoll 2026.pdf», «Bilanz.pdf», «Traktanden.pdf». Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»).',
+      'winmail.dat enthält keine Einladung, aber 3 Dateien: «Protokoll 2026.pdf», «Bilanz.pdf», «Traktanden.pdf». Mit dem Add-in Linus-Mail-Viewer zeigt ein Doppelklick auf winmail.dat den Inhalt; Thunderbird allein kann ihn nicht öffnen.',
     ])
     expect(await client.cardTexts('.inv')).toEqual([])
     expect(await client.cardTexts('button')).toEqual([])

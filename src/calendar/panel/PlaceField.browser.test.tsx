@@ -176,4 +176,77 @@ describe('Vorschläge im Feld «Ort» (K10.4)', () => {
 
     expect(list()).toBeNull()
   })
+
+  it('rollt die Liste mit den Pfeiltasten nach, bis der gewählte Vorschlag zu sehen ist', async () => {
+    const many: Place[] = Array.from({ length: 6 }, (_, index) => ({
+      text: `Musterweg ${index + 1}, 3000 Bern`,
+      source: 'used' as const,
+    }))
+    const more: Place[] = Array.from({ length: 5 }, (_, index) => ({
+      text: `Musterweg ${index + 20}, 3000 Bern`,
+      source: 'swisstopo' as const,
+    }))
+    await newEvent({ places: { local: many, online: more }, settings: { placesOnline: true } })
+    await type('muster')
+    await online()
+    expect(options()).toHaveLength(10)
+    const box = app.$('.panel .places .pl')
+    if (!box) throw new Error('Liste fehlt')
+    // Die Liste ist höher als ihr Fenster, sonst prüft der Test nichts
+    expect(box.scrollHeight).toBeGreaterThan(box.clientHeight)
+    const isInView = () => {
+      const chosen = app.$('.panel .places [aria-selected="true"]')?.getBoundingClientRect()
+      const frame = box.getBoundingClientRect()
+      return Boolean(chosen && chosen.top >= frame.top - 1 && chosen.bottom <= frame.bottom + 1)
+    }
+
+    for (let step = 0; step < 10; step += 1) {
+      await key('ArrowDown')
+      expect(isInView()).toBe(true)
+    }
+    expect(app.$('.panel .places [aria-selected="true"]')?.textContent).toContain('Musterweg 23')
+
+    // Vom letzten wieder zum ersten, und rückwärts zum letzten
+    await key('ArrowDown')
+    expect(isInView()).toBe(true)
+    await key('ArrowUp')
+    expect(isInView()).toBe(true)
+  })
+
+  it('setzt bei einer Strasse ohne Hausnummer die Schreibmarke an deren Stelle und sucht weiter', async () => {
+    await newEvent({
+      places: {
+        local: [],
+        online: [
+          { text: 'Musterweg #, 3000 Bern', source: 'swisstopo' },
+          { text: 'Musterweg 1, 3000 Bern', source: 'swisstopo' },
+        ],
+      },
+      settings: { placesOnline: true },
+    })
+    await type('musterweg')
+    await online()
+    expect(options()).toEqual([
+      'Musterweg #, 3000 BernHausnummer ergänzen · geo.admin.ch',
+      'Musterweg 1, 3000 Berngeo.admin.ch',
+    ])
+
+    await key('ArrowDown')
+    await key('Enter')
+
+    // Die Lücke steht, wo die Nummer hingehört; getippt wird gleich dort
+    expect(input().value).toBe('Musterweg , 3000 Bern')
+    expect([input().selectionStart, input().selectionEnd]).toEqual([10, 10])
+    expect(document.activeElement).toBe(input())
+    expect(app.source.callsOf('addItem')).toEqual([])
+
+    // Die Suche geht mit der Strasse weiter; dieselbe Strasse ohne Nummer kommt nicht nochmals
+    await online()
+    expect(app.placeQueries.at(-1)).toBe('Musterweg , 3000 Bern')
+    expect(options()).toEqual(['Musterweg 1, 3000 Berngeo.admin.ch'])
+
+    await type('Musterweg 12, 3000 Bern')
+    await online()
+    expect(app.placeQueries.at(-1)).toBe('Musterweg 12, 3000 Bern')
+  })
 })

@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.3.1",
+    "date": "2026-12-26",
+    "changes": [
+      "Berichtigt: Die Liste der Vorschläge im Feld «Ort» rollt mit den Pfeiltasten nach, bis der gewählte Vorschlag zu sehen ist.",
+      "Strasse zuerst, dann die Hausnummer: geo.admin.ch nennt Strassen ohne Hausnummer mit einer Raute («Musterweg #, 3000 Bern»). Wählst du einen solchen Vorschlag, steht die Strasse im Feld und die Schreibmarke an der Stelle der Hausnummer; die Suche geht mit dem, was du tippst, weiter.",
+      "Der Hinweis zu winmail.dat mit Dateien nennt neu das Add-in Linus-Mail-Viewer, das den Inhalt mit einem Doppelklick zeigt."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-25",
     "changes": [

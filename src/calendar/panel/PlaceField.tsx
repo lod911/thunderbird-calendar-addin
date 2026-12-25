@@ -1,7 +1,8 @@
 // Das Feld «Ort» mit Vorschlägen (K10.4): beim Tippen Orte aus bisherigen Terminen und dem
 // Adressbuch; ist es eingeschaltet, nach einer kurzen Pause auch Adressen und Orte aus dem Netz.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import {
+  houseNumberGap,
   mergePlaces,
   ONLINE_MIN_LENGTH,
   type Place,
@@ -68,7 +69,10 @@ export function PlaceField({ value, disabled, onChange }: Props) {
         [
           suggestPlaces(local ?? [], value, LOCAL_LIMIT),
           // Antworten zu einer früheren Eingabe gelten nicht mehr
-          wantsOnline && found.query === value ? found.places : [],
+          wantsOnline && found.query === value
+            ? // Die Strasse, deren Hausnummer gerade getippt wird, kommt nicht nochmals
+              found.places.filter((place) => houseNumberGap(place)?.text !== value)
+            : [],
         ],
         LIMIT,
       )
@@ -81,10 +85,32 @@ export function PlaceField({ value, disabled, onChange }: Props) {
     if (count > 0) listed.current?.scrollIntoView({ block: 'nearest' })
   }, [count])
 
+  // Mit den Pfeiltasten rollt die Liste nach, bis der gewählte Vorschlag zu sehen ist
+  useEffect(() => {
+    if (active < 0) return
+    listed.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  const field = useRef<HTMLInputElement>(null)
+  /** Wohin die Schreibmarke soll, sobald der neue Text im Feld steht */
+  const caret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (caret.current === null) return
+    field.current?.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [value])
+
   const pick = (place: Place) => {
+    setActive(-1)
+    const gap = houseNumberGap(place)
+    if (gap) {
+      // Wie im Navi: Die Strasse steht, die Hausnummer wird ergänzt, die Suche geht weiter
+      caret.current = gap.caret
+      onChange(gap.text)
+      return
+    }
     onChange(place.text)
     setOpen(false)
-    setActive(-1)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -119,6 +145,7 @@ export function PlaceField({ value, disabled, onChange }: Props) {
   return (
     <div class="placef">
       <input
+        ref={field}
         id="lk-location"
         type="text"
         data-f="location"
@@ -135,6 +162,7 @@ export function PlaceField({ value, disabled, onChange }: Props) {
           loadLocal()
           setOpen(true)
           setActive(-1)
+          caret.current = null
           onChange(event.currentTarget.value)
         }}
         onKeyDown={onKeyDown}
@@ -170,6 +198,7 @@ export function PlaceField({ value, disabled, onChange }: Props) {
                         {' · '}
                       </>
                     )}
+                    {houseNumberGap(place) && `${t('placesAddNumber')} · `}
                     {t(SOURCE_LABEL[place.source])}
                   </span>
                 </div>

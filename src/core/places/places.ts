@@ -122,6 +122,18 @@ export function mergePlaces(lists: Place[][], limit: number): Place[] {
   return merged.slice(0, limit)
 }
 
+/**
+ * geo.admin.ch nennt eine Strasse ohne Hausnummer als «Musterweg #, 3000 Bern». Liefert den Text
+ * ohne die Raute und die Stelle, an der die Hausnummer hingehört; `null`, wenn keine fehlt.
+ */
+export function houseNumberGap(place: Place): { text: string; caret: number } | null {
+  if (place.source !== 'swisstopo') return null
+  const gap = / #(?=,| |$)/.exec(place.text)
+  if (!gap) return null
+  const caret = gap.index + 1
+  return { text: place.text.slice(0, caret) + place.text.slice(caret + 1), caret }
+}
+
 export function swisstopoUrl(query: string): string {
   const url = new URL('https://api3.geo.admin.ch/rest/services/api/SearchServer')
   url.search = new URLSearchParams({

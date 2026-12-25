@@ -342,7 +342,7 @@ describe('Einladung in winmail.dat (V43, V149, V150)', () => {
       card: null,
       problem: '',
       notice:
-        'winmail.dat enthält keine Einladung, aber 2 Dateien: «Protokoll.pdf», «Bilanz.pdf». Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»).',
+        'winmail.dat enthält keine Einladung, aber 2 Dateien: «Protokoll.pdf», «Bilanz.pdf». Mit dem Add-in Linus-Mail-Viewer zeigt ein Doppelklick auf winmail.dat den Inhalt; Thunderbird allein kann ihn nicht öffnen.',
     })
     // Ein Wunsch der Karte zu einer solchen Mail führt nichts aus
     expect(await answerCard(files.api, { type: 'cardApply', messageId: 7 }, 3)).toEqual({

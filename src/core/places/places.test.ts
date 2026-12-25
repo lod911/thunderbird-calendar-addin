@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
 import {
   contactPlaces,
+  houseNumberGap,
   mergePlaces,
   ONLINE_MIN_LENGTH,
   type Place,
@@ -123,6 +124,29 @@ describe('Vorschläge zur Eingabe (K10.4)', () => {
     )
 
     expect(suggestPlaces(many, 'saal', 6)).toHaveLength(6)
+  })
+})
+
+describe('Strasse ohne Hausnummer', () => {
+  it('liest von geo.admin.ch die Raute als Platz für die Hausnummer', () => {
+    const answer = { results: [{ attrs: { label: 'Musterweg # <b>3000 Bern</b>', num: 0 } }] }
+
+    const [street] = parseSwisstopo(answer)
+
+    expect(street).toEqual({ text: 'Musterweg #, 3000 Bern', source: 'swisstopo' })
+    // «Musterweg » ist zehn Zeichen lang: Dort steht danach die Schreibmarke
+    expect(houseNumberGap(street as Place)).toEqual({ text: 'Musterweg , 3000 Bern', caret: 10 })
+  })
+
+  it('kennt die Lücke auch am Ende und lässt alles andere, wie es ist', () => {
+    expect(houseNumberGap({ text: 'Musterweg #', source: 'swisstopo' })).toEqual({
+      text: 'Musterweg ',
+      caret: 10,
+    })
+    expect(houseNumberGap({ text: 'Musterweg 1, 3000 Bern', source: 'swisstopo' })).toBeNull()
+    // Nur geo.admin.ch schreibt so; anderswo gehört die Raute zum Ort
+    expect(houseNumberGap({ text: 'Zimmer #, Haus 3', source: 'used' })).toBeNull()
+    expect(houseNumberGap({ text: 'Raum #12', source: 'swisstopo' })).toBeNull()
   })
 })
 

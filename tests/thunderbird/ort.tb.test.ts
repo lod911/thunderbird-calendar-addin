@@ -106,4 +106,34 @@ describe.skipIf(!process.env.TB_ORT_NETZ)('Vorschläge aus dem Netz (K10.4)', ()
     ])
     await client.screenshot('ort-vorschlaege-netz')
   })
+
+  it('nimmt eine Strasse ohne Hausnummer und sucht mit der getippten Nummer weiter', async () => {
+    // Eine öffentliche Strasse als Beispiel
+    await client.fill(LOCATION, 'Seestrasse Unterseen')
+    await suggested('Seestrasse #, 3800 Unterseen')
+    expect((await options()).find((text) => text.includes('#'))).toBe(
+      'Seestrasse #, 3800 UnterseenHausnummer ergänzen · geo.admin.ch',
+    )
+
+    await client.page(
+      `const option = [...content.document.querySelectorAll('${OPTION}')]
+        .find((entry) => entry.textContent.includes('#'));
+      option.click();`,
+    )
+
+    expect(await client.values(LOCATION)).toEqual(['Seestrasse , 3800 Unterseen'])
+    expect(
+      await client.page(
+        `const field = content.document.querySelector('${LOCATION}');
+        return [field.selectionStart, field.selectionEnd, content.document.activeElement === field];`,
+      ),
+    ).toEqual([11, 11, true])
+    // Die Hausnummern der Strasse kommen, die Strasse ohne Nummer nicht nochmals
+    await suggested('Seestrasse 1, 3800 Unterseen')
+    expect((await options()).some((text) => text.includes('#'))).toBe(false)
+
+    await client.fill(LOCATION, 'Seestrasse 2, 3800 Unterseen')
+    await suggested('Seestrasse 2, 3800 Unterseen')
+    await client.screenshot('ort-hausnummer-netz')
+  })
 })

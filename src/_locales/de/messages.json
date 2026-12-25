@@ -370,6 +370,7 @@
   "placesContact": { "message": "Adressbuch" },
   "placesSwisstopo": { "message": "geo.admin.ch" },
   "placesOsm": { "message": "OpenStreetMap" },
+  "placesAddNumber": { "message": "Hausnummer ergänzen" },
   "placesList": { "message": "Vorschläge für den Ort" },
   "placesCredit": { "message": "Daten: © swisstopo, © OpenStreetMap-Mitwirkende" },
   "settingsTabChangelog": { "message": "Change-Log" },
@@ -663,10 +664,10 @@
     "message": "winmail.dat enthält keine Einladung und keine Dateien, nur die Gestaltung des Texts aus Outlook."
   },
   "cardWinmailFile": {
-    "message": "winmail.dat enthält keine Einladung, aber eine Datei: $1. Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnlichen Anhang zu schicken (in Outlook: Format «HTML» statt «Rich-Text»)."
+    "message": "winmail.dat enthält keine Einladung, aber eine Datei: $1. Mit dem Add-in Linus-Mail-Viewer zeigt ein Doppelklick auf winmail.dat den Inhalt; Thunderbird allein kann ihn nicht öffnen."
   },
   "cardWinmailFiles": {
-    "message": "winmail.dat enthält keine Einladung, aber $1 Dateien: $2. Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»)."
+    "message": "winmail.dat enthält keine Einladung, aber $1 Dateien: $2. Mit dem Add-in Linus-Mail-Viewer zeigt ein Doppelklick auf winmail.dat den Inhalt; Thunderbird allein kann ihn nicht öffnen."
   },
   "cardWinmailMore": {
     "message": "und $1 weitere"
