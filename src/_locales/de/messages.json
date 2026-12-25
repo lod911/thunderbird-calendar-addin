@@ -314,6 +314,11 @@
   "menuToTask": { "message": "In Aufgabe umwandeln" },
   "menuEdit": { "message": "Bearbeiten …" },
   "menuShow": { "message": "Anzeigen …" },
+  "menuDuplicate": { "message": "Duplizieren …" },
+  "buttonDuplicate": { "message": "Duplizieren" },
+  "buttonDuplicateHint": {
+    "message": "Zeigt eine Kopie dieses Eintrags. Gespeichert wird sie erst mit «Speichern»."
+  },
   "taskMarkDone": { "message": "Als erledigt markieren" },
   "taskMarkOpen": { "message": "Als offen markieren" },
   "resizeDuration": { "message": "Dauer ziehen" },

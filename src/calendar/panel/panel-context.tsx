@@ -8,6 +8,7 @@ import {
   type Draft,
   type DraftContext,
   draftOf,
+  duplicated,
   newDraft,
   type Times,
   withFind,
@@ -39,6 +40,10 @@ export interface PanelApi {
   setPickView(view: PickView): void
   openNew(type: ItemType, at?: Partial<Times>): void
   openItem(item: Item): void
+  /** Das Duplikat eines Eintrags als neuer Entwurf: unverändert und noch nicht geschrieben */
+  openDuplicate(item: Item): void
+  /** Macht aus dem Entwurf im Feld ein Duplikat, mit allem, was dort gerade steht */
+  duplicate(): void
   /** Der Entwurf aus einer Mail, mit seinen Funden */
   openMail(mail: MailDraft): void
   /** Übernimmt Tag und Zeit eines Fundes aus dem Mailtext */
@@ -71,6 +76,17 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     setState({ draft: newDraft(type, context, at), isStandard: !at, mail: null })
   const openItem = useCallback(
     (item: Item) => setState({ draft: draftOf(item), isStandard: false, mail: null }),
+    [],
+  )
+  const openDuplicate = useCallback(
+    (item: Item) => setState({ draft: duplicated(draftOf(item)), isStandard: false, mail: null }),
+    [],
+  )
+  const duplicate = useCallback(
+    () =>
+      setState(
+        (current) => current && { draft: duplicated(current.draft), isStandard: false, mail: null },
+      ),
     [],
   )
   const openMail = useCallback(({ draft, finds, chosen }: MailDraft) => {
@@ -108,6 +124,8 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     setPickView,
     openNew,
     openItem,
+    openDuplicate,
+    duplicate,
     openMail,
     chooseFind,
     update,

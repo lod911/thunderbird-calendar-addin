@@ -11,11 +11,14 @@ export type ItemCommand =
   | { id: 'toggle' }
   | { id: 'shift'; key: ShiftKey }
   | { id: 'edit' }
+  /** Zeigt das Duplikat im seitlichen Feld; geschrieben wird es erst beim Speichern */
+  | { id: 'duplicate' }
+  | { id: 'delete' }
 
 export interface MenuEntry {
   command: ItemCommand
   label: string
-  icon: 'cal' | 'task' | 'check' | 'clock' | 'list'
+  icon: 'cal' | 'task' | 'check' | 'clock' | 'list' | 'copy' | 'trash'
 }
 
 export interface MenuGroup {
@@ -66,7 +69,13 @@ export function itemMenu(item: Item, context: DraftContext, t: Translate): ItemM
         icon: 'clock',
       })),
     },
-    { entries: [{ command: { id: 'edit' }, label: t('menuEdit'), icon: 'list' }] },
+    {
+      entries: [
+        { command: { id: 'edit' }, label: t('menuEdit'), icon: 'list' },
+        { command: { id: 'duplicate' }, label: t('menuDuplicate'), icon: 'copy' },
+      ],
+    },
+    { entries: [{ command: { id: 'delete' }, label: t('buttonDelete'), icon: 'trash' }] },
   ]
   return { title, groups: groups.filter((group) => group.entries.length > 0) }
 }

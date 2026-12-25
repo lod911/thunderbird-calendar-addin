@@ -6,12 +6,13 @@ import { conversionOf, type ItemCommand } from '../../core/menu/item-menu'
 import { quickShift } from '../../core/shift/quick-shift'
 import { useActions } from '../actions'
 import { t, useApp } from '../app-context'
-import { useDraftContext } from '../panel/panel-context'
+import { useDraftContext, usePanel } from '../panel/panel-context'
 
 /** @param onEdit «Bearbeiten …» und «Anzeigen …» öffnen das seitliche Feld */
 export function useItemCommand(onEdit: (item: Item) => void) {
   const actions = useActions()
   const context = useDraftContext()
+  const panel = usePanel()
   const { store } = useApp()
   /** Ein Vorkommen lässt sich nicht allein umwandeln oder umziehen: Es trifft alle (V120, V130) */
   const scopeOf = (item: Item) => (item.recurrenceId === null ? '' : t('toastAllOccurrences'))
@@ -22,6 +23,8 @@ export function useItemCommand(onEdit: (item: Item) => void) {
         onEdit(item)
         return
       }
+      if (command.id === 'duplicate') return void panel.openDuplicate(item)
+      if (command.id === 'delete') return void actions.remove(item)
       if (command.id === 'toggle') return void actions.toggleDone(item)
       if (command.id === 'shift') {
         const changes = quickShift(item, command.key, context)

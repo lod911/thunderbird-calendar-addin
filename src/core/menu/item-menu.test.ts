@@ -40,7 +40,8 @@ describe('Rechtsklick-Menü am Eintrag (V36)', () => {
     expect(labels(chore())).toEqual([
       ['', 'In Termin umwandeln', 'Erledigt'],
       ['Verschieben auf', 'Nächster Tag, 08:00', 'In 3 Tagen, 08:00', 'Nächste Woche, 08:00'],
-      ['', 'Bearbeiten …'],
+      ['', 'Bearbeiten …', 'Duplizieren …'],
+      ['', 'Löschen'],
     ])
     expect(menu.groups[0]?.entries.map((line) => line.command)).toEqual([
       { id: 'convert', type: 'event' },
@@ -78,6 +79,19 @@ describe('Rechtsklick-Menü am Eintrag (V36)', () => {
     expect(labels(loose, context({ newTaskStart: 'allDay' }))[1]?.[1]).toBe('Nächster Tag')
   })
 
+  it('bietet am Schluss Duplizieren und, für sich, Löschen (K9.4, K9.5)', () => {
+    const groups = itemMenu(meeting(), context(), t).groups
+    const [edit, remove] = groups.slice(-2)
+
+    expect(edit?.entries.map((line) => [line.command, line.icon])).toEqual([
+      [{ id: 'edit' }, 'list'],
+      [{ id: 'duplicate' }, 'copy'],
+    ])
+    expect(remove?.entries.map((line) => [line.command, line.icon])).toEqual([
+      [{ id: 'delete' }, 'trash'],
+    ])
+  })
+
   it('zeigt einen schreibgeschützten Eintrag nur an', () => {
     expect(labels(meeting({ isReadOnly: true }))).toEqual([['', 'Anzeigen …']])
   })
@@ -87,6 +101,7 @@ describe('Rechtsklick-Menü am Eintrag (V36)', () => {
 
     expect(labels(meeting({ calendarId: 'events' }), onlyEvents).map(([label]) => label)).toEqual([
       'Verschieben auf',
+      '',
       '',
     ])
   })

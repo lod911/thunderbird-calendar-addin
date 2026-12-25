@@ -1488,6 +1488,22 @@ body.dragging * {
   flex-wrap: wrap;
 }
 
+/* Enger als sonst: So haben Speichern, Abbrechen, Duplizieren und der Papierkorb in einer Zeile Platz */
+.panel .pf .btn {
+  padding-inline: 9px;
+}
+
+/* Die Knöpfe am rechten Rand; reicht der Platz nicht, rücken sie gemeinsam in die nächste Zeile */
+.panel .pf .pfr {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.panel .pf .btn.ic {
+  padding-inline: 7px;
+}
+
 .panel input.ttl {
   font-size: 17px;
   font-weight: 600;

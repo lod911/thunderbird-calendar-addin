@@ -171,8 +171,10 @@ describe('Worauf das Befehlsmenü wirkt (V167)', () => {
       'Verschieben: in 3 Tagen, 08:00',
       'Verschieben: nächste Woche, 08:00',
       'Bearbeiten …',
+      'Duplizieren …',
       'In Termin umwandeln',
       'In Kalender «Privat» verschieben',
+      'Löschen',
       ...GENERAL,
     ])
     expect(app.$$('.pal [role="option"] span').map((hint) => hint.textContent)[0]).toBe('Aufgabe')
@@ -304,6 +306,29 @@ describe('Befehle ausführen (V168)', () => {
       endMs: at(13, 8, 30),
     })
     expect(toast()).toMatch(/^Verschoben auf /)
+  })
+
+  it('zeigt für «Duplizieren …» das Duplikat im Feld und schreibt es erst beim Speichern (K9.5)', async () => {
+    app = await withItems()
+    await choose('sitzung')
+    await shortcut()
+
+    await run('Duplizieren …')
+
+    expect(element<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Sitzung')
+    expect(app.$('.panel [data-act="delete"]')).toBeNull()
+    expect(calls('addItem')).toEqual([])
+  })
+
+  it('löscht den gewählten Eintrag mit «Löschen» (K9.4)', async () => {
+    app = await withItems()
+    await choose('sitzung')
+    await shortcut()
+
+    await run('Löschen')
+
+    expect(calls('deleteItem')[0]?.[0]).toMatchObject({ id: 'sitzung' })
+    expect(toast()).toBe('Gelöscht: Sitzung')
   })
 
   it('öffnet für «Bearbeiten …» das Feld zum Eintrag', async () => {

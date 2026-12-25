@@ -693,22 +693,40 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
               <button type="button" class="btn" data-act="cancel" onClick={panel.close}>
                 {t('buttonCancel')}
               </button>
-              <span class="sp" />
-              {item?.type === 'task' && draft.type === 'task' && (
-                <button type="button" class="btn" data-act="done" onClick={() => void save(true)}>
-                  <Icon name="check" />
-                  {t(item.isCompleted ? 'taskReopen' : 'taskDone')}
-                </button>
-              )}
+              {/* Was nur ein gespeicherter Eintrag kann, steht rechts und bleibt beisammen */}
               {item && (
-                <button
-                  type="button"
-                  class="btn dng"
-                  data-act="delete"
-                  onClick={() => void finish(actions.remove)}
-                >
-                  {t('buttonDelete')}
-                </button>
+                <div class="pfr">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-act="duplicate"
+                    title={t('buttonDuplicateHint')}
+                    onClick={panel.duplicate}
+                  >
+                    {t('buttonDuplicate')}
+                  </button>
+                  {item.type === 'task' && draft.type === 'task' && (
+                    <button
+                      type="button"
+                      class="btn"
+                      data-act="done"
+                      onClick={() => void save(true)}
+                    >
+                      <Icon name="check" />
+                      {t(item.isCompleted ? 'taskReopen' : 'taskDone')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class="btn dng ic"
+                    data-act="delete"
+                    aria-label={t('buttonDelete')}
+                    title={t('buttonDelete')}
+                    onClick={() => void finish(actions.remove)}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
               )}
             </>
           )}

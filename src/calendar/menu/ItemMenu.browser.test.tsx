@@ -67,6 +67,8 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
       'In 3 Tagen, 08:00',
       'Nächste Woche, 08:00',
       'Bearbeiten …',
+      'Duplizieren …',
+      'Löschen',
     ])
     expect(document.activeElement?.textContent).toBe('In Termin umwandeln')
     expect(entry('belege').classList.contains('sel')).toBe(true)
@@ -175,6 +177,50 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
     expect(element<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Sitzung')
   })
 
+  it('zeigt mit «Duplizieren …» das Duplikat im seitlichen Feld, ohne es zu schreiben (K9.5)', async () => {
+    app = await renderApp({
+      items: [{ ...meeting(), location: 'Sitzungszimmer 2', descriptionText: 'Traktanden' }],
+    })
+    await rightClick(entry('sitzung'))
+
+    await choose('Duplizieren …')
+
+    // Unverändert, ohne Zusatz im Titel; geschrieben ist noch nichts
+    expect(element<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Sitzung')
+    expect(element<HTMLInputElement>('.panel [data-f="location"]').value).toBe('Sitzungszimmer 2')
+    expect(element<HTMLInputElement>('.panel [data-f="startTime"]').value).toBe('09:00')
+    expect(calls('addItem')).toEqual([])
+    expect(app.$$('[data-item="sitzung"]').length).toBe(1)
+    // Ein neuer Eintrag: Löschen und nochmals Duplizieren gibt es erst nach dem Speichern
+    expect(app.$('.panel [data-act="delete"]')).toBeNull()
+    expect(app.$('.panel [data-act="duplicate"]')).toBeNull()
+
+    await app.click('.panel [data-act="save"]')
+
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      type: 'event',
+      title: 'Sitzung',
+      calendarId: 'work',
+      startMs: at(12, 9),
+      endMs: at(12, 10),
+      location: 'Sitzungszimmer 2',
+      descriptionText: 'Traktanden',
+    })
+    expect(calls('modifyItem')).toEqual([])
+  })
+
+  it('löscht den Eintrag mit «Löschen» und bietet «Rückgängig» an (K9.4)', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await rightClick(entry('sitzung'))
+
+    await choose('Löschen')
+
+    expect(calls('deleteItem')[0]?.[0]).toMatchObject({ id: 'sitzung' })
+    expect(toast()).toBe('Gelöscht: Sitzung')
+    expect(app.$('[data-item="sitzung"]')).toBeNull()
+    expect(app.text('.toast [data-act="undo"]')).toBe('Rückgängig')
+  })
+
   it('zeigt einen schreibgeschützten Eintrag nur an', async () => {
     app = await renderApp({ items: [{ ...meeting(), isReadOnly: true }] })
     await rightClick(entry('sitzung'))
@@ -190,7 +236,7 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
     await userEvent.keyboard('{ArrowDown}')
     expect(document.activeElement?.textContent).toBe('Erledigt')
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
-    expect(document.activeElement?.textContent).toBe('Bearbeiten …')
+    expect(document.activeElement?.textContent).toBe('Löschen')
     await userEvent.keyboard('{Home}')
     expect(document.activeElement?.textContent).toBe('In Termin umwandeln')
 

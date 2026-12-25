@@ -194,12 +194,14 @@ describe('Seitliches Feld im echten Thunderbird', () => {
 
     await client.rightClick(block)
 
-    expect(await client.waitForElements('.ctx [role="menuitem"]', 5)).toEqual([
+    expect(await client.waitForElements('.ctx [role="menuitem"]', 7)).toEqual([
       'In Aufgabe umwandeln',
       'Nächster Tag, 08:00',
       'In 3 Tagen, 08:00',
       'Nächste Woche, 08:00',
       'Bearbeiten …',
+      'Duplizieren …',
+      'Löschen',
     ])
     expect(await client.texts('.ctx .lb')).toEqual(['Termin «Kundentermin»', 'Verschieben auf'])
     expect(await client.openNativeMenus()).toEqual([])
@@ -213,6 +215,63 @@ describe('Seitliches Feld im echten Thunderbird', () => {
     )
     expect(await client.texts('.ctx')).toEqual([])
     expect(await toast()).toMatch(/^Verschoben auf .+, 08:00–09:00$/)
+  })
+
+  it('dupliziert über das Menü: erst im Feld, geschrieben beim Speichern; «Löschen» nimmt es wieder weg (K9.4, K9.5)', async () => {
+    const block = '.blk[data-item="kunde"]'
+    const choose = (label: string) =>
+      client.page(
+        `const line = [...content.document.querySelectorAll('.ctx [role="menuitem"]')]
+          .find((entry) => entry.textContent === ${JSON.stringify(label)});
+        if (!line) throw new Error('Kein Befehl: ' + ${JSON.stringify(label)});
+        line.click();`,
+      )
+    const copies = async () =>
+      itemsOf(
+        await client.api<CalendarItems[]>(`getItems(${monday}, ${addDays(monday, 14)})`),
+      ).filter((item) => item.title === 'Kundentermin')
+    await client.waitForElements(block)
+
+    await client.rightClick(block)
+    await client.waitForElements('.ctx [role="menuitem"]', 7)
+    await choose('Duplizieren …')
+
+    await client.waitForElements('.panel')
+    expect(await client.values(panel('title'))).toEqual(['Kundentermin'])
+    expect(await client.values(panel('startTime'))).toEqual(['08:00'])
+    expect(await client.texts('.panel .pf button')).toEqual(['Speichern', 'Abbrechen'])
+    expect(await copies()).toHaveLength(1)
+    await client.screenshot('duplikat-im-feld.png')
+
+    await client.click('.panel [data-act="save"]')
+    await client.waitFor('Duplikat gespeichert', async () => (await copies()).length === 2)
+    const [first, second] = await copies()
+    expect(second).toMatchObject({ startMs: first?.startMs, endMs: first?.endMs })
+    expect(second?.id).not.toBe(first?.id)
+
+    // Das seitliche Feld des Originals führt den Knopf «Duplizieren» rechts von «Abbrechen»
+    await client.press(block)
+    await client.waitForElements('.panel')
+    expect(await client.texts('.panel .pf button')).toEqual([
+      'Speichern',
+      'Abbrechen',
+      'Duplizieren',
+      '',
+    ])
+    expect(
+      await client.page<string>(
+        `return content.document.querySelector('.panel .pf [data-act="delete"]').getAttribute('aria-label')`,
+      ),
+    ).toBe('Löschen')
+    await client.screenshot('feld-duplizieren-knopf.png')
+    await client.click('.panel [data-act="cancel"]')
+    await closed()
+
+    await client.rightClick(block)
+    await client.waitForElements('.ctx [role="menuitem"]', 7)
+    await choose('Löschen')
+    await client.waitFor('gelöscht', async () => (await copies()).length === 1)
+    expect(await toast()).toBe('Gelöscht: Kundentermin')
   })
 
   it('zeigt das Feld für einen neuen Termin auch im dunkeln Farbschema', async () => {

@@ -11,6 +11,7 @@ import {
   draftItem,
   draftOf,
   draftOverlaps,
+  duplicated,
   invalidAttendees,
   isUnsaved,
   newDraft,
@@ -575,6 +576,46 @@ describe('Ungespeicherte Änderungen (V153)', () => {
     expect(isUnsaved({ ...fresh, location: 'Saal 2' })).toBe(true)
     expect(isUnsaved({ ...fresh, attendees: 'a@example.org' })).toBe(true)
     expect(isUnsaved({ ...fresh, descriptionText: 'Notiz' })).toBe(true)
+  })
+})
+
+describe('Duplizieren (K9.5)', () => {
+  it('macht aus dem Entwurf einen neuen Eintrag, ohne etwas zu ändern', () => {
+    const source = item({
+      id: 'sitzung',
+      title: 'Sitzung',
+      calendarId: 'home',
+      startMs: at(14, 10),
+      endMs: at(14, 11),
+      location: 'Sitzungszimmer 2',
+      descriptionText: 'Traktanden',
+    })
+    const draft = draftOf(source)
+
+    const copy = duplicated(draft)
+
+    expect(copy).toEqual({ ...draft, item: null })
+    expect(copy.title).toBe('Sitzung')
+    expect(isUnsaved(copy)).toBe(true)
+    expect(draftItem(copy)).toMatchObject({
+      title: 'Sitzung',
+      calendarId: 'home',
+      startMs: at(14, 10),
+      endMs: at(14, 11),
+      location: 'Sitzungszimmer 2',
+    })
+  })
+
+  it('nimmt mit, was im Feld schon geändert ist', () => {
+    const draft = { ...draftOf(item({ title: 'Sitzung' })), title: 'Sitzung Bau' }
+
+    expect(duplicated(draft)).toMatchObject({ item: null, title: 'Sitzung Bau' })
+  })
+
+  it('lässt eine Regel aus Thunderbird fallen, die das Feld nicht abbildet', () => {
+    const draft = { ...draftOf(item({ title: 'Sitzung' })), isRepeatKept: true }
+
+    expect(duplicated(draft)).toMatchObject({ item: null, isRepeatKept: false, repeatRule: null })
   })
 })
 

@@ -134,6 +134,7 @@ function itemCommands(item: Item, context: DraftContext, t: Translate): Command[
       }),
     ),
     plain('item-edit', t('menuEdit'), edit),
+    plain('item-duplicate', t('menuDuplicate'), { kind: 'item', command: { id: 'duplicate' } }),
     ...(writableCalendars(context.calendars, other).length > 0
       ? [
           plain('item-convert', t(isTask ? 'menuToEvent' : 'menuToTask'), {
@@ -150,6 +151,7 @@ function itemCommands(item: Item, context: DraftContext, t: Translate): Command[
           calendarId: calendar.id,
         }),
       ),
+    plain('item-delete', t('buttonDelete'), { kind: 'item', command: { id: 'delete' } }),
   ]
 }
 

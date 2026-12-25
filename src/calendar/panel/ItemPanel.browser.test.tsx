@@ -41,7 +41,11 @@ const options = (name: string) =>
   [...field<HTMLSelectElement>(name).options].map((option) => option.textContent)
 const calls = (name: string) => app.source.callsOf(name)
 const toast = () => app.text('.toast .msg')
-const footer = () => app.$$('.panel .pf button').map((button) => button.textContent)
+/** Die Knöpfe unten; der Papierkorb trägt seinen Namen als Beschriftung für Vorlesende */
+const footer = () =>
+  app
+    .$$('.panel .pf button')
+    .map((button) => button.textContent || button.getAttribute('aria-label'))
 
 const meeting = () =>
   item({ id: 'sitzung', title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10), location: 'A1' })
@@ -237,7 +241,7 @@ describe('Bestehenden Eintrag im seitlichen Feld bearbeiten', () => {
     expect(field('endTime').value).toBe('10:00')
     expect(field('allDay').checked).toBe(false)
     expect(field('location').value).toBe('A1')
-    expect(footer()).toEqual(['Speichern', 'Abbrechen', 'Löschen'])
+    expect(footer()).toEqual(['Speichern', 'Abbrechen', 'Duplizieren', 'Löschen'])
   })
 
   it('speichert nur, was sich geändert hat', async () => {
@@ -329,6 +333,43 @@ describe('Bestehenden Eintrag im seitlichen Feld bearbeiten', () => {
     expect(app.text('.panel .dayp.warn')).toBe('Überschneidet sich mit Kundentermin (10:00–11:00)')
   })
 
+  it('«Duplizieren» zeigt das Duplikat mit dem Stand des Felds; geschrieben wird erst beim Speichern (K9.5)', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await open('sitzung')
+    await type('title', 'Sitzung Bau')
+    // Rechts von «Abbrechen», bei den Knöpfen am rechten Rand; alles steht in einer Zeile
+    expect(app.$('.panel .pf [data-act="cancel"] + .pfr > [data-act="duplicate"]')).not.toBeNull()
+    const tops = app
+      .$$('.panel .pf button')
+      .map((button) => Math.round(button.getBoundingClientRect().top))
+    expect(new Set(tops).size).toBe(1)
+    const pf = element('.panel .pf').getBoundingClientRect()
+    const remove = element('.panel .pf [data-act="delete"]')
+    expect(Math.round(pf.right - remove.getBoundingClientRect().right)).toBe(12)
+    expect(remove.title).toBe('Löschen')
+    expect(remove.querySelector('svg')).not.toBeNull()
+
+    await act('duplicate')
+
+    expect(field('title').value).toBe('Sitzung Bau')
+    expect(field('startTime').value).toBe('09:00')
+    expect(footer()).toEqual(['Speichern', 'Abbrechen'])
+    expect(calls('addItem')).toEqual([])
+    expect(calls('modifyItem')).toEqual([])
+
+    await act('save')
+
+    expect(calls('addItem')[0]?.[0]).toMatchObject({
+      type: 'event',
+      title: 'Sitzung Bau',
+      startMs: at(12, 9),
+      endMs: at(12, 10),
+    })
+    // Das Original bleibt, wie es war
+    expect(calls('modifyItem')).toEqual([])
+    expect(app.$$('[data-item="sitzung"]').length).toBe(1)
+  })
+
   it('wählt das Datum im Overlay «Wann?»', async () => {
     app = await renderApp({ items: [meeting()] })
     await open('sitzung')
@@ -378,7 +419,7 @@ describe('Bestehenden Eintrag im seitlichen Feld bearbeiten', () => {
   it('hakt eine Aufgabe aus dem Feld ab', async () => {
     app = await renderApp({ items: [chore()] })
     await open('belege')
-    expect(footer()).toEqual(['Speichern', 'Abbrechen', 'Erledigt', 'Löschen'])
+    expect(footer()).toEqual(['Speichern', 'Abbrechen', 'Duplizieren', 'Erledigt', 'Löschen'])
 
     await act('done')
 

@@ -122,27 +122,33 @@ describe('Befehle (V168)', () => {
       ['Verschieben: in 3 Tagen, 08:00', ''],
       ['Verschieben: nächste Woche, 08:00', ''],
       ['Bearbeiten …', ''],
+      ['Duplizieren …', ''],
       ['In Termin umwandeln', ''],
       ['In Kalender «Privat» verschieben', ''],
+      ['Löschen', ''],
       ...GENERAL.map((label) => [label, '']),
     ])
     expect(list[0]?.run).toEqual({ kind: 'item', command: { id: 'toggle' } })
     expect(list[2]?.run).toEqual({ kind: 'item', command: { id: 'shift', key: 'three' } })
-    expect(list[5]?.run).toEqual({ kind: 'item', command: { id: 'convert', type: 'event' } })
-    expect(list[6]?.run).toEqual({ kind: 'moveCalendar', calendarId: 'home' })
+    expect(list[5]?.run).toEqual({ kind: 'item', command: { id: 'duplicate' } })
+    expect(list[6]?.run).toEqual({ kind: 'item', command: { id: 'convert', type: 'event' } })
+    expect(list[7]?.run).toEqual({ kind: 'moveCalendar', calendarId: 'home' })
+    expect(list[8]?.run).toEqual({ kind: 'item', command: { id: 'delete' } })
   })
 
   it('nennt eine erledigte Aufgabe «Wieder offen» und einen Termin ohne Abhaken', () => {
     expect(labels({ kind: 'item', item: { ...task, isCompleted: true } })[0]).toBe('Wieder offen')
     const event = item({ type: 'event', title: 'Sitzung', calendarId: 'home' })
 
-    expect(labels({ kind: 'item', item: event }).slice(0, 6)).toEqual([
+    expect(labels({ kind: 'item', item: event }).slice(0, 8)).toEqual([
       'Verschieben: nächster Tag, 08:00',
       'Verschieben: in 3 Tagen, 08:00',
       'Verschieben: nächste Woche, 08:00',
       'Bearbeiten …',
+      'Duplizieren …',
       'In Aufgabe umwandeln',
       'In Kalender «Arbeit» verschieben',
+      'Löschen',
     ])
   })
 
