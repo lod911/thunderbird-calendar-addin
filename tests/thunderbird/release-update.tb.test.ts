@@ -11,7 +11,8 @@ import { releasesToChangelog } from '../../src/core/changelog/changelog'
 import { CalendarClient } from './calendar-client'
 import { ARTIFACTS_DIR, type RunningThunderbird, startThunderbird } from './thunderbird'
 
-const FROM = '0.1.0'
+// Andere Ausgangsfassung, z. B. um ein neues Recht zu prüfen: TB_RELEASE_FROM=1.2.0
+const FROM = process.env.TB_RELEASE_FROM ?? '0.1.0'
 const RELEASES = 'https://api.github.com/repos/lod911/thunderbird-calendar-addin/releases'
 const OLD_BUTTONS = ['#calendarButton', '#tasksButton']
 
