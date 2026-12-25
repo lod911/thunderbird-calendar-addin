@@ -38,6 +38,7 @@ describe('Befehl an den Kalender-Tab (V168)', () => {
     [{ kind: 'area', area: 'findTime' }],
     [{ kind: 'area', area: 'today' }],
     [{ kind: 'settings' }],
+    [{ kind: 'sync' }],
     [{ kind: 'open' }],
     [{ kind: 'tasks' }],
   ])('nimmt %j an', (run) => {

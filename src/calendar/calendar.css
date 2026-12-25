@@ -260,8 +260,29 @@ h3 {
   content: attr(data-short);
 }
 
-/* Stufe 4: «Neuer Termin» und «Neue Aufgabe» nur als Symbol */
+/* Stufe 4: «Neuer Termin» und «Neue Aufgabe» nur als Symbol; die Knopfgruppen werden schmaler */
 .tb[data-fit~="4"] [data-shrink="4"] {
+  padding-inline: 8px;
+}
+
+.tb[data-fit~="4"] .seg button {
+  padding-inline: 6px;
+}
+
+/* Stufe 5: «Heute» zum Springen nur als Symbol. Vorher zeigt der Knopf nur sein Wort */
+.tb .nav-today .i {
+  display: none;
+}
+
+.tb[data-fit~="5"] [data-shrink="5"] .lbl {
+  display: none;
+}
+
+.tb[data-fit~="5"] [data-shrink="5"] .i {
+  display: block;
+}
+
+.tb[data-fit~="5"] [data-shrink="5"] {
   padding-inline: 8px;
 }
 
@@ -1310,6 +1331,20 @@ body.dragging * {
 .mow .mc.o {
   color: var(--muted);
   background: var(--panel);
+}
+
+/* Eigene Farbe für den heutigen Tag (Einstellung). Sie tönt nur: So bleibt die Schrift in beiden
+   Schemas lesbar, welche Farbe auch gewählt ist. */
+.area[data-own-today] {
+  --today-tint: color-mix(in srgb, var(--today-color) 40%, transparent);
+}
+
+.area[data-own-today] :is(.tgc.today, .wka .adc .today, .dcol.today, .mow .mc.t) {
+  background-color: var(--today-tint);
+}
+
+.area[data-own-today] .dcol.today .dhd {
+  background-color: color-mix(in srgb, var(--today-color) 40%, var(--surface));
 }
 
 .mow .mc.t .n {

@@ -5,6 +5,7 @@ import type { AssignRequest } from '../core/assign/assign'
 import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
+import type { MailAction } from '../core/commands/commands'
 import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
@@ -59,6 +60,12 @@ export interface MailWindowServices {
   shrink(): void
   /** Holt den Kalender-Tab nach vorn und lässt ihn den Befehl ausführen (V168) */
   command(run: TabCommandRun): void
+  /**
+   * Thunderbirds eigener Befehl an der Mail des Fensters. Antworten und Weiterleiten gehen mit
+   * Linus-Mail in den Linus-Editor.
+   * @returns `false`: Die Mail ist in Thunderbird nicht mehr gewählt
+   */
+  mailAction(action: MailAction): Promise<boolean>
   close(): void
 }
 

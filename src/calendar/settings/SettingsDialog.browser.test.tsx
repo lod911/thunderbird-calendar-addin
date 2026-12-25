@@ -127,7 +127,8 @@ describe('Einstellungen durchsuchen', () => {
     await opened()
     const field = app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)
     expect(field?.getAttribute('aria-label')).toBe('Einstellungen durchsuchen')
-    expect(field?.placeholder).toBe('Einstellungen durchsuchen')
+    // Der ganze Name hätte im schmalen Feld keinen Platz
+    expect(field?.placeholder).toBe('Suchen …')
     const tab = app.$(`${DIALOG} [role="tab"]`)?.getBoundingClientRect()
     expect(tab && field && field.getBoundingClientRect().bottom <= tab.top).toBe(true)
   })

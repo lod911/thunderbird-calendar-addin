@@ -198,4 +198,31 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     )
     await closeAll()
   })
+
+  it('öffnet «Antworten» aus dem Befehlsmenü im Editor von Linus-Mail (K8.6)', async () => {
+    await client.showMail('Workshop')
+    await client.pressCommandsShortcut()
+    await client.waitFor('Fenster bei der Mail', () => client.isMailWindowOpen())
+    await client.inMailWindow(() => client.waitForElements('.pal [role="option"]'))
+
+    await client.inMailWindow(() =>
+      client.page(
+        `[...content.document.querySelectorAll('.pal [role="option"]')]
+          .find((entry) => entry.firstChild.textContent === 'Antworten').click();`,
+      ),
+    )
+
+    await client.waitFor(
+      'Editor von Linus-Mail',
+      async () => (await client.popupUrls()).some((url) => url.includes(EDITOR)),
+      30_000,
+    )
+    await client.waitFor(
+      'Fenster bei der Mail geschlossen',
+      async () => !(await client.isMailWindowOpen()),
+    )
+    // Genau eine Antwort: Linus-Mail hat übernommen, der Kalender hat nicht selbst noch eine geöffnet
+    expect(await client.composeWindows()).toMatchObject([{ subject: 'Re: Workshop' }])
+    await closeAll()
+  })
 })

@@ -30,6 +30,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Mit Server synchronisieren',
   'Einstellungen …',
 ]
 const FOR_MAIL = [
@@ -38,6 +39,11 @@ const FOR_MAIL = [
   'Aufgabe: nächste Woche, 08:00',
   'Aufgabe aus dieser Mail …',
   'Termin aus dieser Mail …',
+  'Antworten',
+  'Allen antworten',
+  'Weiterleiten',
+  'Spam',
+  'Löschen',
   ...GENERAL,
 ]
 const LABELS = `return [...content.document.querySelectorAll('.pal [role="option"]')]

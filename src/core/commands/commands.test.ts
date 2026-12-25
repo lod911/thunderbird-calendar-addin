@@ -26,8 +26,10 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Mit Server synchronisieren',
   'Einstellungen …',
 ]
+const MAIL = ['Antworten', 'Allen antworten', 'Weiterleiten', 'Spam', 'Löschen']
 const labels = (target: CommandTarget, draftContext = context()) =>
   commandList(target, draftContext, t).map((command) => command.label)
 const task = item({
@@ -75,8 +77,16 @@ describe('Befehle (V168)', () => {
       ['Termin: in 2 Tagen, 10:00 · Privat', 'sofort'],
       ['Aufgabe aus dieser Mail …', 'mit Feld'],
       ['Termin aus dieser Mail …', 'mit Feld'],
+      ...MAIL.map((label) => [label, 'Mail']),
       ...GENERAL.map((label) => [label, '']),
     ])
+    expect(list[6]?.run).toEqual({ kind: 'mailAction', action: 'reply' })
+    expect(
+      list.slice(6, 11).map(({ run }) => (run.kind === 'mailAction' ? run.action : '')),
+    ).toEqual(['reply', 'replyAll', 'forward', 'junk', 'delete'])
+    expect(list.find(({ label }) => label === 'Mit Server synchronisieren')?.run).toEqual({
+      kind: 'sync',
+    })
     expect(list[1]?.run).toEqual({
       kind: 'quick',
       action: { type: 'task', rule: 'friday', minute: 480, calendarId: null },
@@ -90,7 +100,17 @@ describe('Befehle (V168)', () => {
 
     expect(
       labels({ kind: 'mail', subject: 'Offerte', recents: [] }, context([eventsOnly])),
-    ).toEqual(['Termin aus dieser Mail …', ...GENERAL])
+    ).toEqual(['Termin aus dieser Mail …', ...MAIL, ...GENERAL])
+  })
+
+  it('findet die Befehle zur Mail auch mit ungefährer Eingabe', () => {
+    const list = commandList({ kind: 'mail', subject: 'Offerte', recents: [] }, context(), t)
+    const found = (query: string) => matchingCommands(list, query).map(({ label }) => label)
+
+    expect(found('antw')).toEqual(['Antworten', 'Allen antworten'])
+    expect(found('weitrl')).toEqual(['Weiterleiten'])
+    expect(found('losch')).toEqual(['Löschen'])
+    expect(found('sync')).toEqual(['Mit Server synchronisieren'])
   })
 
   it('bietet zur Aufgabe Abhaken, Verschieben mit Uhrzeit, Bearbeiten, Umwandeln und andere Kalender', () => {

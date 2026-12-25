@@ -1,0 +1,17 @@
+[
+  {
+    "namespace": "mailTools",
+    "description": "Thunderbirds eigene Befehle an der gewählten Mail",
+    "functions": [
+      {
+        "name": "runCommand",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "command", "type": "string", "enum": ["cmd_markAsJunk", "cmd_deleteMessage"] },
+          { "name": "headerMessageId", "type": "string" }
+        ]
+      }
+    ]
+  }
+]

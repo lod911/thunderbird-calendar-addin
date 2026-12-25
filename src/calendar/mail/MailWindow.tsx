@@ -107,6 +107,7 @@ interface RunProps {
  */
 function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
   const [chosen, setChosen] = useState<CommandRun | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   function run(command: CommandRun): void {
     if (command.kind === 'quick') {
       mailWindow.shrink()
@@ -114,11 +115,23 @@ function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
     } else if (command.kind === 'fromMail') {
       mailWindow.grow()
       setChosen(command)
-    } else if (command.kind === 'new' || command.kind === 'area' || command.kind === 'settings') {
+    } else if (
+      command.kind === 'new' ||
+      command.kind === 'area' ||
+      command.kind === 'settings' ||
+      command.kind === 'sync'
+    ) {
       mailWindow.command(command)
       mailWindow.close()
+    } else if (command.kind === 'mailAction') {
+      // Thunderbirds eigener Befehl an der Mail; das Fenster schliesst, sobald er läuft
+      void mailWindow.mailAction(command.action).then(
+        (isDone) => (isDone ? mailWindow.close() : setFailure(t('commandMailFailed'))),
+        (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
+      )
     }
   }
+  if (failure) return <Failed text={failure} onClose={mailWindow.close} />
   if (source && chosen?.kind === 'quick') {
     return <QuickRun source={source} action={chosen.action} onDone={mailWindow.close} />
   }

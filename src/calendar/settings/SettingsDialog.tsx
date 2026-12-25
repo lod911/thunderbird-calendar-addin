@@ -94,7 +94,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               type="search"
               class="setq"
               aria-label={t('settingsSearch')}
-              placeholder={t('settingsSearch')}
+              placeholder={t('settingsSearchShort')}
               value={query}
               onInput={(event) => setQuery(event.currentTarget.value)}
             />

@@ -4,7 +4,14 @@ import { useCallback, useContext, useState } from 'preact/hooks'
 import type { Item, ItemType, MailLink } from '../../core/calendar/types'
 import type { Find } from '../../core/detect/detect'
 import type { MailDraft } from '../../core/mail/mail-draft'
-import { type Draft, type DraftContext, draftOf, newDraft, withFind } from '../../core/panel/draft'
+import {
+  type Draft,
+  type DraftContext,
+  draftOf,
+  newDraft,
+  type Times,
+  withFind,
+} from '../../core/panel/draft'
 import type { PickView } from '../../core/pick/pick'
 import { useApp } from '../app-context'
 
@@ -30,7 +37,7 @@ export interface PanelApi {
   /** Die Ansicht, die das Overlay «Wann?» zuletzt zeigte */
   pickView: PickView
   setPickView(view: PickView): void
-  openNew(type: ItemType, at?: { startMs: number; endMs: number }): void
+  openNew(type: ItemType, at?: Partial<Times>): void
   openItem(item: Item): void
   /** Der Entwurf aus einer Mail, mit seinen Funden */
   openMail(mail: MailDraft): void
@@ -60,7 +67,7 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
   const [state, setState] = useState<PanelState | null>(null)
   const [pickView, setPickView] = useState<PickView>('week')
 
-  const openNew = (type: ItemType, at?: { startMs: number; endMs: number }) =>
+  const openNew = (type: ItemType, at?: Partial<Times>) =>
     setState({ draft: newDraft(type, context, at), isStandard: !at, mail: null })
   const openItem = useCallback(
     (item: Item) => setState({ draft: draftOf(item), isStandard: false, mail: null }),

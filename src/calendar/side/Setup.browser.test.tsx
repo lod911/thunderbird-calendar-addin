@@ -32,7 +32,7 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     expect(app.$('.ctx')?.getAttribute('aria-label')).toBe('Kalender einrichten')
     expect(lines()).toEqual([
       'Neuer Kalender …',
-      'Jetzt abgleichen',
+      'Mit Server synchronisieren',
       'Eigenschaften …',
       'Entfernen …',
       'Eigenschaften …',
@@ -124,14 +124,14 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     )
   })
 
-  it('gleicht mit «Jetzt abgleichen» alle Kalender ab und sagt, dass es läuft (V193)', async () => {
+  it('gleicht mit «Mit Server synchronisieren» alle Kalender ab und sagt, dass es läuft (V193)', async () => {
     app = await renderApp({ calendars, refreshed: 2 })
     await app.click(ROW)
 
     await app.click('.ctx [data-cmd="refresh"]')
 
     expect(app.setUps).toEqual([{ id: 'refresh' }])
-    expect(app.text('.toast .msg')).toBe('Der Abgleich läuft.')
+    expect(app.text('.toast .msg')).toBe('Die Synchronisation läuft.')
     expect(app.$('.toast')?.classList.contains('bad')).toBe(false)
   })
 
@@ -142,7 +142,7 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     await app.click('.ctx [data-cmd="refresh"]')
 
     expect(app.text('.toast .msg')).toBe(
-      'Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server.',
+      'Es gibt nichts zu synchronisieren: Kein Kalender liegt auf einem Server.',
     )
   })
 
@@ -153,7 +153,7 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     await app.click('.ctx [data-cmd="refresh"]')
 
     expect(app.text('.toast .msg')).toBe(
-      'Der Abgleich liess sich nicht starten. (Thunderbird arbeitet offline.)',
+      'Die Synchronisation liess sich nicht starten. (Thunderbird arbeitet offline.)',
     )
   })
 

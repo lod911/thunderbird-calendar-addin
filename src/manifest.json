@@ -50,6 +50,14 @@
         "script": "experiment/old-calendar.js",
         "paths": [["oldCalendar"]]
       }
+    },
+    "mailTools": {
+      "schema": "experiment/mail-tools.json",
+      "parent": {
+        "scopes": ["addon_parent"],
+        "script": "experiment/mail-tools.js",
+        "paths": [["mailTools"]]
+      }
     }
   },
   "content_security_policy": {

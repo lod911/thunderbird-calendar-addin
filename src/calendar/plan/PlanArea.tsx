@@ -30,6 +30,7 @@ import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
 import { useItemMenu } from '../menu/ItemMenu'
+import { useSpotMenu } from '../menu/SpotMenu'
 import { ItemPanel } from '../panel/ItemPanel'
 import { usePanel } from '../panel/panel-context'
 import { WhenPicker } from '../pick/WhenPicker'
@@ -61,6 +62,25 @@ interface Picking {
   isStepped: boolean
 }
 
+/** Was in Woche, Tagesspalten und Monat den heutigen Tag ausmacht */
+const TODAY_MARKS = '.wkh .dh.today, .wka .adc .today, .tgc.today, .dcol.today, .mc.t'
+const FLASH_MS = 1400
+/** Rahmen und Tönung in der Akzentfarbe, die auf den gewohnten Zustand zurückgehen */
+const FLASH: Keyframe[] = [
+  {
+    outline: '3px solid var(--accent)',
+    outlineOffset: '-3px',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+  },
+  {
+    outline: '3px solid var(--accent)',
+    outlineOffset: '-3px',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+    offset: 0.35,
+  },
+  { outline: '3px solid transparent', outlineOffset: '-3px' },
+]
+
 /** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
 const WHEEL_STEP_PX = 50
 
@@ -88,6 +108,14 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
     if (shown.startMs !== null) setPosition(positionAt('week', shown.startMs))
     setSelectedKey(itemKey(shown.ref))
   }, [shown])
+  // Nach «Heute» leuchtet der heutige Tag kurz auf, damit das Auge ihn sofort findet
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (todayAsked === 0) return
+    for (const element of body.current?.querySelectorAll(TODAY_MARKS) ?? []) {
+      element.animate(FLASH, { duration: FLASH_MS, easing: 'ease-out' })
+    }
+  }, [todayAsked])
   const [picking, setPicking] = useState<Picking | null>(null)
   const actions = useActions()
   const panel = usePanel()
@@ -161,6 +189,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
     onEdit: openItem,
     onSelect: (item) => setSelectedKey(itemKey(item)),
   })
+  const spotMenu = useSpotMenu()
   useDrag({
     defaults,
     findItem,
@@ -196,13 +225,16 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
         <button
           type="button"
           class="btn nav-today"
+          data-shrink="5"
+          aria-label={t('navToday')}
           title={t('navTodayHint')}
           onClick={() => {
             setPosition(positionAt(view, now()))
             setTodayAsked((count) => count + 1)
           }}
         >
-          {t('navToday')}
+          <Icon name="today" />
+          <span class="lbl">{t('navToday')}</span>
         </button>
         <button
           type="button"
@@ -257,7 +289,8 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           {t('calendarsUnreadable', failed.join(', '))}
         </div>
       )}
-      <div class="body" onWheel={onWheel}>
+      {spotMenu}
+      <div class="body" ref={body} onWheel={onWheel}>
         <Sidebar
           monthMs={monthMs}
           week={view === 'month' ? null : { startMs, endMs }}

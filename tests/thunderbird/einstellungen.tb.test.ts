@@ -14,9 +14,14 @@ const openSettings = async () => {
   await client.click('.tb [data-act="settings"]')
   await client.waitForElements(DIALOG)
 }
-async function openTab(index: number): Promise<void> {
-  await client.click(`${DIALOG} [role="tab"]:nth-child(${index})`)
-}
+/** Wählt links den Abschnitt mit diesem Namen */
+const openTab = (label: string) =>
+  client.page(
+    `const tab = [...content.document.querySelectorAll('${DIALOG} [role="tab"]')]
+      .find((entry) => entry.textContent === ${JSON.stringify(label)});
+    if (!tab) throw new Error('Kein Abschnitt: ' + ${JSON.stringify(label)});
+    tab.click();`,
+  )
 const closed = () =>
   client.waitFor('Dialog geschlossen', async () => (await client.texts(DIALOG)).length === 0)
 
@@ -32,25 +37,55 @@ afterAll(async () => {
 })
 
 describe('Einstellungen im echten Thunderbird', () => {
-  it('öffnet den Dialog mit den vier Laschen', async () => {
+  it('öffnet den Dialog mit den Abschnitten links (K8.2)', async () => {
     await openSettings()
 
+    expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender'])
     expect(await client.texts(`${DIALOG} [role="tab"]`)).toEqual([
       'Allgemein',
+      'Ansichten',
+      'Neue Einträge',
+      'Zeit finden',
+      'Aus der Mail',
       'Change-Log',
       '3rd-Party Libraries',
       'Über',
     ])
+    expect(await chosen('startView')).toBe('Woche')
+    expect(await chosen('toastSeconds')).toBe('5 Sekunden')
+    await client.screenshot('einstellungen-allgemein.png')
+    await openTab('Neue Einträge')
+    await client.waitForElements(field('newEventStart'))
     expect(await chosen('newEventStart')).toBe('Ganztägig')
     expect(await chosen('newTaskStart')).toBe('08:00')
-    await client.screenshot('einstellungen-allgemein.png')
+    await openTab('Ansichten')
+    await client.waitForElements(`${DIALOG} input[type="color"]`)
+    await client.screenshot('einstellungen-ansichten.png')
+  })
+
+  it('findet mit der Suche Einstellungen aus allen Abschnitten (K8.2)', async () => {
+    await client.fill(`${DIALOG} .setq`, 'datumsformat')
+
+    await client.waitForElements(`${DIALOG} .fnd`)
+    expect(await client.texts(`${DIALOG} .fnd > h3`)).toEqual(['Zeit finden'])
+    // Das neue Format mit ausgeschriebenem Wochentag, am Beispiel des heutigen Tages
+    const formats = await client.texts(`${field('findTimeDateFormat')} option`)
+    expect(formats.filter((text) => /^[A-Z][a-z]+, \d{2}\.\d{2}\.\d{4}$/.test(text))).toHaveLength(
+      1,
+    )
+    await client.screenshot('einstellungen-suche.png')
+    await client.fill(`${DIALOG} .setq`, '')
   })
 
   it('eine Änderung gilt sofort und bleibt über das Schliessen des Tabs hinaus', async () => {
     // Die Auswahl steht an der Stelle in der Liste: «Ganztägig», 06:00, 07:00, 08:00, 09:00, 10:00
+    await openTab('Neue Einträge')
+    await client.waitForElements(field('newEventStart'))
     await client.fill(field('newEventStart'), '5')
-    await client.fill(field('startView'), '2')
     expect(await chosen('newEventStart')).toBe('10:00')
+    await openTab('Allgemein')
+    await client.waitForElements(field('startView'))
+    await client.fill(field('startView'), '2')
     await client.click(`${DIALOG} [data-act="close"]`)
     await closed()
 
@@ -64,13 +99,15 @@ describe('Einstellungen im echten Thunderbird', () => {
     await client.waitForElements('.tb [data-act="settings"]')
     expect(await client.texts('.tb [data-view][aria-pressed="true"]')).toEqual(['Monat'])
     await openSettings()
-    expect(await chosen('newEventStart')).toBe('10:00')
     expect(await chosen('startView')).toBe('Monat')
+    await openTab('Neue Einträge')
+    await client.waitForElements(field('newEventStart'))
+    expect(await chosen('newEventStart')).toBe('10:00')
   })
 
   it('zeigt im Change-Log die installierte Version und ihre Neuerungen', async () => {
     const { version } = (await client.addon()) ?? { version: '' }
-    await openTab(2)
+    await openTab('Change-Log')
 
     const titles = await client.waitForElements(`${DIALOG} [role="tabpanel"] > h3`)
     expect(titles).toContain(`Installiert: Version ${version}`)
@@ -86,7 +123,7 @@ describe('Einstellungen im echten Thunderbird', () => {
   })
 
   it('listet die verwendeten Pakete', async () => {
-    await openTab(3)
+    await openTab('3rd-Party Libraries')
 
     await client.waitForElements(`${DIALOG} table.libs`, 2)
     const names = await client.texts(`${DIALOG} table.libs tbody th`)
@@ -96,21 +133,24 @@ describe('Einstellungen im echten Thunderbird', () => {
   })
 
   it('zeigt unter «Über» Urhebervermerk und Lizenz, auch im dunklen Schema', async () => {
-    await openTab(4)
+    await openTab('Über')
 
     const [text] = await client.waitForElements(`${DIALOG} .copyright`)
     expect(text).toContain('Copyright (C) 2026 Li.O.')
     expect((await client.texts(`${DIALOG} details pre`))[1]).toContain('GNU GENERAL PUBLIC LICENSE')
     await client.setDark(true)
     await client.screenshot('einstellungen-ueber-dunkel.png')
-    await openTab(1)
-    await client.waitForElements(field('defaultReminder'))
+    await openTab('Allgemein')
+    await client.waitForElements(field('startView'))
     await client.screenshot('einstellungen-allgemein-dunkel.png')
     await client.setDark(false)
   })
 
   // Thunderbirds Rollbalken liegt über dem Inhalt; er deckte den rechten Rand der Felder zu
   it('lässt rechts Platz für den Rollbalken, damit er nichts zudeckt (V198)', async () => {
+    // Die Suche nach «e» trifft fast jede Einstellung: So ist der Inhalt höher als der Dialog
+    await client.fill(`${DIALOG} .setq`, 'e')
+    await client.waitForElements(`${DIALOG} .fnd`)
     const measured = await client.page<{ scrolls: boolean; covered: string[] }>(
       `const panel = content.document.querySelector('${DIALOG} .tabp');
        panel.scrollTop = panel.scrollHeight;

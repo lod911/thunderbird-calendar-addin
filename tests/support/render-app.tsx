@@ -15,6 +15,7 @@ import type { AssignRequest } from '../../src/core/assign/assign'
 import type { SetupCommand } from '../../src/core/calendar/setup-menu'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
+import type { MailAction } from '../../src/core/commands/commands'
 import type { TabCommand, TabCommandRun } from '../../src/core/commands/request'
 import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
@@ -86,7 +87,7 @@ export interface AppOptions {
   setUp?: boolean
   /** Thunderbird lehnt das Öffnen mit diesem Grund ab */
   setUpError?: string
-  /** So viele Kalender gleicht Thunderbird bei «Jetzt abgleichen» ab */
+  /** So viele Kalender gleicht Thunderbird bei «Mit Server synchronisieren» ab */
   refreshed?: number
 }
 
@@ -129,6 +130,10 @@ export interface FakeMailWindow extends MailWindowServices {
   shrunk: number
   /** Die Befehle, die an den Kalender-Tab gingen */
   commands: TabCommandRun[]
+  /** Thunderbirds eigene Befehle, die an der Mail liefen */
+  mailActions: MailAction[]
+  /** `false`: Die Mail ist in Thunderbird nicht mehr gewählt */
+  mailActionDone: boolean
   closed: number
 }
 
@@ -236,6 +241,12 @@ export async function renderApp({
       win.shrunk += 1
     },
     command: (run) => void win.commands.push(run),
+    mailActions: [],
+    mailActionDone: true,
+    mailAction: async (action) => {
+      win.mailActions.push(action)
+      return win.mailActionDone
+    },
     showInCalendar: (shown) => void win.shown.push(shown),
     setWide: (isWide) => void win.wide.push(isWide),
     grow: () => {

@@ -3,10 +3,10 @@ import { useRef, useState } from 'preact/hooks'
 import { defaultCalendarId, listedCalendars, writableCalendars } from '../../core/calendar/choice'
 import { type SetupCommand, setupMenu } from '../../core/calendar/setup-menu'
 import type { Calendar } from '../../core/calendar/types'
-import { useActions } from '../actions'
 import { DEFAULT_COLOR, t, useApp } from '../app-context'
 import { Icon } from '../icons'
 import { PopMenu } from '../menu/PopMenu'
+import { useSetup } from '../setup'
 
 /**
  * «Kalender einrichten …» (V177): Neu anlegen, Eigenschaften und Entfernen bleiben bei Thunderbirds
@@ -17,9 +17,8 @@ function SetupRow({
   setUp,
 }: {
   calendars: Calendar[]
-  setUp(command: SetupCommand): Promise<number | null>
+  setUp(command: SetupCommand): void
 }) {
-  const { toast } = useActions()
   const row = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<{ x: number; y: number } | null>(null)
   // Ein Klick auf die Zeile bei offenem Menü schliesst es nur
@@ -56,22 +55,7 @@ function SetupRow({
             setPlace(null)
             if (keepsFocus) row.current?.focus()
           }}
-          onRun={(command) => {
-            const isRefresh = command.id === 'refresh'
-            void setUp(command).then(
-              (refreshed) => {
-                if (isRefresh) toast(t(refreshed ? 'setupRefreshing' : 'setupNothingToRefresh'))
-              },
-              (error: unknown) =>
-                toast(
-                  t(
-                    isRefresh ? 'setupRefreshFailed' : 'setupFailed',
-                    error instanceof Error ? error.message : String(error),
-                  ),
-                  { isError: true },
-                ),
-            )
-          }}
+          onRun={setUp}
           attrs={(command): Record<string, string> =>
             'calendarId' in command ? { 'data-calendar': command.calendarId } : {}
           }
@@ -82,7 +66,8 @@ function SetupRow({
 }
 
 export function Calendars() {
-  const { store, settings, updateSettings, setUp } = useApp()
+  const { store, settings, updateSettings } = useApp()
+  const setUp = useSetup()
   const calendars = listedCalendars(store.calendars)
   const writable = writableCalendars(store.calendars)
   const standardId = defaultCalendarId(store.calendars, settings.defaultCalendarId)

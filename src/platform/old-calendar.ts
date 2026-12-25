@@ -58,7 +58,7 @@ export const hideAddressBar = (): Promise<boolean> => api().hideAddressBar()
  * Öffnet Thunderbirds eigenes Fenster für einen neuen Kalender, die Eigenschaften oder die
  * Rückfrage vor dem Entfernen (V177), oder stösst Thunderbirds Abgleich an (V193). Geht
  * unabhängig davon, ob die Übernahme gilt.
- * @returns Bei «Jetzt abgleichen», wie viele Kalender Thunderbird abgleicht; sonst `null`
+ * @returns Bei «Mit Server synchronisieren», wie viele Kalender Thunderbird abgleicht; sonst `null`
  */
 export async function openSetup(command: SetupCommand): Promise<number | null> {
   try {

@@ -23,7 +23,7 @@ describe('Kalender-Tab', () => {
     expect(await client.texts('[role=group][aria-label="Bereich"] button')).toEqual([
       'Planen',
       'Zeit finden',
-      'Heute',
+      'Heute anzeigen',
     ])
     expect(await client.texts('[role=group][aria-label="Bereich"] [aria-pressed=true]')).toEqual([
       'Planen',

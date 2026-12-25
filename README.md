@@ -18,7 +18,7 @@ Nach der Installation führt alles, was Thunderbirds Kalender öffnen will, in L
 
 - **Zurück geht es jederzeit:** In den Einstellungen von Linus-Kalender unter «Allgemein» steht «Alles Alte wieder einblenden». Es wirkt sofort, ohne Neustart.
 - **Nichts bleibt zurück:** Linus-Kalender schreibt dafür nichts ins Profil. Wird das Add-in abgeschaltet oder entfernt, ist Thunderbirds Kalender wieder da wie vorher.
-- **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie. «Jetzt abgleichen» im selben Menü stösst Thunderbirds Abgleich mit den Servern an.
+- **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie. «Mit Server synchronisieren» im selben Menü stösst Thunderbirds Abgleich mit den Servern an.
 - **Passt eine Version von Thunderbird nicht:** Linus-Kalender prüft beim Start jede Stelle, an der es eingreift. Fehlt eine, bleibt alles Alte sichtbar, und der Kalender-Tab sagt, welche.
 
 ## Entwickeln

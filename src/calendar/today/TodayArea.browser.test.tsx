@@ -65,7 +65,7 @@ describe('Bereich Heute: die Liste (V41, V140)', () => {
 
     expect(app.text('.tb .ttl .long')).toBe('Heute · Di. 12. Januar 2027')
     expect(app.$('.tb .ttl')?.dataset.short).toMatch(/^Heute · /)
-    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Heute')
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Heute anzeigen')
   })
 
   it('zeigt die vier Gruppen mit ihrer Zahl; «Überfällig» ist rot', async () => {
@@ -423,7 +423,7 @@ describe('Bereich Heute: der gewählte Eintrag (V41)', () => {
 
     await app.show(GARAGE(), 'today')
 
-    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Heute')
+    expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Heute anzeigen')
     expect(app.text('.hd h2')).toBe('Rechnung Garage bezahlen')
   })
 

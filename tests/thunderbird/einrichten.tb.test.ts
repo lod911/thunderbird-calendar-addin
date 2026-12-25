@@ -125,17 +125,17 @@ describe('«Kalender einrichten …» (V177)', () => {
     expect(await client.openQuestion()).toBeNull()
   })
 
-  it('sagt bei «Jetzt abgleichen», wenn kein Kalender auf einem Server liegt (V193)', async () => {
+  it('sagt bei «Mit Server synchronisieren», wenn kein Kalender auf einem Server liegt (V193)', async () => {
     await openMenu()
 
     await client.click('.ctx [data-cmd="refresh"]')
 
     expect(await client.waitForElements('.toast .msg')).toEqual([
-      'Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server.',
+      'Es gibt nichts zu synchronisieren: Kein Kalender liegt auf einem Server.',
     ])
   })
 
-  it('holt mit «Jetzt abgleichen», was anderswo in einen Kalender eingetragen wurde', async () => {
+  it('holt mit «Mit Server synchronisieren», was anderswo in einen Kalender eingetragen wurde', async () => {
     // Ein Kalender aus einer Datei steht für einen Kalender auf einem Server: Thunderbird liest
     // ihn von sich aus erst nach einer halben Stunde wieder
     const file = path.join(thunderbird.profileDir, 'abgleich.ics')
@@ -171,7 +171,7 @@ describe('«Kalender einrichten …» (V177)', () => {
     await client.click('.ctx [data-cmd="refresh"]')
 
     await client.waitFor('Meldung', async () =>
-      (await client.texts('.toast .msg')).includes('Der Abgleich läuft.'),
+      (await client.texts('.toast .msg')).includes('Die Synchronisation läuft.'),
     )
     await client.waitFor('neuer Eintrag gelesen', async () =>
       (await titles()).includes('Neu vom Telefon'),

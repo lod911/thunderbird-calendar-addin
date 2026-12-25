@@ -59,6 +59,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Mit Server synchronisieren',
   'Einstellungen …',
 ]
 const meeting = () =>

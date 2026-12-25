@@ -8,6 +8,7 @@
   "areaPlan": { "message": "Planen" },
   "areaFindTime": { "message": "Zeit finden" },
   "areaToday": { "message": "Heute" },
+  "areaTodayButton": { "message": "Heute anzeigen" },
 
   "navToday": { "message": "Heute" },
   "navTodayHint": { "message": "Zu heute springen" },
@@ -49,12 +50,12 @@
   "setupProperties": { "message": "Eigenschaften …" },
   "setupRemove": { "message": "Entfernen …" },
   "setupFailed": { "message": "Thunderbirds Fenster liess sich nicht öffnen. ($1)" },
-  "setupRefresh": { "message": "Jetzt abgleichen" },
-  "setupRefreshing": { "message": "Der Abgleich läuft." },
+  "setupRefresh": { "message": "Mit Server synchronisieren" },
+  "setupRefreshing": { "message": "Die Synchronisation läuft." },
   "setupNothingToRefresh": {
-    "message": "Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server."
+    "message": "Es gibt nichts zu synchronisieren: Kein Kalender liegt auf einem Server."
   },
-  "setupRefreshFailed": { "message": "Der Abgleich liess sich nicht starten. ($1)" },
+  "setupRefreshFailed": { "message": "Die Synchronisation liess sich nicht starten. ($1)" },
   "setupOffline": { "message": "Thunderbird arbeitet offline." },
   "toastUndo": { "message": "Rückgängig" },
   "toastClose": { "message": "Meldung schliessen" },
@@ -307,6 +308,7 @@
   "settingsGroupCalendar": { "message": "Linus-Kalender" },
   "settingsGroupMail": { "message": "Linus-Mail" },
   "settingsSearch": { "message": "Einstellungen durchsuchen" },
+  "settingsSearchShort": { "message": "Suchen …" },
   "settingsSearchNone": { "message": "Dazu gibt es keine Einstellung." },
   "settingsSearchOpen": { "message": "Öffnen" },
   "settingsStartViewLast": { "message": "Letzte geöffnete Ansicht" },
@@ -438,6 +440,15 @@
   "commandNewTask": { "message": "Neue Aufgabe …" },
   "commandGoto": { "message": "Gehe zu: $1" },
   "commandSettings": { "message": "Einstellungen …" },
+  "commandsHintMail": { "message": "Mail" },
+  "commandMailReply": { "message": "Antworten" },
+  "commandMailReplyAll": { "message": "Allen antworten" },
+  "commandMailForward": { "message": "Weiterleiten" },
+  "commandMailJunk": { "message": "Spam" },
+  "commandMailDelete": { "message": "Löschen" },
+  "commandMailFailed": {
+    "message": "Das liess sich an dieser Mail nicht ausführen. Ist sie in Thunderbird noch gewählt?"
+  },
   "toastCalendarChanged": { "message": "Kalender geändert: $1" },
   "assignSection": { "message": "Zuweisen" },
   "assignButton": { "message": "Aufgabe zuweisen …" },

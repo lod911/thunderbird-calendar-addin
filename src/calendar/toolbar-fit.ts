@@ -7,10 +7,11 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
  * 1: `data-shrink="1"` zeigt nur das Symbol («Befehle»).
  * 2: auch `data-shrink="2"` (die Ansichten); die Knöpfe rücken zusammen.
  * 3: der Titel in Kurzform («21.–27.12.2026 · KW 52»).
- * 4: auch `data-shrink="4"` («Neuer Termin», «Neue Aufgabe»). Die Bereiche bleiben immer
+ * 4: auch `data-shrink="4"` («Neuer Termin», «Neue Aufgabe»); die Knopfgruppen werden schmaler.
+ * 5: auch `data-shrink="5"` («Heute» zum Springen). Die Bereiche bleiben immer
  *    ausgeschrieben; reicht auch das nicht, endet der Titel mit «…».
  */
-const LAST_LEVEL = 4
+const LAST_LEVEL = 5
 
 export function fitToolbar(header: HTMLElement): void {
   // Beim Messen gibt der Titel nicht nach; sonst sähe jede Stufe passend aus

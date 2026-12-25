@@ -26,6 +26,7 @@ import {
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
+import { runMailAction } from '../platform/mail-action'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
@@ -113,6 +114,7 @@ if (root) {
       setWide: () => {},
       grow: () => {},
       remember: () => {},
+      mailAction: () => Promise.resolve(false),
       close,
     }
     draw = () => render(<NoticeWindow {...shared()} window={noticeWindow} notice={notice} />, root)
@@ -144,6 +146,8 @@ if (root) {
         ),
       remember: (entry) =>
         void rememberRecent(entry).catch(failed('«Zuletzt verwendet» nicht gespeichert')),
+      mailAction: (action) =>
+        messageId === null ? Promise.resolve(false) : runMailAction(messageId, action),
       // «Im Kalender zeigen» muss fertig sein, bevor das Fenster verschwindet
       close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
     }

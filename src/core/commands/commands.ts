@@ -26,6 +26,21 @@ export type CommandRun =
   | { kind: 'new'; type: ItemType }
   | { kind: 'area'; area: Area }
   | { kind: 'settings' }
+  /** Thunderbirds eigener Abgleich aller Kalender auf einem Server */
+  | { kind: 'sync' }
+  /** Thunderbirds eigener Befehl an der Mail; Antworten und Weiterleiten mit Linus-Mail im Linus-Editor */
+  | { kind: 'mailAction'; action: MailAction }
+
+export const MAIL_ACTIONS = ['reply', 'replyAll', 'forward', 'junk', 'delete'] as const
+export type MailAction = (typeof MAIL_ACTIONS)[number]
+
+const MAIL_ACTION_LABELS: Record<MailAction, string> = {
+  reply: 'commandMailReply',
+  replyAll: 'commandMailReplyAll',
+  forward: 'commandMailForward',
+  junk: 'commandMailJunk',
+  delete: 'commandMailDelete',
+}
 
 export interface Command {
   id: string
@@ -71,6 +86,14 @@ function mailCommands(recents: RecentQuick[], context: DraftContext, t: Translat
     ...shownRecents(recents, context).map((action, index) => quick(action, `recent-${index}`)),
     ...(canTask ? [withPanel('task')] : []),
     ...(canEvent ? [withPanel('event')] : []),
+    ...MAIL_ACTIONS.map(
+      (action): Command => ({
+        id: `mail-${action}`,
+        label: t(MAIL_ACTION_LABELS[action]),
+        hint: t('commandsHintMail'),
+        run: { kind: 'mailAction', action },
+      }),
+    ),
   ]
 }
 
@@ -138,6 +161,7 @@ const generalCommands = (t: Translate): Command[] =>
       ['goto-plan', t('commandGoto', t('areaPlan')), { kind: 'area', area: 'plan' }],
       ['goto-find', t('commandGoto', t('areaFindTime')), { kind: 'area', area: 'findTime' }],
       ['goto-today', t('commandGoto', t('areaToday')), { kind: 'area', area: 'today' }],
+      ['sync', t('setupRefresh'), { kind: 'sync' }],
       ['settings', t('commandSettings'), { kind: 'settings' }],
     ] satisfies [string, string, CommandRun][]
   ).map(([id, label, run]) => ({ id, label, hint: '', run }))

@@ -757,6 +757,21 @@ export class CalendarClient {
     )
   }
 
+  /** Wo die Mail mit dieser Kennung liegt (Ordnername, `null`: nirgends) und ob sie als Spam gilt */
+  mailState(headerMessageId: string): Promise<{ folder: string | null; isJunk: boolean }> {
+    return this.chrome(
+      `const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      for (const folder of MailServices.accounts.localFoldersServer.rootFolder.descendants) {
+        const header = folder.msgDatabase.getMsgHdrForMessageID(arguments[0]);
+        if (header) {
+          return { folder: folder.name, isJunk: header.getStringProperty('junkscore') === '100' };
+        }
+      }
+      return { folder: null, isJunk: false };`,
+      [headerMessageId],
+    )
+  }
+
   /** Löscht die gezeigte Mail endgültig, ohne Papierkorb */
   deleteShownMail(): Promise<void> {
     return this.chrome(

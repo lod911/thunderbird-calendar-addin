@@ -56,8 +56,8 @@ export interface DraftContext {
   nowMs: number
 }
 
-const EVENT_MINUTES = 60
-const TASK_MINUTES = 30
+export const EVENT_MINUTES = 60
+export const TASK_MINUTES = 30
 const MIN_ESTIMATE_MINUTES = 5
 /** Beginn, wenn ein ganztägiger Eintrag eine Uhrzeit bekommt und der Standard «ganztägig» ist */
 const FALLBACK_START_MINUTE = 8 * 60
@@ -94,13 +94,13 @@ const EMPTY_ITEM: Item = {
   isReadOnly: false,
 }
 
-type Times = Pick<Draft, 'startMs' | 'endMs' | 'isAllDay'>
+export type Times = Pick<Draft, 'startMs' | 'endMs' | 'isAllDay'>
 
 const standardOf = (type: ItemType, { settings }: DraftContext) =>
   type === 'task' ? settings.newTaskStart : settings.newEventStart
 
 /** Der Standard der Art an einem Tag: ganztägig oder ab der eingestellten Uhrzeit */
-function standardTimes(
+export function standardTimes(
   type: ItemType,
   dayMs: number,
   context: DraftContext,

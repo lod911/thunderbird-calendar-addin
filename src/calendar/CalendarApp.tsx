@@ -32,15 +32,17 @@ import { useItemCommand } from './menu/item-command'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import { SettingsDialog } from './settings/SettingsDialog'
+import { useSetup } from './setup'
 import { TakeoverNotes } from './TakeoverNotes'
 import { TodayArea } from './today/TodayArea'
 import { useToolbarFit } from './toolbar-fit'
 import './calendar.css'
 
+/** Der Knopf des Bereichs Heute heisst «Heute anzeigen»: «Heute» daneben springt zum heutigen Tag */
 const AREA_LABELS: Record<Area, string> = {
   plan: 'areaPlan',
   findTime: 'areaFindTime',
-  today: 'areaToday',
+  today: 'areaTodayButton',
 }
 
 export interface ShellProps {
@@ -85,6 +87,7 @@ export function Toolbar({ area, onArea, children, selected = null }: ToolbarProp
   const [isSettingsShown, setSettingsShown] = useState(false)
   const [isCommandsShown, setCommandsShown] = useState(false)
   const itemCommands = useItemCommand((item) => panel.openItem(item))
+  const setUp = useSetup()
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -107,6 +110,7 @@ export function Toolbar({ area, onArea, children, selected = null }: ToolbarProp
     if (run.kind === 'new') panel.openNew(run.type)
     else if (run.kind === 'area') onArea(run.area)
     else if (run.kind === 'settings') setSettingsShown(true)
+    else if (run.kind === 'sync') setUp?.({ id: 'refresh' })
     else if (current && run.kind === 'item') itemCommands.run(current, run.command)
     else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
   }
@@ -310,7 +314,12 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
     <AreaContext.Provider value={areas}>
       <AppShell {...shell}>
         <TakeoverNotes />
-        <main class="area" data-area={area}>
+        <main
+          class="area"
+          data-area={area}
+          data-own-today={shell.settings.todayColor ? '' : undefined}
+          style={shell.settings.todayColor ? { '--today-color': shell.settings.todayColor } : {}}
+        >
           {area === 'plan' ? (
             <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />
           ) : area === 'today' ? (

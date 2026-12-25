@@ -131,7 +131,12 @@ export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, 
         <div class="ad">
           <div class="adc">
             {days.map((day) => (
-              <div key={day} data-drop="allday" data-date={isoDate(day)} />
+              <div
+                key={day}
+                class={isSameDay(day, nowMs) ? 'today' : undefined}
+                data-drop="allday"
+                data-date={isoDate(day)}
+              />
             ))}
           </div>
           <div class="lanes">

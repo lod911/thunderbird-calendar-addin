@@ -36,8 +36,10 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Mit Server synchronisieren',
   'Einstellungen …',
 ]
+const MAIL = ['Antworten', 'Allen antworten', 'Weiterleiten', 'Spam', 'Löschen']
 /** «Heute» ist Dienstag, der 12. Januar 2027 */
 const mail = (fields: Partial<MailSource> = {}): MailSource => ({
   messageId: 'offerte-17@example.com',
@@ -65,6 +67,7 @@ describe('Befehlsmenü im kleinen Fenster bei der Mail (V166, V167)', () => {
       'Aufgabe: nächste Woche, 08:00',
       'Aufgabe aus dieser Mail …',
       'Termin aus dieser Mail …',
+      ...MAIL,
       ...GENERAL,
     ])
     expect(document.activeElement).toBe(element('.pal input.q'))
@@ -182,6 +185,51 @@ describe('Befehle im kleinen Fenster ausführen (V168)', () => {
   })
 })
 
+describe('Thunderbirds eigene Befehle an der Mail (K8.6)', () => {
+  it.each([
+    ['Antworten', 'reply'],
+    ['Allen antworten', 'replyAll'],
+    ['Weiterleiten', 'forward'],
+    ['Spam', 'junk'],
+    ['Löschen', 'delete'],
+  ])('«%s» läuft an der Mail, und das Fenster schliesst', async (label, action) => {
+    app = await inWindow()
+
+    await run(label)
+
+    expect(app.win.mailActions).toEqual([action])
+    expect(app.win.closed).toBe(1)
+    expect(app.win.commands).toEqual([])
+  })
+
+  it('sagt es, wenn die Mail in Thunderbird nicht mehr gewählt ist, und bleibt offen', async () => {
+    app = await inWindow()
+    app.win.mailActionDone = false
+
+    await run('Löschen')
+
+    expect(app.text('.failed .emp')).toBe(
+      'Das liess sich an dieser Mail nicht ausführen. Ist sie in Thunderbird noch gewählt?',
+    )
+    expect(app.win.closed).toBe(0)
+  })
+
+  it('ohne Mail gibt es diese Befehle nicht', async () => {
+    app = await inWindow(null)
+
+    expect(options()).toEqual(GENERAL)
+  })
+
+  it('«Mit Server synchronisieren» geht an den Kalender-Tab', async () => {
+    app = await inWindow()
+
+    await run('Mit Server synchronisieren')
+
+    expect(app.win.commands).toEqual([{ kind: 'sync' }])
+    expect(app.win.closed).toBe(1)
+  })
+})
+
 describe('Befehl kommt im Kalender-Tab an (V166, V168)', () => {
   it('öffnet das Befehlsmenü, wenn das Kürzel ausserhalb der Seite gedrückt wurde', async () => {
     app = await renderApp()
@@ -214,6 +262,15 @@ describe('Befehl kommt im Kalender-Tab an (V166, V168)', () => {
     await app.command({ kind: 'settings' })
 
     expect(app.$('.setd')).not.toBeNull()
+  })
+
+  it('synchronisiert mit dem Server und meldet, dass es läuft', async () => {
+    app = await renderApp({ refreshed: 2 })
+
+    await app.command({ kind: 'sync' })
+
+    expect(app.setUps).toEqual([{ id: 'refresh' }])
+    expect(app.text('.toast .msg')).toBe('Die Synchronisation läuft.')
   })
 
   it('führt den Befehl einmal aus, nicht bei jedem Wechsel des Bereichs erneut', async () => {
