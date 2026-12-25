@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Termine und Aufgaben lassen sich duplizieren: im Rechtsklick-Menü, im Befehlsmenü und mit dem Knopf «Duplizieren» unten im Feld. Das Duplikat steht unverändert im Feld und wird erst mit «Speichern» angelegt.",
+      "«Löschen» steht neu auch im Rechtsklick-Menü eines Eintrags und im Befehlsmenü.",
+      "Dialoge lassen sich verschieben: an der Überschrift ziehen. Das gilt für die Einstellungen, das Overlay «Wann?», das Befehlsmenü und alle Rückfragen.",
+      "Die Suche in den Einstellungen hebt die gefundenen Stellen blau und fett hervor.",
+      "Farbe für heute: Die Deckkraft ist einstellbar (10 bis 100 %), die Farbe liegt neu auch auf dem Kopf des Tages in der Woche, und «Heute anzeigen» leuchtet in dieser Farbe auf statt in Blau.",
+      "Berichtigt: Der Knopf, der zum heutigen Tag springt, heisst «Heute anzeigen»; der Bereich mit dem Tagesüberblick heisst wieder «Heute».",
+      "Overlay «Wann?»: Der gelbe Hinweis ist weg. Umschalt und Mausrad blättern im Overlay statt im Kalender dahinter.",
+      "In der Mail heisst der Knopf neu «Termin / Aufgabe»; sein Pfeil hat eigenen Platz und liegt nicht mehr auf der Schrift.",
+      "Die Lasche des Kalender-Tabs zeigt das farbige Symbol von Linus-Kalender."
+    ]
+  },
+  {
     "version": "1.1.0",
     "date": "2026-12-25",
     "changes": [
