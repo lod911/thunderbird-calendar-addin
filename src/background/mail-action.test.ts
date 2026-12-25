@@ -31,7 +31,7 @@ function fakeApi({ displayed = 42 as number | null, remembered = null as number 
   return { api, log }
 }
 
-describe('Knopf «Aufgabe / Termin» bei der Mail (V134)', () => {
+describe('Knopf «Termin / Aufgabe» bei der Mail (V134)', () => {
   it('hängt die zwei Zeilen «Aufgabe» und «Termin» ans Menü des Knopfs', async () => {
     const calls: unknown[][] = []
     const menus = {

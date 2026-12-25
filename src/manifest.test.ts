@@ -55,10 +55,13 @@ describe('manifest.json', () => {
     expect(manifest.host_permissions).toBeUndefined()
   })
 
-  it('zeigt bei der Mail einen Knopf «Aufgabe / Termin» mit Menü (V134)', () => {
+  it('zeigt bei der Mail einen Knopf «Termin / Aufgabe» mit Menü (V134, K9.9)', () => {
+    // Die Beschriftung endet mit einem breiten Leerzeichen: Platz für den Pfeil des Menüs
+    expect(messages.mailActionTitle?.message).toBe('Termin / Aufgabe')
+    expect(messages.mailActionLabel?.message).toBe('Termin / Aufgabe\u2003')
     expect(manifest.message_display_action).toEqual({
       default_title: '__MSG_mailActionTitle__',
-      default_label: '__MSG_mailActionTitle__',
+      default_label: '__MSG_mailActionLabel__',
       default_icon: 'assets/icon.svg',
       type: 'menu',
     })

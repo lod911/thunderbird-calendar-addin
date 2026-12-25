@@ -229,7 +229,7 @@ describe('Unlesbares winmail.dat (V150)', () => {
     await client.waitFor('Zeile zu winmail.dat', async () => (await client.cardTexts('.quiet'))[0])
 
     expect(await client.cardTexts('.quiet')).toEqual([
-      'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein.',
+      'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Termin / Aufgabe» von Hand ein.',
     ])
     expect(await client.cardTexts('.inv')).toEqual([])
     expect(await client.cardTexts('button')).toEqual([])

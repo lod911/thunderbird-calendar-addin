@@ -68,11 +68,19 @@ afterAll(async () => {
 })
 
 describe('Aufgabe und Termin aus der Mail im echten Thunderbird', () => {
-  it('zeigt bei der Mail den Knopf «Aufgabe / Termin» mit den zwei Zeilen und «Befehle …»', async () => {
-    expect(await client.mailAction()).toEqual({
-      label: 'Aufgabe / Termin',
-      items: ['Aufgabe', 'Termin', 'Befehle …'],
-    })
+  it('zeigt bei der Mail den Knopf «Termin / Aufgabe» mit den zwei Zeilen und «Befehle …»', async () => {
+    const { label, items } = await client.mailAction()
+    expect(label.trimEnd()).toBe('Termin / Aufgabe')
+    expect(items).toEqual(['Aufgabe', 'Termin', 'Befehle …'])
+  })
+
+  // Unter Windows lag der Pfeil des Menüs auf den letzten Buchstaben der Beschriftung
+  it('lässt zwischen der Beschriftung und dem Pfeil des Menüs Platz (K9.9)', async () => {
+    const layout = await client.mailActionLayout()
+    expect(layout.tooltip).toBe('Termin / Aufgabe')
+    expect(layout.label).toBe('Termin / Aufgabe\u2003')
+    // Thunderbird 162 zeichnet den Pfeil in die letzten 18 Pixel; davor bleibt eine Lücke
+    expect(layout.roomPx).toBeGreaterThanOrEqual(30)
   })
 
   it('öffnet für «Termin» ein kleines Fenster mit dem vorausgefüllten Feld', async () => {

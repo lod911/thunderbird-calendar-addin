@@ -217,7 +217,7 @@ describe('Einladungskarte in der Mail (V145)', () => {
 
 describe('Unlesbares winmail.dat (V150)', () => {
   const notice =
-    'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein.'
+    'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Termin / Aufgabe» von Hand ein.'
 
   it('zeigt statt der Karte eine ruhige Zeile', async () => {
     document.body.innerHTML = '<p>Text der Mail</p>'

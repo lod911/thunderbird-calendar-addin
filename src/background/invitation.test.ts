@@ -418,7 +418,7 @@ describe('Einladung in winmail.dat (V43, V149, V150)', () => {
       card: null,
       problem: '',
       notice:
-        'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein.',
+        'winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Termin / Aufgabe» von Hand ein.',
     })
     // Ein Wunsch der Karte zu einer solchen Mail führt nichts aus
     expect(await answerCard(api, { type: 'cardApply', messageId: 7 }, 3)).toEqual({

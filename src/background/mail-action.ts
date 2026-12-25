@@ -1,4 +1,4 @@
-// Der Knopf «Aufgabe / Termin» bei der Mail (V134) und das kleine Fenster, das er öffnet (V135).
+// Der Knopf «Termin / Aufgabe» bei der Mail (V134) und das kleine Fenster, das er öffnet (V135).
 import type { ItemType } from '../core/calendar/types'
 import { type MailRequest, mailRequestQuery } from '../core/mail/request'
 import { CALENDAR_PAGE } from './calendar-space'

@@ -427,7 +427,8 @@
   "findReasonPast": { "message": "vergangen" },
   "findReasonPastQuoted": { "message": "vergangen, aus zitierter Mail" },
 
-  "mailActionTitle": { "message": "Aufgabe / Termin" },
+  "mailActionTitle": { "message": "Termin / Aufgabe" },
+  "mailActionLabel": { "message": "Termin / Aufgabe\u2003" },
   "mailActionTask": { "message": "Aufgabe" },
   "mailActionEvent": { "message": "Termin" },
   "mailNoSubject": { "message": "(ohne Betreff)" },
@@ -641,7 +642,7 @@
     "message": "Diese Einladung wiederholt sich. Linus-Kalender trägt nur den ersten Termin ein."
   },
   "cardWinmailUnreadable": {
-    "message": "winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein."
+    "message": "winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Termin / Aufgabe» von Hand ein."
   },
   "cardWinmailPlain": {
     "message": "winmail.dat enthält keine Einladung und keine Dateien, nur die Gestaltung des Texts aus Outlook."

@@ -17,7 +17,7 @@ describe('Wunsch «Befehlsmenü» ans Fenster bei der Mail (V166)', () => {
     expect(parseCommandsRequest(query)).toEqual({ messageId: null })
   })
 
-  it('ist kein Wunsch «Aufgabe / Termin», und umgekehrt', () => {
+  it('ist kein Wunsch «Termin / Aufgabe», und umgekehrt', () => {
     expect(parseCommandsRequest('?mail=42&type=task')).toBeNull()
     expect(parseCommandsRequest('')).toBeNull()
     expect(parseMailRequest('?mail=42&commands=1')).toBeNull()

@@ -801,6 +801,36 @@ export class CalendarClient {
     )
   }
 
+  /** Wie der Knopf bei der Mail gezeichnet ist: Beschriftung, Hinweis und der Platz für den Pfeil */
+  mailActionLayout(): Promise<{
+    label: string
+    tooltip: string
+    /** Platz vom letzten Buchstaben bis zum Rand des Knopfs, in Pixeln; dort steht der Pfeil des Menüs */
+    roomPx: number
+  }> {
+    return this.chrome(
+      `${PRELUDE}
+      const about = tabmail().currentAbout3Pane.messageBrowser.contentWindow;
+      const button = about.document.getElementById(${JSON.stringify(MAIL_BUTTON)});
+      const text = button.querySelector('.toolbarbutton-text');
+      // Die Breite der Beschriftung ohne den Leerraum am Ende
+      const probe = about.document.createElement('span');
+      probe.textContent = button.label.trimEnd();
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' +
+        about.getComputedStyle(text).font;
+      about.document.body.append(probe);
+      const inkPx = probe.getBoundingClientRect().width;
+      probe.remove();
+      const box = text.getBoundingClientRect();
+      const start = box.left + Number.parseFloat(about.getComputedStyle(text).paddingInlineStart);
+      return {
+        label: button.label,
+        tooltip: button.getAttribute('tooltiptext') ?? '',
+        roomPx: Math.round(button.getBoundingClientRect().right - (start + inkPx)),
+      };`,
+    )
+  }
+
   /** Öffnet das Menü des Knopfs bei der Mail und wählt die Zeile; wartet auf das Fenster */
   async chooseMailAction(label: string): Promise<void> {
     await this.chrome(
