@@ -6,6 +6,9 @@ import {
   ATT,
   Bytes,
   latin1,
+  PT,
+  prop,
+  propBlock,
   type TnefAttribute,
   type TnefParts,
   writeAttribute,
@@ -51,6 +54,29 @@ export const attachment = (name: string, size: number): LooseAttribute[] => [
   { level: 2, id: ATT.attachRendData, data: new Uint8Array(14) },
   { level: 2, id: ATT.attachTitle, data: latin1(`${name}\0`) },
   { level: 2, id: ATT.attachData, data: new Uint8Array(size).fill(0x41) },
+]
+
+/**
+ * Eine Datei im `winmail.dat`, wie Outlook sie anhängt: mit ihren Angaben. `hidden`: ein Bild im
+ * Text. Ein leerer `name` lässt den langen Namen weg.
+ */
+export const fileAttachment = (
+  name: string,
+  { short, display, hidden = false }: { short?: string; display?: string; hidden?: boolean } = {},
+): LooseAttribute[] => [
+  { level: 2, id: ATT.attachRendData, data: new Uint8Array(14) },
+  { level: 2, id: ATT.attachData, data: new Uint8Array(32).fill(0x41) },
+  {
+    level: 2,
+    id: ATT.attachment,
+    data: propBlock([
+      prop(PT.long, 0x3705, 1),
+      ...(name ? [prop(PT.unicode, 0x3707, name)] : []),
+      ...(short ? [prop(PT.string8, 0x3704, short)] : []),
+      ...(display ? [prop(PT.unicode, 0x3001, display)] : []),
+      ...(hidden ? [prop(PT.flag, 0x7ffe, true)] : []),
+    ]),
+  },
 ]
 
 const GLOBAL_ID_START = [

@@ -1,6 +1,7 @@
 // Macht aus einem gelesenen `winmail.dat` eine Einladung und schreibt sie als Kalendertext, damit
 // sie denselben Weg geht wie jede andere (V146, V149). Reine Logik; wirft nichts nach aussen.
 import { dayStamp, escaped, icsText, isControl, utcStamp } from '../ics/lines'
+import { containedFiles } from './contents'
 import { rtfToText, unpackRtf } from './rtf'
 import {
   bytesOf,
@@ -55,8 +56,8 @@ export interface TnefInvitation {
 
 export type TnefResult =
   | { kind: 'invitation'; invitation: TnefInvitation }
-  /** Ein `winmail.dat` ohne Einladung */
-  | { kind: 'none' }
+  /** Ein `winmail.dat` ohne Einladung; `files`: die Namen der Dateien darin */
+  | { kind: 'none'; files: string[] }
   | { kind: 'unreadable' }
 
 const APPOINTMENT = '00062002-0000-0000-c000-000000000046'
@@ -254,7 +255,9 @@ export function tnefInvitation(bytes: Uint8Array, mail: MailFacts): TnefResult {
   const kind = KINDS[file.messageClass.trim().toLowerCase()]
   if (!kind) {
     // Bricht die Datei vor der Art der Nachricht ab, kann es eine Einladung gewesen sein
-    return file.isTruncated && !file.messageClass ? { kind: 'unreadable' } : { kind: 'none' }
+    return file.isTruncated && !file.messageClass
+      ? { kind: 'unreadable' }
+      : { kind: 'none', files: containedFiles(file) }
   }
   const { props } = file
   const startMs = validTime(timeOf(props, KEY.start)) ?? validTime(timeOf(props, KEY.startDate))

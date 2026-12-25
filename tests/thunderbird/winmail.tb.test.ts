@@ -6,6 +6,7 @@ import { ics, icsEvent } from '../support/ics'
 import { bytesAttachment } from '../support/mail-source'
 import {
   APPOINTMENT,
+  fileAttachment,
   globalObjectId,
   MEETING,
   named,
@@ -109,6 +110,19 @@ beforeAll(async () => {
     'Nur formatiert',
     tnefFile({ messageClass: 'IPM.Note', props: [prop(PT.unicode, 0x0037, 'Nur formatiert')] }),
   )
+  await deliver(
+    'Unterlagen',
+    tnefFile({
+      messageClass: 'IPM.Microsoft Mail.Note',
+      props: [prop(PT.unicode, 0x0037, 'Unterlagen')],
+      extra: [
+        ...fileAttachment('Protokoll 2026.pdf', { short: 'PROTOK~1.PDF' }),
+        ...fileAttachment('Bilanz.pdf'),
+        ...fileAttachment('Traktanden.pdf'),
+        ...fileAttachment('logo.png', { hidden: true }),
+      ],
+    }),
+  )
   await client.openCalendarTab()
   await client.waitForElements('.tb')
 })
@@ -178,12 +192,34 @@ describe('Einladung aus winmail.dat (V43, V149)', () => {
     ])
     await client.screenshot('winmail-wiederholung.png')
   })
+})
 
-  it('zeigt bei einem winmail.dat ohne Einladung nichts', async () => {
+describe('winmail.dat ohne Einladung (K8.10)', () => {
+  const quietLine = async () => {
+    await client.waitFor('Zeile zu winmail.dat', async () => (await client.cardTexts('.quiet'))[0])
+    return client.cardTexts('.quiet')
+  }
+
+  it('sagt, dass nur die Gestaltung des Texts darin steckt', async () => {
     await client.showMail('Nur formatiert')
-    await new Promise((resolve) => setTimeout(resolve, 1500))
 
-    expect(await client.hasCard()).toBe(false)
+    expect(await quietLine()).toEqual([
+      'winmail.dat enthält keine Einladung und keine Dateien, nur die Gestaltung des Texts aus Outlook.',
+    ])
+    expect(await client.cardTexts('.inv')).toEqual([])
+    expect(await client.cardTexts('button')).toEqual([])
+  })
+
+  it('nennt die Dateien, die Outlook hineingepackt hat', async () => {
+    await client.showMail('Unterlagen')
+
+    expect(await quietLine()).toEqual([
+      'winmail.dat enthält keine Einladung, aber 3 Dateien: «Protokoll 2026.pdf», «Bilanz.pdf», «Traktanden.pdf». Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»).',
+    ])
+    expect(await client.cardTexts('.inv')).toEqual([])
+    expect(await client.cardTexts('button')).toEqual([])
+    expect(await client.cardTexts('[role="alert"]')).toEqual([])
+    await client.screenshot('winmail-dateien.png')
   })
 })
 

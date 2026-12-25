@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   APPOINTMENT,
   ATT,
+  fileAttachment,
   globalObjectId,
   MEETING,
   named,
@@ -102,11 +103,13 @@ describe('Einladung aus winmail.dat (V149)', () => {
     expect(read({ props }).method).toBe('REQUEST')
   })
 
-  it('zeigt bei einem winmail.dat ohne Einladung nichts', () => {
+  it('findet in einem winmail.dat ohne Einladung keine und nennt die Dateien darin', () => {
     const note = tnefFile({ messageClass: 'IPM.Note', props: [prop(PT.unicode, 0x0037, 'Hallo')] })
+    const files = tnefFile({ messageClass: 'IPM.Note', extra: fileAttachment('Bilanz.pdf') })
 
-    expect(tnefInvitation(note, mail)).toEqual({ kind: 'none' })
-    expect(tnefInvitation(tnefFile({}), mail)).toEqual({ kind: 'none' })
+    expect(tnefInvitation(note, mail)).toEqual({ kind: 'none', files: [] })
+    expect(tnefInvitation(tnefFile({}), mail)).toEqual({ kind: 'none', files: [] })
+    expect(tnefInvitation(files, mail)).toEqual({ kind: 'none', files: ['Bilanz.pdf'] })
   })
 
   it('nimmt Beginn und Ende sonst aus den allgemeinen Angaben oder der Dauer', () => {

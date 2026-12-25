@@ -11,6 +11,8 @@ export type MapiProps = Map<string, MapiValue | MapiValue[]>
 export interface TnefAttachment {
   props: MapiProps
   embedded: TnefFile | null
+  /** Der Name aus der eigenen Zeile des Anhangs; leer, wenn sie fehlt */
+  title: string
 }
 
 export interface TnefFile {
@@ -81,6 +83,7 @@ const ATT_PROPS = 0x0006_9003
 const ATT_RECIPIENTS = 0x0006_9004
 const ATT_ATTACH_REND = 0x0006_9002
 const ATT_ATTACHMENT = 0x0006_9005
+const ATT_ATTACH_TITLE = 0x0001_8010
 const PR_MESSAGE_CLASS = 0x001a
 const PR_ATTACH_DATA_OBJECT = 0x3701
 /** Kennung «Nachricht» (IID_IMessage): So beginnt eine eingebettete Nachricht */
@@ -256,8 +259,13 @@ function readNested(bytes: Uint8Array, depth: number): TnefFile | null {
       reader.u16()
       if (level === 2) {
         // Jeder Anhang beginnt mit dieser Zeile; seine Daten werden nicht ausgepackt
-        if (id === ATT_ATTACH_REND) file.attachments.push({ props: new Map(), embedded: null })
+        if (id === ATT_ATTACH_REND) {
+          file.attachments.push({ props: new Map(), embedded: null, title: '' })
+        }
         const current = file.attachments.at(-1)
+        if (id === ATT_ATTACH_TITLE && current) {
+          current.title = untilNull(decodeBytes(data, file.codepage))
+        }
         if (id === ATT_ATTACHMENT && current) {
           guarded(() => readBlock(new Reader(data), file.codepage, current.props))
           current.embedded = embeddedIn(current.props, depth)

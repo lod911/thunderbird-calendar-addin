@@ -16,6 +16,7 @@ import { senderName } from '../core/mail/excerpt'
 import type { Settings } from '../core/settings/settings'
 import { MINUTE_MS, startOfDay } from '../core/time/days'
 import { addDays } from '../core/time/week'
+import { winmailNote } from '../core/tnef/contents'
 import { tnefIcs, tnefInvitation } from '../core/tnef/invitation'
 
 export interface DisplayedMail {
@@ -105,10 +106,13 @@ export type MailSource =
   | { kind: 'invitation'; ics: string; winmail: { isRecurring: boolean } | null }
   /** Ein `winmail.dat`, das sich nicht lesen liess (V150) */
   | { kind: 'unreadable' }
+  /** Ein `winmail.dat` ohne Einladung; `files`: die Namen der Dateien darin (K8.10) */
+  | { kind: 'plain'; files: string[] }
 
 /**
  * Die Einladung der Mail: der Kalenderteil im Text, sonst ein Anhang mit Kalenderdaten, sonst
- * ein `winmail.dat`; `null`, wenn sie keine hat.
+ * ein `winmail.dat`; `null`, wenn sie keine hat. Ein `winmail.dat` ohne Einladung meldet sich
+ * als `plain`, wenn sich sonst keine Einladung findet.
  */
 export async function findSource(
   api: InvitationApi,
@@ -127,6 +131,7 @@ export async function findSource(
       return { kind: 'invitation', ics: text, winmail: null }
     }
   }
+  let plain: MailSource | null = null
   for (const file of files.filter(isWinmailFile)) {
     const read = tnefInvitation(await api.attachmentBytes(mail.id, file.partName), {
       subject: mail.subject,
@@ -139,8 +144,9 @@ export async function findSource(
       const { isRecurring } = read.invitation
       return { kind: 'invitation', ics: tnefIcs(read.invitation), winmail: { isRecurring } }
     }
+    plain ??= { kind: 'plain', files: read.files }
   }
-  return null
+  return plain
 }
 
 async function buildCard(
@@ -230,10 +236,11 @@ async function reply(
   if (!mail || (request.type !== 'card' && request.messageId !== mail.id)) return NO_CARD
   const source = await findSource(api, mail)
   if (!source) return NO_CARD
-  if (source.kind === 'unreadable') {
-    return request.type === 'card'
-      ? { ...NO_CARD, notice: api.t('cardWinmailUnreadable') }
-      : NO_CARD
+  if (source.kind === 'unreadable' || source.kind === 'plain') {
+    if (request.type !== 'card') return NO_CARD
+    const notice =
+      source.kind === 'plain' ? winmailNote(source.files, api.t) : api.t('cardWinmailUnreadable')
+    return { ...NO_CARD, notice }
   }
   if (request.type === 'card') {
     // Kalenderdaten, die Thunderbird nicht als Einladung liest, bekommen keine Karte

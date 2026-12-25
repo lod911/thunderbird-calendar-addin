@@ -662,6 +662,19 @@
   "cardWinmailUnreadable": {
     "message": "winmail.dat liess sich nicht lesen. Ist es eine Einladung, trägst du sie über «Aufgabe / Termin» von Hand ein."
   },
+  "cardWinmailPlain": {
+    "message": "winmail.dat enthält keine Einladung und keine Dateien, nur die Gestaltung des Texts aus Outlook."
+  },
+  "cardWinmailFile": {
+    "message": "winmail.dat enthält keine Einladung, aber eine Datei: $1. Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnlichen Anhang zu schicken (in Outlook: Format «HTML» statt «Rich-Text»)."
+  },
+  "cardWinmailFiles": {
+    "message": "winmail.dat enthält keine Einladung, aber $1 Dateien: $2. Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»)."
+  },
+  "cardWinmailMore": {
+    "message": "und $1 weitere"
+  },
+  "cardWinmailUnnamed": { "message": "eine Datei ohne Namen" },
   "cardEnterIn": { "message": "Eintragen in" },
   "cardCalendar": { "message": "Kalender" },
   "cardAccept": { "message": "Zusagen" },

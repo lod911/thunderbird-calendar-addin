@@ -119,10 +119,29 @@ describe('winmail.dat lesen: der Behälter (MS-OXTNEF)', () => {
     expect(file?.attributes.has(ATT.subject)).toBe(true)
   })
 
-  it('führt Anhänge ohne eigene Angaben als leere Einträge', () => {
+  it('führt Anhänge ohne eigene Angaben mit dem Titel ihrer Zeile', () => {
     const file = readTnef(tnefFile({ extra: attachment('bild.png', 10) }))
 
-    expect(file?.attachments).toEqual([{ props: new Map(), embedded: null }])
+    expect(file?.attachments).toEqual([{ props: new Map(), embedded: null, title: 'bild.png' }])
+  })
+
+  it('liest den Titel eines Anhangs im Zeichensatz der Datei', () => {
+    const file = readTnef(
+      tnefFile({
+        codepage: 1252,
+        extra: [
+          { level: 2, id: ATT.attachRendData, data: new Uint8Array(14) },
+          // «Grüsse.txt» in Windows-1252
+          {
+            level: 2,
+            id: ATT.attachTitle,
+            data: [0x47, 0x72, 0xfc, 0x73, 0x73, 0x65, 0x2e, 0x74, 0x78, 0x74, 0],
+          },
+        ],
+      }),
+    )
+
+    expect(file?.attachments[0]?.title).toBe('Grüsse.txt')
   })
 
   it('liest eine eingebettete Nachricht aus einem Anhang', () => {

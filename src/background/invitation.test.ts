@@ -3,6 +3,7 @@ import { calendar, item } from '../../tests/support/items'
 import { t } from '../../tests/support/texts'
 import {
   APPOINTMENT,
+  fileAttachment,
   globalObjectId,
   MEETING,
   named,
@@ -68,6 +69,8 @@ interface Fake {
   files?: { name: string; contentType: string; partName: string; size: number }[]
   fileText?: string
   fileBytes?: Uint8Array
+  /** Je Teil der Mail ein eigener Inhalt; sonst gilt `fileBytes` */
+  bytesByPart?: Record<string, Uint8Array>
   read?: Invitation | Error
   answer?: { isSent: boolean; reason?: string } | Error
 }
@@ -91,7 +94,7 @@ function fakeApi(fake: Fake = {}) {
     },
     attachmentBytes: async (messageId, partName) => {
       log.push(['attachmentBytes', messageId, partName])
-      return fake.fileBytes ?? new Uint8Array()
+      return fake.bytesByPart?.[partName] ?? fake.fileBytes ?? new Uint8Array()
     },
     readInvitation: async (messageId, ics) => {
       log.push(['readInvitation', messageId, ics])
@@ -315,18 +318,60 @@ describe('Einladung in winmail.dat (V43, V149, V150)', () => {
     expect(await findSource(api, MAIL)).toMatchObject({ winmail: { isRecurring: true } })
   })
 
-  it('zeigt bei einem winmail.dat ohne Einladung nichts und lädt kein übergrosses', async () => {
+  it('sagt bei einem winmail.dat ohne Einladung, was darin steckt (K8.10)', async () => {
     const note = winmail({ fileBytes: tnefFile({ messageClass: 'IPM.Note' }) })
-    const huge = winmail({ size: 5_000_001 })
+    const files = winmail({
+      fileBytes: tnefFile({
+        messageClass: 'IPM.Microsoft Mail.Note',
+        extra: [...fileAttachment('Protokoll.pdf'), ...fileAttachment('Bilanz.pdf')],
+      }),
+    })
 
-    expect(await findSource(note.api, MAIL)).toBeNull()
+    expect(await findSource(note.api, MAIL)).toEqual({ kind: 'plain', files: [] })
     expect(await answerCard(note.api, { type: 'card' }, 3)).toEqual({
+      card: null,
+      problem: '',
+      notice:
+        'winmail.dat enthält keine Einladung und keine Dateien, nur die Gestaltung des Texts aus Outlook.',
+    })
+    expect(await findSource(files.api, MAIL)).toEqual({
+      kind: 'plain',
+      files: ['Protokoll.pdf', 'Bilanz.pdf'],
+    })
+    expect(await answerCard(files.api, { type: 'card' }, 3)).toEqual({
+      card: null,
+      problem: '',
+      notice:
+        'winmail.dat enthält keine Einladung, aber 2 Dateien: «Protokoll.pdf», «Bilanz.pdf». Thunderbird kann sie nicht öffnen. Bitte den Absender, sie als gewöhnliche Anhänge zu schicken (in Outlook: Format «HTML» statt «Rich-Text»).',
+    })
+    // Ein Wunsch der Karte zu einer solchen Mail führt nichts aus
+    expect(await answerCard(files.api, { type: 'cardApply', messageId: 7 }, 3)).toEqual({
       card: null,
       problem: '',
       notice: '',
     })
+  })
+
+  it('lädt kein übergrosses winmail.dat und schweigt dazu', async () => {
+    const huge = winmail({ size: 5_000_001 })
+
     expect(await findSource(huge.api, MAIL)).toBeNull()
     expect(huge.called('attachmentBytes')).toEqual([])
+  })
+
+  it('zieht eine Einladung im zweiten winmail.dat dem Hinweis zum ersten vor', async () => {
+    const both = winmail({
+      files: [
+        { ...WINMAIL, partName: '1.2', size: 900 },
+        { ...WINMAIL, partName: '1.3', size: 900 },
+      ],
+      bytesByPart: {
+        '1.2': tnefFile({ messageClass: 'IPM.Note', extra: fileAttachment('a.pdf') }),
+        '1.3': winmailBytes(),
+      },
+    })
+
+    expect(await findSource(both.api, MAIL)).toMatchObject({ kind: 'invitation' })
   })
 
   it('zeigt die Karte mit dem Vermerk zur Herkunft', async () => {
