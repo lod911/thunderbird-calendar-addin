@@ -407,6 +407,38 @@
   "commandGoto": { "message": "Gehe zu: $1" },
   "commandSettings": { "message": "Einstellungen …" },
   "toastCalendarChanged": { "message": "Kalender geändert: $1" },
+  "assignSection": { "message": "Zuweisen" },
+  "assignButton": { "message": "Aufgabe zuweisen …" },
+  "assignSaveFirst": { "message": "Bitte zuerst speichern, dann zuweisen." },
+  "assignTitle": { "message": "Aufgabe zuweisen" },
+  "assignTo": { "message": "An (E-Mail, mit Komma getrennt)" },
+  "assignForm": { "message": "Form" },
+  "assignFormIcs": { "message": "Lesbare Mail mit der Aufgabe als Datei" },
+  "assignFormOutlook": {
+    "message": "Aufgabenanfrage im Outlook-Format (nicht an Outlook geprüft)"
+  },
+  "assignOpen": { "message": "Mail öffnen" },
+  "assignEmpty": { "message": "Bitte mindestens eine Adresse eingeben." },
+  "assignInvalid": { "message": "Keine gültige Adresse: $1" },
+  "assignRepeatLost": {
+    "message": "Die Wiederholung dieser Aufgabe hat eine eigene Regel; sie steht nicht in der Datei."
+  },
+  "assignRepeatLostOutlook": {
+    "message": "Die Wiederholung steht nicht in der Aufgabenanfrage."
+  },
+  "assignSubject": { "message": "Aufgabe: $1" },
+  "assignTextTitle": { "message": "Titel: $1" },
+  "assignTextDue": { "message": "Fällig: $1" },
+  "assignTextRepeat": { "message": "Wiederholung: $1" },
+  "assignFileName": { "message": "Aufgabe.ics" },
+  "mailAssignFailed": { "message": "Die Mail liess sich nicht öffnen. ($1)" },
+  "mailNoSenderAssign": {
+    "message": "Zum Zuweisen braucht es ein Mailkonto mit Absenderadresse."
+  },
+  "waitingShort": { "message": "wartet auf $1" },
+  "waitingSince": { "message": "Wartet auf $1 seit $2." },
+  "waitingAnswered": { "message": "Antwort erhalten" },
+  "toastAnswered": { "message": "Antwort erhalten: $1" },
   "mailLoading": { "message": "Mail wird gelesen …" },
   "mailUnreadable": { "message": "Die Mail liess sich nicht lesen. ($1)" },
   "mailFindsTitle": { "message": "Im Mailtext gefunden (Vorschlag, bitte prüfen)" },

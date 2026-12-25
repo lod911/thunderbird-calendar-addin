@@ -1,17 +1,25 @@
 // Leser für `winmail.dat` (TNEF), nach der öffentlichen Beschreibung des Formats (MS-OXTNEF).
 // Reine Logik, ohne Paket (V43, V149): liest nie über das Ende der Datei, endet bei jedem Inhalt
-// und wirft nichts nach aussen. Anhänge in der Datei werden übersprungen, nicht ausgepackt.
+// und wirft nichts nach aussen. Die Daten von Anhängen werden übersprungen, nicht ausgepackt;
+// gelesen werden nur ihre Angaben und eine darin eingebettete Nachricht.
 import { decodeBytes, decodeUtf16 } from './codepage'
 
 export type MapiValue = number | boolean | string | Uint8Array
 /** Die Angaben eines Blocks; mehrfache Werte als Liste */
 export type MapiProps = Map<string, MapiValue | MapiValue[]>
 
+export interface TnefAttachment {
+  props: MapiProps
+  embedded: TnefFile | null
+}
+
 export interface TnefFile {
   /** Art der Nachricht, z. B. `IPM.Microsoft Schedule.MtgReq`; leer, wenn sie fehlt */
   messageClass: string
   props: MapiProps
   recipients: MapiProps[]
+  /** Je Anhang seine Angaben und, wenn er eine ganze Nachricht enthält, diese */
+  attachments: TnefAttachment[]
   /** Zeichensatz für Texte ohne Unicode (Windows-Nummer) */
   codepage: number
   /** Die Zeilen der Nachricht, roh; Zeilen von Anhängen fehlen */
@@ -71,7 +79,14 @@ const ATT_MESSAGE_CLASS = 0x0007_8008
 const ATT_CODEPAGE = 0x0006_9007
 const ATT_PROPS = 0x0006_9003
 const ATT_RECIPIENTS = 0x0006_9004
+const ATT_ATTACH_REND = 0x0006_9002
+const ATT_ATTACHMENT = 0x0006_9005
 const PR_MESSAGE_CLASS = 0x001a
+const PR_ATTACH_DATA_OBJECT = 0x3701
+/** Kennung «Nachricht» (IID_IMessage): So beginnt eine eingebettete Nachricht */
+const MESSAGE_IID = '00020307-0000-0000-c000-000000000046'
+/** So tief folgt der Leser eingebetteten Nachrichten; tiefer liegt nichts, was er braucht */
+const MAX_DEPTH = 3
 
 const PT_SHORT = 0x0002
 const PT_LONG = 0x0003
@@ -195,12 +210,23 @@ function readBlock(reader: Reader, codepage: number, props: MapiProps): void {
  * Liest die Datei. Liefert `null`, wenn sie nicht mit der Kennung von `winmail.dat` beginnt.
  * Eine abgeschnittene oder verfälschte Datei liefert, was bis dahin lesbar war.
  */
-export function readTnef(bytes: Uint8Array): TnefFile | null {
+export const readTnef = (bytes: Uint8Array): TnefFile | null => readNested(bytes, 0)
+
+/** Die eingebettete Nachricht eines Anhangs; `null`, wenn er keine enthält oder zu tief liegt */
+function embeddedIn(props: MapiProps, depth: number): TnefFile | null {
+  const object = bytesOf(props, propKey(PR_ATTACH_DATA_OBJECT))
+  if (!object || depth >= MAX_DEPTH || object.length <= 16) return null
+  if (guidText(object.subarray(0, 16)) !== MESSAGE_IID) return null
+  return readNested(object.subarray(16), depth + 1)
+}
+
+function readNested(bytes: Uint8Array, depth: number): TnefFile | null {
   const reader = new Reader(bytes)
   const file: TnefFile = {
     messageClass: '',
     props: new Map(),
     recipients: [],
+    attachments: [],
     codepage: 1252,
     attributes: new Map(),
     isTruncated: false,
@@ -228,7 +254,16 @@ export function readTnef(bytes: Uint8Array): TnefFile | null {
       const data = reader.take(length)
       // Die Prüfsumme wird nicht geprüft: Manche Programme schreiben sie falsch
       reader.u16()
-      if (level === 2) continue
+      if (level === 2) {
+        // Jeder Anhang beginnt mit dieser Zeile; seine Daten werden nicht ausgepackt
+        if (id === ATT_ATTACH_REND) file.attachments.push({ props: new Map(), embedded: null })
+        const current = file.attachments.at(-1)
+        if (id === ATT_ATTACHMENT && current) {
+          guarded(() => readBlock(new Reader(data), file.codepage, current.props))
+          current.embedded = embeddedIn(current.props, depth)
+        }
+        continue
+      }
       file.attributes.set(id, data)
       if (id === ATT_CODEPAGE && data.length >= 4) {
         file.codepage = new Reader(data).u32() || file.codepage

@@ -1,9 +1,17 @@
 // Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
+import { type PendingAssignment, pendingKey } from '../background/assign'
 import { CALENDAR_SPACE } from '../background/calendar-space'
+import {
+  type AssignRequest,
+  assignAttachment,
+  assignSubject,
+  assignText,
+} from '../core/assign/assign'
 import type { Item } from '../core/calendar/types'
 import { parseTabCommand, type TabCommand } from '../core/commands/request'
 import { type FindRequest, parseFindRequest } from '../core/find-time/request'
 import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
+import type { Translate } from '../core/format/format'
 import type { MailSource } from '../core/mail/excerpt'
 import {
   failedBecause,
@@ -14,6 +22,7 @@ import {
 } from '../core/mail/outcome'
 import { parseShowRequest, type ShowArea, type ShowRequest } from '../core/mail/request'
 import { type MailHeader, type MailTextPart, mailSourceOf } from '../core/mail/source'
+import { getMessage } from './i18n'
 
 /** Was die Typen des Pakets noch nicht kennen */
 interface MailApi {
@@ -24,7 +33,12 @@ interface MailApi {
     query(info: { headerMessageId: string }): Promise<{ messages: { id: number }[] }>
   }
   compose: {
-    beginNew(): Promise<{ id: number }>
+    beginNew(details?: {
+      to: string[]
+      subject: string
+      plainTextBody: string
+      attachments: { file: File; name: string }[]
+    }): Promise<{ id: number }>
     beginReply(messageId: number, replyType: 'replyToSender'): Promise<{ id: number }>
     beginForward(messageId: number): Promise<unknown>
     getComposeDetails(tabId: number): Promise<ComposeBody>
@@ -120,6 +134,35 @@ export async function composeTable(table: MailTable): Promise<MailOutcome> {
     if (!(await api().calendarData.hasSender())) return MAIL_NO_SENDER
     const tab = await api().compose.beginNew()
     await insertTable(tab.id, table)
+    return MAIL_DONE
+  } catch (error) {
+    return failedBecause(error)
+  }
+}
+
+/**
+ * Öffnet eine neue Mail, die die Aufgabe weitergibt: Empfänger, Betreff, lesbarer Text und die
+ * Aufgabe als Datei (V170). Zum Fenster wird gemerkt, was es zuweist: «wartet auf …» setzt der
+ * Hintergrund erst, wenn die Mail abgeschickt ist (V172).
+ */
+export async function assignByMail(task: Item, request: AssignRequest): Promise<MailOutcome> {
+  try {
+    if (!(await api().calendarData.hasSender())) return MAIL_NO_SENDER
+    const translate: Translate = (key, ...values) => getMessage(key, values.map(String))
+    const { name, type, content } = assignAttachment(task, request, Date.now(), translate)
+    const tab = await api().compose.beginNew({
+      to: request.to,
+      subject: assignSubject(task, translate),
+      plainTextBody: assignText(task, translate),
+      attachments: [{ file: new File([content as BlobPart], name, { type }), name }],
+    })
+    const pending: PendingAssignment = {
+      calendarId: task.calendarId,
+      id: task.id,
+      to: request.to,
+      form: request.form,
+    }
+    await messenger.storage.session.set({ [pendingKey(tab.id)]: pending })
     return MAIL_DONE
   } catch (error) {
     return failedBecause(error)

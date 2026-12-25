@@ -221,6 +221,30 @@ describe('calendarData: ändern', () => {
     })
   })
 
+  it('setzt und leert «wartet auf …» als eigene Angabe an der Aufgabe (V172)', async () => {
+    const waiting = encodeURIComponent('{"to":["rita@example.org"],"sinceMs":1,"form":"ics"}')
+
+    const set = await call<{ waiting: string }>(
+      'modifyItem',
+      ref('nur-faellig'),
+      { waiting },
+      'all',
+    )
+    expect(set.waiting).toBe(waiting)
+    // Die lange Zeile ist in der Datei umbrochen
+    const unfolded = (await stored('nur-faellig')).join('\n').replace(/\n /g, '')
+    expect(unfolded.split('\n')).toContain(`X-LINUS-WAITING:${waiting}`)
+
+    const cleared = await call<{ waiting: string }>(
+      'modifyItem',
+      ref('nur-faellig'),
+      { waiting: '' },
+      'all',
+    )
+    expect(cleared.waiting).toBe('')
+    expect((await stored('nur-faellig')).join('\n')).not.toContain('X-LINUS-WAITING')
+  })
+
   it('verschiebt eine Aufgabe, die nur ein Fälligkeitsdatum hat, ohne ihr einen Beginn zu geben', async () => {
     const day = await localMidnight(3, 20)
 

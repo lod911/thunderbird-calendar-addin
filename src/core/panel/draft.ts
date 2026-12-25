@@ -82,6 +82,7 @@ const EMPTY_ITEM: Item = {
   descriptionText: '',
   descriptionHtml: '',
   mail: null,
+  waiting: null,
   reminders: [],
   attendees: [],
   isInvitation: false,

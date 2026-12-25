@@ -11,6 +11,7 @@ import type {
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { CommandWindow, MailWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
+import type { AssignRequest } from '../../src/core/assign/assign'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import type { TabCommand, TabCommandRun } from '../../src/core/commands/request'
@@ -91,6 +92,8 @@ export interface FakeMail extends MailServices {
   /** Die Tabellen, die in eine neue Mail bzw. in eine Antwort gekommen wären */
   composed: MailTable[]
   tableReplies: { messageId: string; table: MailTable }[]
+  /** Die Aufgaben, für die eine Mail zum Zuweisen aufgegangen wäre */
+  assigned: ({ id: string } & AssignRequest)[]
   /** Die Mail ist nirgends mehr vorhanden */
   isGone: boolean
   /** So geht jeder Aufruf aus; `null`: Es geht, ausser die Mail ist weg */
@@ -181,6 +184,12 @@ export async function renderApp({
     replyWithTable: async (messageId, table) => {
       const outcome = mailOutcome()
       if (outcome.status === 'done') mail.tableReplies.push({ messageId, table })
+      return outcome
+    },
+    assigned: [],
+    assign: async (task, request) => {
+      const outcome = mail.outcome ?? MAIL_DONE
+      if (outcome.status === 'done') mail.assigned.push({ id: task.id, ...request })
       return outcome
     },
   }

@@ -1,4 +1,5 @@
 // Ein Eintrag als Block im Stundenraster und als Balken über den Tagen.
+import { isWaiting, waitingShort } from '../../core/assign/assign'
 import { isTentative } from '../../core/calendar/busy'
 import type { Item } from '../../core/calendar/types'
 import { describeWhen, formatTime } from '../../core/format/format'
@@ -50,7 +51,12 @@ export const itemTitle = (item: Item) => item.title || t('itemUntitled')
 
 /** Hinweis beim Überfahren: Titel, Zeit und ob der Eintrag geschützt ist */
 export const itemTooltip = (item: Item) =>
-  [itemTitle(item), describeWhen(item, t), item.isReadOnly ? t('itemReadOnly') : '']
+  [
+    itemTitle(item),
+    describeWhen(item, t),
+    isWaiting(item) ? waitingShort(item.waiting, t) : '',
+    item.isReadOnly ? t('itemReadOnly') : '',
+  ]
     .filter(Boolean)
     .join(' · ')
 
@@ -73,9 +79,32 @@ export function Checkbox({ item }: { item: Item }) {
   )
 }
 
-export function Marks({ item }: { item: Item }) {
+interface WaitingProps {
+  item: Item
+  /** Ausgeschrieben statt nur als Sanduhr mit Hinweis */
+  withText?: boolean
+}
+
+/** «wartet auf …» (V172): gedämpft, mit eigenem Symbol; nichts, wenn die Aufgabe nicht wartet */
+export function WaitingMark({ item, withText = false }: WaitingProps) {
+  if (!isWaiting(item)) return null
+  const text = waitingShort(item.waiting, t)
+  return withText ? (
+    <span class="wait" data-mark="waiting" title={text}>
+      <Icon name="wait" />
+      <span class="wt">{text}</span>
+    </span>
+  ) : (
+    <span class="lnk" data-mark="waiting" role="img" aria-label={text} title={text}>
+      <Icon name="wait" />
+    </span>
+  )
+}
+
+export function Marks({ item, waitingText = false }: { item: Item; waitingText?: boolean }) {
   return (
     <>
+      <WaitingMark item={item} withText={waitingText} />
       {item.isReadOnly && (
         <span class="lnk" title={t('itemReadOnly')}>
           <Icon name="lock" />

@@ -51,4 +51,14 @@ describe('Was nach «Mail öffnen», «Antworten», «Weiterleiten» steht (V142
       'Zum Weiterleiten braucht es ein Mailkonto mit Absenderadresse.',
     )
   })
+
+  it('nennt beim Zuweisen den Grund (V170)', () => {
+    expect(mailProblem('assign', MAIL_DONE, translate)).toBeNull()
+    expect(mailProblem('assign', MAIL_NO_SENDER, translate)).toBe(
+      'Zum Zuweisen braucht es ein Mailkonto mit Absenderadresse.',
+    )
+    expect(mailProblem('assign', failedBecause(new Error('kaputt')), translate)).toBe(
+      'Die Mail liess sich nicht öffnen. (kaputt)',
+    )
+  })
 })

@@ -26,6 +26,7 @@ export function item(fields: Partial<Item> = {}): Item {
     descriptionText: '',
     descriptionHtml: '',
     mail: null,
+    waiting: null,
     reminders: [],
     attendees: [],
     isInvitation: false,

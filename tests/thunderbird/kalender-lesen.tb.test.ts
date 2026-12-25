@@ -181,6 +181,7 @@ describe('calendarData: Einträge eines Zeitraums', () => {
       descriptionHtml: expect.stringContaining('Traktanden besprechen'),
       mailId: '',
       mailExcerpt: '',
+      waiting: '',
       completedMs: null,
       reminders: [{ minutesBefore: 30 }],
       attendees: [],

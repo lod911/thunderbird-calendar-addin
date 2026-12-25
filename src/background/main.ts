@@ -5,6 +5,7 @@ import {
   getItems,
   getReminders,
   listCalendars,
+  modifyItem,
   onReminder,
   readInvitation,
   saveInvitation,
@@ -12,6 +13,7 @@ import {
 import { getMessage } from '../platform/i18n'
 import { requestFind, requestTabCommand } from '../platform/mail'
 import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
+import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
 import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
 import {
   type CommandsApi,
@@ -76,10 +78,16 @@ interface BackgroundApi {
     session: {
       get(key: string): Promise<Record<string, unknown>>
       set(values: Record<string, unknown>): Promise<void>
+      remove(key: string): Promise<void>
+    }
+  }
+  compose: {
+    onAfterSend: {
+      addListener(listener: (tab: { id?: number }, info: SendInfo) => void): void
     }
   }
 }
-const { spaces, menus, messageDisplay, mailTabs, commands, messages, scripting, storage } =
+const { spaces, menus, messageDisplay, mailTabs, commands, messages, scripting, storage, compose } =
   messenger as unknown as BackgroundApi
 
 let calendarSpace: Promise<number> | undefined
@@ -233,6 +241,20 @@ commands.onCommand.addListener((name, tab) => {
   if (name !== COMMANDS_SHORTCUT) return
   runShortcut(commandMenu, tab).catch((error: unknown) => {
     console.error('[Linus-Kalender] Befehlsmenü nicht geöffnet', error)
+  })
+})
+// Eine Mail ist abgeschickt: Hat sie eine Aufgabe zugewiesen, wartet diese ab jetzt (V172).
+// Das Ereignis weckt das Hintergrundskript; gemerkt ist die Zuweisung, solange Thunderbird läuft.
+const assignment: AssignApi = {
+  pending: async (tabId) => (await storage.session.get(pendingKey(tabId)))[pendingKey(tabId)],
+  forget: (tabId) => storage.session.remove(pendingKey(tabId)),
+  setWaiting: (ref, waiting) => modifyItem({ ...ref, recurrenceId: null }, { waiting }),
+  now: () => Date.now(),
+}
+compose.onAfterSend.addListener((tab, info) => {
+  if (tab.id === undefined) return
+  afterSend(assignment, tab.id, info).catch((error: unknown) => {
+    console.error('[Linus-Kalender] «wartet auf …» nicht gesetzt', error)
   })
 })
 // Die Karte in der Mail fragt und wünscht; alles andere überhört das Hintergrundskript

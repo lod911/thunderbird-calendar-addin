@@ -1011,6 +1011,53 @@ export class CalendarClient {
     )
   }
 
+  /** Die Anhänge des zuletzt geöffneten Fensters zum Verfassen, mit Inhalt */
+  composeAttachments(): Promise<{ name: string; contentType: string; bytes: number[] }[]> {
+    return this.chrome(
+      `const win = Services.wm.getMostRecentWindow('msgcompose');
+      const found = [];
+      for (const row of win?.gAttachmentBucket?.itemChildren ?? []) {
+        const { name, contentType, url } = row.attachment;
+        const file = Services.io.newURI(url).QueryInterface(Ci.nsIFileURL).file;
+        found.push({ name, contentType, bytes: [...(await IOUtils.read(file.path))] });
+      }
+      return found;`,
+    )
+  }
+
+  /** Das Fenster zum Verfassen schreibt reinen Text, kein HTML */
+  isComposePlainText(): Promise<boolean> {
+    return this.chrome(`return !Services.wm.getMostRecentWindow('msgcompose').IsHTMLEditor();`)
+  }
+
+  /**
+   * Tut, als hätte Thunderbird die Mail im zuletzt geöffneten Fenster zum Verfassen abgeschickt:
+   * dieselben Ereignisse in derselben Reihenfolge, die `compose.onAfterSend` auslösen. Gesendet
+   * wird nichts.
+   * @param mode `later`: «Später senden»
+   */
+  simulateSent(mode: 'now' | 'later' = 'now'): Promise<void> {
+    return this.chrome(
+      `const win = Services.wm.getMostRecentWindow('msgcompose');
+      if (!win) throw new Error('Kein Fenster zum Verfassen');
+      const msgType = Ci.nsIMsgCompDeliverMode[arguments[0] === 'later' ? 'Later' : 'Now'];
+      win.dispatchEvent(
+        new win.CustomEvent('compose-prepare-message-start', { detail: { msgType } }));
+      win.dispatchEvent(new win.CustomEvent('compose-prepare-message-completed'));
+      Services.obs.notifyObservers({ composeWindow: win }, 'mail:composeSendProgressStop');`,
+      [mode],
+    )
+  }
+
+  /** Ersetzt im zuletzt geöffneten Fenster zum Verfassen die Empfänger im Feld «An» */
+  setComposeTo(to: string): Promise<void> {
+    return this.chrome(
+      `const win = Services.wm.getMostRecentWindow('msgcompose');
+      win.SetComposeDetails({ identityKey: null, to: arguments[0] });`,
+      [to],
+    )
+  }
+
   /** Legt im Speicher des Add-ins einen Wunsch an den Kalender-Tab ab, wie es der Hintergrund tut */
   storeRequest(key: string, request: object): Promise<void> {
     return this.page(

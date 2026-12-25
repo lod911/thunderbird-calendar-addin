@@ -66,7 +66,7 @@ export function ItemCard({ item, selectedKey, nowMs, showDate = false }: Props) 
               {store.calendar(item.calendarId)?.name ?? ''}
             </span>
           )}
-          <Marks item={item} />
+          <Marks item={item} waitingText />
         </div>
       </div>
     </div>

@@ -106,6 +106,15 @@ describe('Was die Eingeladenen und die Serie betrifft', () => {
     expect(questionFor(chore, local, 'change', { startMs: 1, endMs: 2 })?.askScope).toBe(true)
   })
 
+  it('beendet «wartet auf …» ohne Frage für die ganze Serie (V172)', () => {
+    const chore = item({ type: 'task', title: 'Giessen', isSeries: true, recurrenceId: 'r1' })
+
+    expect(impliedScope(chore, { waiting: null })).toBe('all')
+    expect(questionFor(chore, local, 'change', { waiting: null })).toBeNull()
+    expect(impliedScope(chore, { waiting: null, title: 'Neu' })).toBeNull()
+    expect(impliedScope({ ...chore, recurrenceId: null }, { waiting: null })).toBeNull()
+  })
+
   it('ändert die Wiederholung ohne Frage für die ganze Serie', () => {
     expect(impliedScope(occurrence, { repeat: 'weekly' })).toBe('all')
     expect(impliedScope(occurrence, { title: 'Neu', repeatUntilMs: 5 })).toBe('all')

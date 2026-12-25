@@ -34,6 +34,8 @@ export const ICON_PATHS = {
   clear: 'M6 5h12M12 5l-2 14M8 19h4M15 15l5 5M20 15l-5 5',
   undo: 'M9 7l-5 4 5 4M4 11h10a5 5 0 0 1 0 10h-3',
   redo: 'M15 7l5 4-5 4M20 11H10a5 5 0 0 0 0 10h3',
+  // Sanduhr: «wartet auf …» (V172)
+  wait: 'M7 4h10M7 20h10M8 4v3a4 4 0 0 0 8 0V4M8 20v-3a4 4 0 0 1 8 0v3',
 } as const
 
 export type IconName = keyof typeof ICON_PATHS

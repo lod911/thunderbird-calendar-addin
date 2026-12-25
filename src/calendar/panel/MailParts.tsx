@@ -20,7 +20,7 @@ import type { PanelMail } from './panel-context'
 export function useMailAction(messageId: string) {
   const { mail } = useApp()
   const [problem, setProblem] = useState<{ text: string; isGone: boolean } | null>(null)
-  const run = (kind: Exclude<MailActionKind, 'compose'>) => () =>
+  const run = (kind: Exclude<MailActionKind, 'compose' | 'assign'>) => () =>
     void mail[kind](messageId).then((outcome) => {
       const text = mailProblem(kind, outcome, t)
       setProblem(text === null ? null : { text, isGone: outcome.status === 'gone' })

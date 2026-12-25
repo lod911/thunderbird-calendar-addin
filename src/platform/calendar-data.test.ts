@@ -167,7 +167,7 @@ describe('Hülle um calendarData', () => {
     for (const listener of api.onChange.listeners) listener(change)
     stop()
 
-    expect(seen).toEqual([{ what: 'added', item: { id: 'a', mail: null } }])
+    expect(seen).toEqual([{ what: 'added', item: { id: 'a', mail: null, waiting: null } }])
     expect(api.onChange.listeners.size).toBe(0)
   })
 
@@ -189,7 +189,7 @@ describe('Hülle um calendarData', () => {
       mailId: 'offerte-17@example.com',
       mailExcerpt: encodeURIComponent(JSON.stringify(excerpt)),
     }
-    const read = { id: 'a', descriptionText: 'Notiz', descriptionHtml: '', mail }
+    const read = { id: 'a', descriptionText: 'Notiz', descriptionHtml: '', mail, waiting: null }
 
     it('liest Einträge mit ihrer Mail; die Beschreibung ist nur die eigene Notiz', async () => {
       const perCalendar = [{ calendarId: 'k1', items: [stored], durationMs: 1, error: null }]
@@ -245,7 +245,7 @@ describe('Hülle um calendarData', () => {
     const perCalendar = [{ calendarId: 'k1', items: [{ id: 'a' }], durationMs: 1, error: null }]
     api.getDoneTasks.mockResolvedValueOnce(perCalendar as never)
 
-    expect((await getDoneTasks(1000))[0]?.items).toEqual([{ id: 'a', mail: null }])
+    expect((await getDoneTasks(1000))[0]?.items).toEqual([{ id: 'a', mail: null, waiting: null }])
     expect(api.getDoneTasks).toHaveBeenCalledExactlyOnceWith(1000)
   })
 
@@ -267,6 +267,7 @@ describe('Hülle um calendarData', () => {
           descriptionText: 'Notiz',
           descriptionHtml: '',
           mail: { messageId: 'm@example.com', excerpt },
+          waiting: null,
         },
       ])
     })

@@ -41,7 +41,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |
 | `menus` | Das Menü am Knopf «Aufgabe / Termin» bei der Mail und die Schnellaktionen im Rechtsklick-Menü einer Mail. |
-| `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. |
+| `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags und «Aufgabe zuweisen»: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. Ist eine Mail abgeschickt, die eine Aufgabe zuweist, merkt sich die Aufgabe «wartet auf …». |
 
 ## Tastenkürzel
 

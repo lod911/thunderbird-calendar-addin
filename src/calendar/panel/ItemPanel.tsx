@@ -2,6 +2,7 @@
 // erst mit «Speichern»; bis dahin lebt alles im Entwurf (core/panel/draft).
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { endsWaiting } from '../../core/assign/assign'
 import { writableCalendars } from '../../core/calendar/choice'
 import type { Item, ItemType, Repeat } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
@@ -46,6 +47,7 @@ import { useActions } from '../actions'
 import { DEFAULT_COLOR, t, useApp, useAreas } from '../app-context'
 import { Icon } from '../icons'
 import { WhenPicker } from '../pick/WhenPicker'
+import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
 import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
@@ -90,6 +92,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const areas = useAreas()
   /** «Zeit finden» wurde gedrückt, obwohl noch nicht gespeichert ist (V153) */
   const [isFindBlocked, setFindBlocked] = useState(false)
+  const [isAssigning, setAssigning] = useState(false)
   const [picking, setPicking] = useState<DateField | null>(null)
   const [isReplaced, setReplaced] = useState(false)
   const [levelAsk, setLevelAsk] = useState<{
@@ -215,7 +218,10 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     } else {
       const { changes: edited, calendarId, type } = draftChanges(tidy)
       const wasDone = tidy.item.isCompleted
-      const changes = isToggling ? { ...edited, isCompleted: !wasDone } : edited
+      const changes = endsWaiting(
+        tidy.item,
+        isToggling ? { ...edited, isCompleted: !wasDone } : edited,
+      )
       const toggled = () => t(wasDone ? 'toastReopened' : 'toastDone', tidy.title)
       if (calendarId || type) {
         const converted = (entry: Item) =>
@@ -678,6 +684,16 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             isLocked={isLocked}
             onChange={(mail) => setField({ mail })}
           />
+          {item?.type === 'task' && isTask && !isLocked && (
+            <AssignSection
+              item={item}
+              isUnsaved={isUnsaved(draft)}
+              onAssign={() => setAssigning(true)}
+              onAnswered={() =>
+                void actions.change(item, { waiting: null }, t('toastAnswered', item.title))
+              }
+            />
+          )}
         </div>
 
         <div class="pf">
@@ -737,6 +753,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           }}
         />
       )}
+      {isAssigning && item && <AssignDialog item={item} onClose={() => setAssigning(false)} />}
     </>
   )
 }

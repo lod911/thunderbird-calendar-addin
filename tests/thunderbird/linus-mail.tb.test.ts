@@ -5,9 +5,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { atMinutes, isoDate } from '../../src/core/time/days'
+import { atMinutes, isoDate, startOfDay } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
-import { icsLocal, icsMessage } from '../support/ics'
+import { ics, icsLocal, icsMessage } from '../support/ics'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
 
@@ -16,6 +16,16 @@ const hasLinusMail = MAIL_DIST !== '' && fs.existsSync(path.join(MAIL_DIST, 'man
 
 let thunderbird: RunningThunderbird
 let client: CalendarClient
+let calendarId: string
+
+const TODAY_8 = atMinutes(startOfDay(Date.now()), 8 * 60)
+const TASK = `BEGIN:VTODO
+   UID:belege
+   DTSTAMP:20270101T080000Z
+   SUMMARY:Belege prüfen
+   DTSTART:${icsLocal(TODAY_8)}
+   DUE:${icsLocal(TODAY_8 + 30 * 60_000)}
+   END:VTODO`
 
 const EDITOR = 'editor/editor.html'
 const INTRO = 'Folgende Zeiten wären bei mir möglich:'
@@ -73,7 +83,7 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
   beforeAll(async () => {
     thunderbird = await startThunderbird({ extraAddons: [MAIL_DIST] })
     client = new CalendarClient(thunderbird)
-    await client.createCalendar('Arbeit', '#1f6feb')
+    calendarId = await client.createCalendar('Arbeit', '#1f6feb')
     await client.catchInvitations()
     await client.addMailAccount()
     await client.addMail({
@@ -146,6 +156,46 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     expect(body.indexOf('<blockquote')).toBeGreaterThan(body.indexOf('</table>'))
     expect(await client.composeWindows()).toMatchObject([{ subject: 'Re: Workshop' }])
     await client.screenshotPopup(EDITOR, 'linus-mail-antwort.png')
+    await closeAll()
+  })
+
+  // Reinen Text lässt Linus-Mail in Thunderbirds Fenster: Dort steht die Mail samt Datei bereit
+  it('öffnet die Mail zum Zuweisen in Thunderbirds Fenster zum Verfassen, mit der Datei (V170)', async () => {
+    const erika = 'Erika Muster <erika@example.org>'
+    await client.addIcs(calendarId, ics(TASK))
+    await client.openCalendarTab()
+    await client.click('.tb .seg [data-area="plan"]')
+    await client.click('.tb .nav-today')
+    await client.waitForElements('[data-item="belege"]')
+    await client.press('[data-item="belege"]')
+    await client.waitForElements('.panel [data-act="assign"]')
+    await client.click('.panel [data-act="assign"]')
+    await client.waitForElements('.dlg #assign-to')
+    await client.fill('.dlg #assign-to', erika)
+
+    await client.click('.dlg [data-answer="open"]')
+
+    await client.waitFor('Mail offen', async () => (await client.composeWindows()).length > 0)
+    // Linus-Mail hat Zeit, die Mail zu übernehmen; bei reinem Text tut es das nicht
+    await new Promise((resolve) => setTimeout(resolve, 6000))
+    expect((await client.popupUrls()).filter((url) => url.includes(EDITOR))).toEqual([])
+    expect(
+      await client.chrome<boolean>(
+        `const win = Services.wm.getMostRecentWindow('msgcompose');
+         return win.windowState !== win.STATE_MINIMIZED && !win.document.hidden;`,
+      ),
+    ).toBe(true)
+    expect(await client.composeWindows()).toEqual([
+      { subject: 'Aufgabe: Belege prüfen', to: erika },
+    ])
+    expect((await client.composeBodies())[0]).toContain('Titel: Belege prüfen')
+    expect((await client.composeAttachments()).map(({ name }) => name)).toEqual(['Aufgabe.ics'])
+
+    await client.simulateSent()
+
+    await client.waitFor('wartet auf', async () =>
+      ((await client.storedIcs(calendarId, 'belege')) ?? '').includes('X-LINUS-WAITING'),
+    )
     await closeAll()
   })
 })

@@ -1,6 +1,7 @@
 // Was der User am Kalender ändert: fragen, wenn nötig, speichern, melden, rückgängig machen.
 import { type ComponentChildren, createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { endsWaiting } from '../core/assign/assign'
 import type { Item, ItemChanges, ItemDraft, MoveTarget, WriteOptions } from '../core/calendar/types'
 import { itemKey } from '../core/view-cache/view-cache'
 import {
@@ -146,7 +147,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     (task: Item) =>
       change(
         task,
-        { isCompleted: !task.isCompleted },
+        endsWaiting(task, { isCompleted: !task.isCompleted }),
         t(task.isCompleted ? 'toastReopened' : 'toastDone', task.title),
       ),
     [change],

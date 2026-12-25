@@ -11,6 +11,7 @@ import {
   tnefFile,
 } from '../../../tests/support/tnef'
 import { bytesOf, flagOf, namedKey, numberOf, propKey, readTnef, textOf, timeOf } from './tnef'
+import { guidBytes, MESSAGE_IID, type TnefParts, tnefFile as writeTnef } from './write'
 
 const REQUEST = 'IPM.Microsoft Schedule.MtgReq'
 const start = new Date(Date.UTC(2027, 3, 13, 8, 0))
@@ -116,6 +117,69 @@ describe('winmail.dat lesen: der Behälter (MS-OXTNEF)', () => {
     expect(file?.isTruncated).toBe(false)
     expect(file?.attributes.has(ATT.attachData)).toBe(false)
     expect(file?.attributes.has(ATT.subject)).toBe(true)
+  })
+
+  it('führt Anhänge ohne eigene Angaben als leere Einträge', () => {
+    const file = readTnef(tnefFile({ extra: attachment('bild.png', 10) }))
+
+    expect(file?.attachments).toEqual([{ props: new Map(), embedded: null }])
+  })
+
+  it('liest eine eingebettete Nachricht aus einem Anhang', () => {
+    const inner = { messageClass: 'IPM.Task', props: [prop(PT.unicode, 0x0037, 'Belege')] }
+    const file = readTnef(
+      writeTnef({
+        messageClass: 'IPM.TaskRequest',
+        embedded: [
+          { title: 'Belege', message: inner },
+          { title: 'Zweite', message: { messageClass: 'IPM.Note' } },
+        ],
+      }),
+    )
+
+    expect(file?.isTruncated).toBe(false)
+    expect(file?.attachments).toHaveLength(2)
+    const [first, second] = file?.attachments ?? []
+    expect(textOf(first?.props ?? new Map(), propKey(0x3001))).toBe('Belege')
+    expect(numberOf(first?.props ?? new Map(), propKey(0x3705))).toBe(5)
+    expect(first?.embedded).toMatchObject({ messageClass: 'IPM.Task', isTruncated: false })
+    expect(textOf(first?.embedded?.props ?? new Map(), propKey(0x0037))).toBe('Belege')
+    expect(second?.embedded?.messageClass).toBe('IPM.Note')
+    // Die Zeilen der Anhänge zählen nicht zu denen der Nachricht
+    expect(file?.attributes.has(ATT.attachment)).toBe(false)
+  })
+
+  it('packt nur aus, was sich als Nachricht ausweist', () => {
+    const rendering = { level: 2, id: ATT.attachRendData, data: new Uint8Array(14) }
+    const withObject = (data: Uint8Array) =>
+      readTnef(
+        tnefFile({
+          extra: [
+            rendering,
+            { level: 2, id: ATT.attachment, data: propBlock([prop(PT.object, 0x3701, data)]) },
+          ],
+        }),
+      )?.attachments[0]
+
+    // Eine andere Kennung als «Nachricht»; zu kurz für eine Kennung; Kennung ohne Datei
+    expect(withObject(new Uint8Array(40).fill(7))?.embedded).toBeNull()
+    expect(withObject(Uint8Array.of(1, 2, 3))?.embedded).toBeNull()
+    expect(withObject(Uint8Array.from(guidBytes(MESSAGE_IID)))?.embedded).toBeNull()
+  })
+
+  it('folgt eingebetteten Nachrichten nur wenige Stufen tief', () => {
+    let message: TnefParts = { messageClass: 'IPM.Note' }
+    for (let depth = 0; depth < 8; depth += 1) {
+      message = { messageClass: 'IPM.Note', embedded: [{ title: 'x', message }] }
+    }
+    let file = readTnef(writeTnef(message))
+    let depth = 0
+    while (file?.attachments[0]?.embedded) {
+      file = file.attachments[0].embedded
+      depth += 1
+    }
+
+    expect(depth).toBe(3)
   })
 
   it('stört sich nicht an einer falschen Prüfsumme', () => {

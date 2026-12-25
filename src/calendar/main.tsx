@@ -11,6 +11,7 @@ import { CalendarStore } from '../core/store/calendar-store'
 import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
+  assignByMail,
   closeWindow,
   composeTable,
   forwardMail,
@@ -82,6 +83,7 @@ if (root) {
     forward: forwardMail,
     composeTable,
     replyWithTable,
+    assign: assignByMail,
   }
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
 

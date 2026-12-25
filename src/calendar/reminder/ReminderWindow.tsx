@@ -14,6 +14,7 @@ import { AppShell, type ShellProps } from '../CalendarApp'
 import { Icon } from '../icons'
 import { MailQuote } from '../panel/MailParts'
 import { useDraftContext } from '../panel/panel-context'
+import { WaitingMark } from '../plan/items'
 import '../calendar.css'
 
 interface Props extends ShellProps {
@@ -90,6 +91,7 @@ function ReminderCard({ item, reminders }: { item: Item; reminders: ReminderServ
       </div>
       <b class="rt">{item.title}</b>
       <div class="tm">{describeWhen(item, t)}</div>
+      <WaitingMark item={item} withText />
       {note && <div class="rn">{note}</div>}
       {item.mail && <MailQuote link={item.mail} />}
       <div class="acts">

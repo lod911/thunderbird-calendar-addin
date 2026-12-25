@@ -23,7 +23,7 @@ import { ItemPanel } from '../panel/ItemPanel'
 import { useMailAction } from '../panel/MailParts'
 import { NoteView } from '../panel/NoteView'
 import { useDraftContext, usePanel } from '../panel/panel-context'
-import { Checkbox } from '../plan/items'
+import { Checkbox, WaitingMark } from '../plan/items'
 import { Sidebar } from '../side/Sidebar'
 
 interface Props {
@@ -163,6 +163,7 @@ function Row({ item, nowMs, isSelected, onSelect }: RowProps) {
               {todayRowTime(item, nowMs, t) + (isLateToday ? t('todayOverdueMark') : '')}
             </span>
             <CalendarName item={item} />
+            <WaitingMark item={item} withText />
           </span>
         </span>
       </button>
@@ -195,6 +196,7 @@ function Detail({ item, nowMs }: { item: Item; nowMs: number }) {
         <Icon name="clock" />
         {` ${describeWhen(item, t)}${isLate ? t('todayOverdueMark') : ''}`}
       </div>
+      <WaitingMark item={item} withText />
       <div class="acts">
         {isTask && !item.isReadOnly && (
           <button

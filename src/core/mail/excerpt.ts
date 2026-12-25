@@ -1,4 +1,5 @@
 // Mailverweis und Auszug (V39, V72, V136, V137): was von einer Mail am Eintrag steht.
+import { decodeWaiting, encodeWaiting } from '../assign/waiting'
 import type { Calendar, Item, ItemChanges, MailExcerpt, MailLink } from '../calendar/types'
 import { formatDateLong, formatTime, type Translate } from '../format/format'
 
@@ -26,8 +27,13 @@ export interface StoredMail {
   mailId: string
   mailExcerpt: string
 }
-export type StoredItem = Omit<Item, 'mail'> & StoredMail
-export type StoredChanges = Omit<ItemChanges, 'mail'> & Partial<StoredMail>
+/** «wartet auf …» liegt als eine kodierte Zeile am Eintrag (`X-LINUS-WAITING`); leer: wartet nicht */
+export interface StoredWaiting {
+  waiting: string
+}
+export type StoredItem = Omit<Item, 'mail' | 'waiting'> & StoredMail & StoredWaiting
+export type StoredChanges = Omit<ItemChanges, 'mail' | 'waiting'> &
+  Partial<StoredMail & StoredWaiting>
 
 /** Als Kalender auf einem Server gilt jeder, den Thunderbird nicht lokal speichert (V137) */
 export const isServerCalendar = (calendar: Calendar): boolean => calendar.type !== 'storage'
@@ -145,9 +151,11 @@ const blockHtml = (parts: string[][]): string =>
  * Gerät und jede eingeladene Person lesen kann (Schlüsselentscheidung 4 und 11).
  */
 export function changesToStored(changes: ItemChanges, t: Translate): StoredChanges {
-  if (!('mail' in changes)) return changes
-  const { mail = null, ...rest } = changes
-  const stored: StoredChanges = { ...rest, ...encodeMail(mail) }
+  const { waiting, mail, ...rest } = changes
+  const stored: StoredChanges = { ...rest }
+  if ('waiting' in changes) stored.waiting = encodeWaiting(waiting ?? null)
+  if (!('mail' in changes)) return stored
+  Object.assign(stored, encodeMail(mail ?? null))
   if (!mail?.excerpt) return stored
   const parts = blockParts(mail.excerpt, t)
   if (rest.descriptionHtml !== undefined) {
@@ -178,7 +186,8 @@ function noteHtml(html: string, t: Translate): string {
 
 /** Macht aus dem Gespeicherten den Eintrag: Die Beschreibung ist wieder nur die eigene Notiz */
 export function itemFromStored(stored: StoredItem, t: Translate): Item {
-  const { mailId, mailExcerpt, ...item } = stored
+  const { mailId, mailExcerpt, waiting: storedWaiting, ...rest } = stored
+  const item = { ...rest, waiting: decodeWaiting(storedWaiting ?? '') }
   const mail = decodeMail({ mailId, mailExcerpt })
   if (!mail?.excerpt) return { ...item, mail }
   return {

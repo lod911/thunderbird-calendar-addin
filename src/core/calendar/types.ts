@@ -67,6 +67,19 @@ export interface MailLink {
 export const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly'] as const
 export type Repeat = (typeof REPEATS)[number] | 'custom'
 
+/** Wie eine Aufgabe zugewiesen wird: lesbare Mail mit `.ics`, oder Aufgabenanfrage für Outlook */
+export const ASSIGN_FORMS = ['ics', 'outlook'] as const
+export type AssignForm = (typeof ASSIGN_FORMS)[number]
+
+/** Die Aufgabe ist per Mail zugewiesen; der User wartet auf eine Antwort (V172) */
+export interface Waiting {
+  /** Die Empfänger, wie eingegeben: «Name <adresse>» oder nur die Adresse */
+  to: string[]
+  /** Wann die Mail abgeschickt wurde */
+  sinceMs: number
+  form: AssignForm
+}
+
 /** Termin oder Aufgabe. Zeiten in Millisekunden seit 1970 (UTC). */
 export interface Item {
   id: string
@@ -102,6 +115,8 @@ export interface Item {
   descriptionHtml: string
   /** Mailverweis und Auszug, wenn der Eintrag aus einer Mail entstand */
   mail: MailLink | null
+  /** `null`: nicht zugewiesen, oder die Antwort ist da */
+  waiting: Waiting | null
   reminders: Reminder[]
   attendees: Attendee[]
   /** Der User ist eingeladen, nicht Organisator: Löschen kann dem Organisator absagen */
@@ -142,6 +157,7 @@ export type ItemChanges = Partial<
     Item,
     | 'title'
     | 'mail'
+    | 'waiting'
     | 'startMs'
     | 'endMs'
     | 'isAllDay'

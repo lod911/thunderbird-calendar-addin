@@ -1,5 +1,6 @@
 // Macht aus einem gelesenen `winmail.dat` eine Einladung und schreibt sie als Kalendertext, damit
 // sie denselben Weg geht wie jede andere (V146, V149). Reine Logik; wirft nichts nach aussen.
+import { dayStamp, escaped, icsText, isControl, utcStamp } from '../ics/lines'
 import { rtfToText, unpackRtf } from './rtf'
 import {
   bytesOf,
@@ -118,8 +119,6 @@ const RECIPIENT_OTHER = 3
 /** Ein Zeitpunkt, mit dem sich rechnen lässt; verfälschte Dateien liefern beliebige Zahlen */
 const validTime = (ms: number | null): number | null =>
   ms !== null && Number.isFinite(ms) && ms > 0 && ms < LAST_MS ? ms : null
-
-const isControl = (code: number): boolean => code < 0x20 || code === 0x7f
 
 /** Eine Mailadresse, klein geschrieben; `null` für alles andere, z. B. Einträge des Verzeichnisses */
 function address(text: string | null): string | null {
@@ -305,18 +304,6 @@ export function tnefInvitation(bytes: Uint8Array, mail: MailFacts): TnefResult {
 
 // ── Die Einladung als Kalendertext ──────────────────────────────────────────────────────────
 
-/** Text als Wert einer Zeile: Was in der Datei stand, kann nie eine eigene Zeile beginnen */
-function escaped(text: string): string {
-  let out = ''
-  for (const char of text.replace(/\r\n?/g, '\n')) {
-    if (char === '\n') out += '\\n'
-    else if (char === '\\' || char === ';' || char === ',') out += `\\${char}`
-    else if (isControl(char.codePointAt(0) ?? 0)) out += ' '
-    else out += char
-  }
-  return out
-}
-
 /** Name als Zusatz in Anführungszeichen: ohne Anführungszeichen und Zeilenwechsel */
 function quoted(name: string): string {
   let out = ''
@@ -340,40 +327,6 @@ const cn = (name: string): string => {
   return value ? `;CN="${value}"` : ''
 }
 
-const LINE_BYTES = 73
-
-const byteLength = (code: number): number =>
-  code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x1_0000 ? 3 : 4
-
-/** Bricht eine Zeile um; die Fortsetzung beginnt mit einem Leerzeichen, kein Zeichen wird zerteilt */
-function folded(line: string): string[] {
-  const lines: string[] = []
-  let current = ''
-  let used = 0
-  for (const char of line) {
-    const size = byteLength(char.codePointAt(0) ?? 0)
-    if (used + size > LINE_BYTES) {
-      lines.push(current)
-      current = ' '
-      used = 1
-    }
-    current += char
-    used += size
-  }
-  lines.push(current)
-  return lines
-}
-
-const two = (value: number): string => String(value).padStart(2, '0')
-
-const utcStamp = (ms: number): string => {
-  const date = new Date(ms)
-  return (
-    `${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCDate())}` +
-    `T${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}Z`
-  )
-}
-
 const HALF_DAY_MS = 12 * 60 * MINUTE_MS
 
 /**
@@ -385,9 +338,6 @@ const nearestDay = (ms: number): Date => {
   const date = new Date(ms + HALF_DAY_MS)
   return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
-
-const dayStamp = (date: Date): string =>
-  `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}`
 
 function times({ isAllDay, startMs, endMs }: TnefInvitation): string[] {
   if (!isAllDay) return [`DTSTART:${utcStamp(startMs)}`, `DTEND:${utcStamp(endMs)}`]
@@ -427,5 +377,5 @@ export function tnefIcs(invitation: TnefInvitation): string {
     )
   }
   lines.push('END:VEVENT', 'END:VCALENDAR')
-  return `${lines.flatMap(folded).join('\r\n')}\r\n`
+  return icsText(lines)
 }

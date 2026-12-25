@@ -1,6 +1,7 @@
 // Was jede Komponente des Kalender-Tabs braucht: Speicher, Einstellungen, die Uhr.
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
+import type { AssignRequest } from '../core/assign/assign'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
 import type { TabCommandRun } from '../core/commands/request'
@@ -35,6 +36,11 @@ export interface MailServices {
   composeTable(table: MailTable): Promise<MailOutcome>
   /** Öffnet die Antwort an den Absender, mit der Tabelle über dem Zitat (V154) */
   replyWithTable(messageId: string, table: MailTable): Promise<MailOutcome>
+  /**
+   * Öffnet eine neue Mail, die die Aufgabe weitergibt (V170). «wartet auf …» entsteht erst, wenn
+   * der User sie abschickt (V172).
+   */
+  assign(task: Item, request: AssignRequest): Promise<MailOutcome>
 }
 
 /** Nur im kleinen Fenster bei der Mail (V135) */

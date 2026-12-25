@@ -61,6 +61,8 @@ export function impliedScope(item: Item, changes: ItemChanges | undefined): Seri
   const keys = Object.keys(changes ?? {})
   if (!item.isSeries || item.recurrenceId === null || keys.length === 0) return null
   if (keys.some((key) => REPEAT.has(key))) return 'all'
+  // «wartet auf …» gehört der ganzen Serie: Zugewiesen ist die Aufgabe, nicht ein Vorkommen (V172)
+  if (keys.every((key) => key === 'waiting')) return 'all'
   return keys.every((key) => COMPLETION.has(key)) ? 'this' : null
 }
 

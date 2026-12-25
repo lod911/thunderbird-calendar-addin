@@ -149,6 +149,8 @@ function describeRepeat(parent) {
  */
 const MAIL_ID = 'X-LINUS-MAIL-ID'
 const MAIL_EXCERPT = 'X-LINUS-MAIL-EXCERPT'
+/** «wartet auf …» an einer zugewiesenen Aufgabe (V172); kodiert vom Add-in, hier nur abgelegt */
+const WAITING = 'X-LINUS-WAITING'
 
 function setText(item, name, value) {
   if (value) item.setProperty(name, value)
@@ -185,6 +187,7 @@ function describeItem(item) {
     descriptionHtml: item.descriptionHTML ?? '',
     mailId: item.getProperty(MAIL_ID) ?? '',
     mailExcerpt: item.getProperty(MAIL_EXCERPT) ?? '',
+    waiting: item.getProperty(WAITING) ?? '',
     reminders: describeReminders(item, startMs, endMs),
     attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
@@ -283,6 +286,7 @@ const CHANGEABLE = new Set([
   'descriptionHtml',
   'mailId',
   'mailExcerpt',
+  'waiting',
   'reminders',
   'isCompleted',
   'percentComplete',
@@ -413,6 +417,7 @@ function applyChanges(item, changes, calendar = item.calendar) {
   else if ('descriptionText' in changes) setDescription(item, '', changes.descriptionText)
   if ('mailId' in changes) setText(item, MAIL_ID, changes.mailId)
   if ('mailExcerpt' in changes) setText(item, MAIL_EXCERPT, changes.mailExcerpt)
+  if ('waiting' in changes) setText(item, WAITING, changes.waiting)
   if ('reminders' in changes) applyReminders(item, changes.reminders)
   if (item.isTodo()) {
     if ('isCompleted' in changes) item.isCompleted = changes.isCompleted

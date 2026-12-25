@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
-import type { MailLink } from '../calendar/types'
+import { encodeWaiting } from '../assign/waiting'
+import type { MailLink, Waiting } from '../calendar/types'
 import {
   atLevel,
   changesToStored,
@@ -194,6 +195,16 @@ describe('changesToStored', () => {
     })
   })
 
+  it('kodiert «wartet auf …» zu einer Zeile und leert sie, wenn die Antwort da ist (V172)', () => {
+    const waiting: Waiting = { to: ['rita@example.org'], sinceMs: 1000, form: 'outlook' }
+
+    expect(changesToStored({ waiting }, t)).toEqual({ waiting: encodeWaiting(waiting) })
+    expect(changesToStored({ waiting: null, isCompleted: true }, t)).toEqual({
+      waiting: '',
+      isCompleted: true,
+    })
+  })
+
   it('hängt den Auszug als Text an die Notiz: Andere Geräte und Eingeladene lesen ihn so', () => {
     const stored = changesToStored({ descriptionText: 'Bis Donnerstag!', mail: link() }, t)
 
@@ -268,8 +279,14 @@ describe('changesToStored', () => {
 })
 
 describe('itemFromStored', () => {
-  const { mail: _mail, ...plain } = item({ id: 'offerte', type: 'task' })
-  const stored = (fields = {}) => ({ ...plain, mailId: '', mailExcerpt: '', ...fields })
+  const { mail: _mail, waiting: _waiting, ...plain } = item({ id: 'offerte', type: 'task' })
+  const stored = (fields = {}) => ({
+    ...plain,
+    mailId: '',
+    mailExcerpt: '',
+    waiting: '',
+    ...fields,
+  })
   const withMail = (mailLink: MailLink, fields = {}) =>
     stored({ ...encodeMail(mailLink), ...fields })
 
@@ -278,7 +295,21 @@ describe('itemFromStored', () => {
       ...plain,
       descriptionText: 'Notiz',
       mail: null,
+      waiting: null,
     })
+  })
+
+  it('liest «wartet auf …» aus seiner kodierten Zeile (V172)', () => {
+    const waiting: Waiting = { to: ['Rita <rita@example.org>'], sinceMs: 1000, form: 'ics' }
+
+    expect(itemFromStored(stored({ waiting: encodeWaiting(waiting) }), t).waiting).toEqual(waiting)
+    expect(itemFromStored(stored({ waiting: 'unlesbar' }), t).waiting).toBeNull()
+  })
+
+  it('liest einen Eintrag aus einer älteren Fassung ohne die Zeile als «wartet nicht»', () => {
+    const { waiting: _none, ...old } = stored()
+
+    expect(itemFromStored(old as ReturnType<typeof stored>, t).waiting).toBeNull()
   })
 
   it('trennt den Auszug wieder von der Notiz', () => {
