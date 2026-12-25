@@ -1,4 +1,4 @@
-// Die Symbole des Prototyps V3 als Linienzeichnungen: nur die Pfade, damit auch die
+// Die Symbole als Linienzeichnungen: nur die Pfade, damit auch die
 // Einladungskarte in der Mail sie ohne Preact zeichnen kann.
 export const ICON_PATHS = {
   gear: 'M4 7h8M19 7h1M4 17h2M13 17h7M15.5 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M9.5 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',

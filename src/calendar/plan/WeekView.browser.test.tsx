@@ -216,7 +216,7 @@ describe('Woche in einem schmalen Fenster', () => {
   })
 
   it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf (V202)', async () => {
-    app = await renderApp({ width: 660 })
+    app = await renderApp({ width: 700 })
 
     expect(heads()).toEqual(Array(7).fill({ hasWeekday: false, isInside: true }))
   })

@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.0.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Linus-Kalender ersetzt jetzt Thunderbirds Kalender und Aufgaben: Die Menüs, Ctrl+I, Ctrl+D und «Umwandeln in» an einer Mail führen in Linus-Kalender. Thunderbirds Knöpfe «Kalender» und «Aufgaben», der Tagesplan, der Erinnerungsdialog und die Einladungsleiste sind ausgeblendet.",
+      "Zurück geht es jederzeit: In den Einstellungen unter «Allgemein» steht «Alles Alte wieder einblenden». Es wirkt sofort und ohne Neustart. Im Profil wird nichts verstellt; ohne das Add-in ist alles wie vorher.",
+      "Beim Start prüft Linus-Kalender jede Stelle, an der es in Thunderbird eingreift. Fehlt eine, bleibt Thunderbirds Kalender sichtbar, und der Kalender-Tab sagt, welche.",
+      "«Kalender einrichten …» in der Seitenleiste öffnet Thunderbirds eigene Fenster für neue Kalender, Eigenschaften und Entfernen. «Jetzt abgleichen» holt neue Einträge von den Servern.",
+      "Schmale Fenster: Das seitliche Feld legt sich über die Ansicht, statt die Woche zu quetschen; die Tagesspalten zeigen beim Öffnen die Spalte von heute.",
+      "Schneller: Die Einladungskarte steht rascher in der Mail, die Woche liest sich schneller ein.",
+      "Besser lesbar: die überfällige Zeit auf der gewählten Zeile im Bereich «Heute»."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-25",
     "changes": [

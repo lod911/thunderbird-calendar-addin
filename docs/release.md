@@ -16,6 +16,12 @@ Ein Tag `v<version>` startet `.github/workflows/release.yml`: zuerst die ganze C
    git push origin v0.1.0
    ```
 4. Unter *Actions → Release* den Lauf abwarten. Passt die Version im Manifest nicht zum Tag, bricht er ab, bevor etwas veröffentlicht wird.
+5. Nachprüfen, dass sich eine alte Fassung das Release holt (braucht Netz und `artifacts/thunderbird-calendar-addin-0.1.0.xpi`):
+   ```
+   TB_RELEASE_CHECK=1 npx vitest run --project thunderbird tests/thunderbird/release-update
+   ```
+
+Vor Schritt 2 lässt sich dasselbe ohne Netz durchspielen: `npm run pack-xpi`, dann `TB_UPDATE=1 npx vitest run --project thunderbird tests/thunderbird/update`.
 
 ## Erste Installation im Alltagsprofil
 
@@ -34,5 +40,5 @@ Ab dann aktualisiert sich das Add-in selbst. Sofort nachsehen: ⚙ → *Nach Upd
 ## Gut zu wissen
 
 - Linus-Kalender greift über Experiment-Code auf den Kalender von Thunderbird zu. Thunderbird verlangt dafür bei der Installation den uneingeschränkten Zugriff.
-- Verlangt eine Version **neue Rechte** (`permissions` im Manifest), installiert sie sich nicht still: Thunderbird hält das Update zurück, zeigt einen Punkt am Menü ☰ und wartet auf die Zustimmung.
+- Verlangt eine Version **neue Rechte** (`permissions` im Manifest), fragt Thunderbird beim Update trotzdem nicht nach: Ein Add-in mit Experiment-Code hat schon vollen Zugriff, und Thunderbird überspringt dann die Frage. Neue Rechte gehören darum mit ihrem Grund in den Change-Log und ins README. Geprüft mit `TB_UPDATE=1 npx vitest run --project thunderbird update`.
 - Zugang der CI: das `GITHUB_TOKEN` des Laufs mit `contents: write`, nur im Job, der das Release anlegt. Ein eigener Schlüssel ist nicht nötig.

@@ -8,13 +8,17 @@ Linus-Kalender ist das Schwester-Add-in von [Linus-Mail](https://github.com/lod9
 
 Linus-Kalender ersetzt Thunderbirds Kalender und Aufgaben. Braucht Thunderbird 153 oder neuer; geprüft ist es mit Thunderbird 162 unter Linux.
 
+## Installieren
+
+Auf der Seite [Releases](https://github.com/lod911/thunderbird-calendar-addin/releases) beim neuesten Release die `.xpi` herunterladen und in Thunderbird unter ☰ → *Add-ons und Themes* → ⚙ → *Add-on aus Datei installieren …* wählen. Danach aktualisiert sich Linus-Kalender selbst.
+
 ## Was Linus-Kalender an Thunderbird ändert
 
 Nach der Installation führt alles, was Thunderbirds Kalender öffnen will, in Linus-Kalender: die Menüs, `Ctrl+I` und `Ctrl+D`, «Umwandeln in» an einer Mail. Thunderbirds Knöpfe «Kalender» und «Aufgaben», der Tagesplan, der Erinnerungsdialog und die Einladungsleiste in der Mail sind ausgeblendet; an ihrer Stelle stehen der Kalender-Tab, das Erinnerungsfenster und die Einladungskarte von Linus-Kalender.
 
 - **Zurück geht es jederzeit:** In den Einstellungen von Linus-Kalender unter «Allgemein» steht «Alles Alte wieder einblenden». Es wirkt sofort, ohne Neustart.
 - **Nichts bleibt zurück:** Linus-Kalender schreibt dafür nichts ins Profil. Wird das Add-in abgeschaltet oder entfernt, ist Thunderbirds Kalender wieder da wie vorher.
-- **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie.
+- **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie. «Jetzt abgleichen» im selben Menü stösst Thunderbirds Abgleich mit den Servern an.
 - **Passt eine Version von Thunderbird nicht:** Linus-Kalender prüft beim Start jede Stelle, an der es eingreift. Fehlt eine, bleibt alles Alte sichtbar, und der Kalender-Tab sagt, welche.
 
 ## Entwickeln
@@ -27,7 +31,8 @@ Node 24, danach `npm install`.
 | `npm test` | Tests in Node |
 | `npm run test:browser` | Tests der Oberfläche in Firefox (einmalig `npx playwright install firefox`) |
 | `npm run test:tb` | Prüfungen im lokal installierten Thunderbird mit Wegwerf-Profil; anderes Thunderbird über `THUNDERBIRD_BIN` |
-| `TB_TEMPO=1 npx vitest run --project thunderbird tempo` | Misst das Lesen mit 20'000 erfundenen Einträgen (rund vier Minuten, läuft sonst nicht mit) |
+| `TB_TEMPO=1 npx vitest run --project thunderbird tempo` | Misst das Tempo mit 20'000 erfundenen Einträgen (rund zehn Minuten, läuft sonst nicht mit) |
+| `TB_UPDATE=1 npx vitest run --project thunderbird update` | Spielt das Update von 0.1.0 auf die gepackte `.xpi` durch (braucht die alte `.xpi` in `artifacts/`) |
 | `npm run pack-xpi` | Baut und packt `artifacts/thunderbird-calendar-addin-<version>.xpi` |
 | `npm run copy-to-share` | Kopiert den Build in den Ordner aus `SHARE_DIR` (Datei `.env.local`) |
 

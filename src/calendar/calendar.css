@@ -1,4 +1,4 @@
-/* Aussehen des Kalender-Tabs. Farben, Masse und Klassen folgen dem Prototyp V3. */
+/* Aussehen des Kalender-Tabs: Farben, Masse und Klassen. */
 :root {
   --text: #1f2328;
   --muted: #57606a;
@@ -1200,7 +1200,7 @@ input[type="number"] {
   text-overflow: ellipsis;
 }
 
-/* Solange gezogen wird, markiert die Maus keinen Text (Hinweis des Users zum POC) */
+/* Solange gezogen wird, markiert die Maus keinen Text */
 body.dragging,
 body.dragging * {
   /* biome-ignore lint/complexity/noImportantStyles: gilt vor dem Zeiger jedes Elements darunter */
@@ -2119,7 +2119,7 @@ body.dragging * {
 }
 
 /* Die freie Lücke ist für die Tastatur ein Knopf; mit der Maus gilt der Klick ins Raster */
-/* Ein Knopf setzt seinen Text in die Mitte; die Lücke nennt ihre Zeit oben wie im Entwurf */
+/* Ein Knopf setzt seinen Text in die Mitte; die Lücke nennt ihre Zeit oben */
 button.gap {
   display: flex;
   align-items: flex-start;

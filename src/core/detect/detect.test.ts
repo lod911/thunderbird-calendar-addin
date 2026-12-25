@@ -23,7 +23,7 @@ const brief = (find: Find): string => {
 }
 const found = (text: string, sentMs = SENT) => detect(text, sentMs).map(brief)
 
-describe('Die Mails aus dem Entwurf', () => {
+describe('Drei Beispiel-Mails', () => {
   const offer =
     'Guten Tag\n\nBesten Dank für das Gespräch von gestern. Im Anhang finden Sie das Pflichtenheft.\n\nKönnten Sie mir bis Freitag die überarbeitete Offerte senden? Dann kann ich sie am Montag in der Geschäftsleitung vorlegen.\n\nFreundliche Grüsse\nPetra Keller'
 
