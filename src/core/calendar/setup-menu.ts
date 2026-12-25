@@ -3,12 +3,16 @@ import type { Translate } from '../format/format'
 import type { Calendar } from './types'
 
 export type SetupCommand =
-  { id: 'new' } | { id: 'properties'; calendarId: string } | { id: 'remove'; calendarId: string }
+  | { id: 'new' }
+  // Thunderbirds eigener Abgleich für alle Kalender, die auf einem Server liegen (V193)
+  | { id: 'refresh' }
+  | { id: 'properties'; calendarId: string }
+  | { id: 'remove'; calendarId: string }
 
 export interface SetupEntry {
   command: SetupCommand
   label: string
-  icon: 'plus' | 'gear' | 'x'
+  icon: 'plus' | 'repeat' | 'gear' | 'x'
 }
 
 export interface SetupMenu {
@@ -26,7 +30,12 @@ export function setupMenu(calendars: Calendar[], t: Translate): SetupMenu {
   return {
     title: t('setupTitle'),
     groups: [
-      { entries: [{ command: { id: 'new' }, label: t('setupNew'), icon: 'plus' }] },
+      {
+        entries: [
+          { command: { id: 'new' }, label: t('setupNew'), icon: 'plus' },
+          { command: { id: 'refresh' }, label: t('setupRefresh'), icon: 'repeat' },
+        ],
+      },
       ...calendars.map(({ id, name }) => ({
         label: name,
         entries: [

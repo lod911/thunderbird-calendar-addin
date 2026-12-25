@@ -1,5 +1,6 @@
 // K3.5: Der Dialog «Einstellungen» mit seinen vier Laschen (V37, V62, V69).
 import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
 import { calendar } from '../../../tests/support/items'
 import { type AppOptions, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
@@ -391,5 +392,33 @@ describe('Lasche «Über»', () => {
     const [notice, license] = app.$$(`${DIALOG} details pre`).map((text) => text.textContent ?? '')
     expect(notice).toContain('Li.O.')
     expect(license).toContain('GNU GENERAL PUBLIC LICENSE')
+  })
+})
+
+describe('Dialog in einem niedrigen Fenster (V198)', () => {
+  // Ein Rollbalken, der über dem Inhalt liegt (Linux, je nach Einstellung auch Windows), deckte
+  // sonst den rechten Rand der Auswahlfelder zu
+  it('lässt rechts Platz für den Rollbalken, damit er nichts zudeckt', async () => {
+    const before = { width: window.innerWidth, height: window.innerHeight }
+    await page.viewport(1320, 650)
+    try {
+      await opened({ width: 1320, height: 650 })
+      const panel = app.$<HTMLElement>(`${DIALOG} .tabp`) as HTMLElement
+      const edge = panel.getBoundingClientRect().right
+      const tabs = app.$<HTMLElement>(`${DIALOG} .tabs`)?.getBoundingClientRect().right ?? 0
+
+      const covered = app
+        .$$<HTMLElement>(`${DIALOG} .tabp select, ${DIALOG} .tabp .rc, ${DIALOG} .tabp .sub`)
+        .filter((element) => element.getBoundingClientRect().right > edge - 14)
+        .map((element) => element.getAttribute('data-k') || element.className)
+
+      expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight)
+      expect(covered).toEqual([])
+      // Der Inhalt endet weiterhin bündig mit der Zeile der Laschen
+      expect(edge).toBeGreaterThan(tabs)
+      expect(edge).toBeLessThan((app.$(DIALOG) as HTMLElement).getBoundingClientRect().right)
+    } finally {
+      await page.viewport(before.width, before.height)
+    }
   })
 })

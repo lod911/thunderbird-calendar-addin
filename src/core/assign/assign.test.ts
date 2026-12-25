@@ -36,8 +36,8 @@ const lines = (ics: string) => ics.split('\r\n')
 
 describe('Empfänger (V170)', () => {
   it('trennt an Kommas und Strichpunkten und räumt Leerzeichen weg', () => {
-    expect(parseRecipients(' petra@example.com ,rita@example.org; urs@example.ch ')).toEqual({
-      list: ['petra@example.com', 'rita@example.org', 'urs@example.ch'],
+    expect(parseRecipients(' petra@example.com ,rita@example.org; urs@example.net ')).toEqual({
+      list: ['petra@example.com', 'rita@example.org', 'urs@example.net'],
       invalid: [],
     })
   })
@@ -52,10 +52,10 @@ describe('Empfänger (V170)', () => {
   })
 
   it('nennt, was keine Adresse ist', () => {
-    expect(parseRecipients('petra@example.com, Rita, urs@, <a@b.ch').invalid).toEqual([
+    expect(parseRecipients('petra@example.com, Rita, urs@, <a@b.example').invalid).toEqual([
       'Rita',
       'urs@',
-      '<a@b.ch',
+      '<a@b.example',
     ])
   })
 
@@ -322,8 +322,8 @@ describe('«wartet auf …» (V172)', () => {
     ['kein JSON'],
     [encodeURIComponent('{"to":"x","sinceMs":1,"form":"ics"}')],
     [encodeURIComponent('{"to":[],"sinceMs":1,"form":"ics"}')],
-    [encodeURIComponent('{"to":["a@b.ch"],"sinceMs":"1","form":"ics"}')],
-    [encodeURIComponent('{"to":["a@b.ch"],"sinceMs":1,"form":"fax"}')],
+    [encodeURIComponent('{"to":["a@b.example"],"sinceMs":"1","form":"ics"}')],
+    [encodeURIComponent('{"to":["a@b.example"],"sinceMs":1,"form":"fax"}')],
     ['%E0%A4%A'],
   ])('liest Unlesbares (%s) als «wartet nicht»', (stored) => {
     expect(decodeWaiting(stored)).toBeNull()

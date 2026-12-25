@@ -15,10 +15,20 @@ describe('Menü «Kalender einrichten …» (V177)', () => {
   it('bietet zuerst einen neuen Kalender an, dann je Kalender Eigenschaften und Entfernen', () => {
     expect(setupMenu([work, home], t).title).toBe('Kalender einrichten')
     expect(lines()).toEqual([
-      ['', 'Neuer Kalender …'],
+      ['', 'Neuer Kalender …', 'Jetzt abgleichen'],
       ['Arbeit', 'Eigenschaften …', 'Entfernen …'],
       ['Privat', 'Eigenschaften …', 'Entfernen …'],
     ])
+  })
+
+  it('gleicht mit der zweiten Zeile alle Kalender ab, ohne einen zu nennen (V193)', () => {
+    const [first] = setupMenu([work, home], t).groups
+
+    expect(first?.entries[1]).toEqual({
+      command: { id: 'refresh' },
+      label: 'Jetzt abgleichen',
+      icon: 'repeat',
+    })
   })
 
   it('nennt zu jedem Befehl den Kalender', () => {
@@ -39,7 +49,7 @@ describe('Menü «Kalender einrichten …» (V177)', () => {
 
   it('bietet beim letzten Kalender kein Entfernen an: Thunderbird behält immer einen', () => {
     expect(lines([work])).toEqual([
-      ['', 'Neuer Kalender …'],
+      ['', 'Neuer Kalender …', 'Jetzt abgleichen'],
       ['Arbeit', 'Eigenschaften …'],
     ])
   })

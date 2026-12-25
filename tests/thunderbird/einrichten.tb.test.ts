@@ -1,6 +1,11 @@
 // V177: «Kalender einrichten …» in der Seitenleiste öffnet Thunderbirds eigene Fenster für einen
 // neuen Kalender, die Eigenschaften und das Entfernen, ohne den alten Kalender-Tab.
+import fs from 'node:fs'
+import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { CalendarItems } from '../../src/core/calendar/types'
+import { startOfDay } from '../../src/core/time/days'
+import { ics, icsEvent } from '../support/ics'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
 
@@ -118,6 +123,60 @@ describe('«Kalender einrichten …» (V177)', () => {
 
     expect(await client.setupWindows()).toEqual([])
     expect(await client.openQuestion()).toBeNull()
+  })
+
+  it('sagt bei «Jetzt abgleichen», wenn kein Kalender auf einem Server liegt (V193)', async () => {
+    await openMenu()
+
+    await client.click('.ctx [data-cmd="refresh"]')
+
+    expect(await client.waitForElements('.toast .msg')).toEqual([
+      'Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server.',
+    ])
+  })
+
+  it('holt mit «Jetzt abgleichen», was anderswo in einen Kalender eingetragen wurde', async () => {
+    // Ein Kalender aus einer Datei steht für einen Kalender auf einem Server: Thunderbird liest
+    // ihn von sich aus erst nach einer halben Stunde wieder
+    const file = path.join(thunderbird.profileDir, 'abgleich.ics')
+    const noon = startOfDay(Date.now()) + 12 * 3_600_000
+    const entry = (uid: string, title: string, hour: number) =>
+      icsEvent({
+        uid,
+        title,
+        startMs: noon + hour * 3_600_000,
+        endMs: noon + (hour + 1) * 3_600_000,
+      })
+    fs.writeFileSync(file, ics(entry('alt', 'Schon da', 0)))
+    const remoteId = await client.chrome<string>(
+      `const { cal } = ChromeUtils.importESModule('resource:///modules/calendar/calUtils.sys.mjs');
+       const file = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile);
+       file.initWithPath(arguments[0]);
+       const calendar = cal.manager.createCalendar('ics', Services.io.newFileURI(file));
+       calendar.name = 'Geteilt';
+       cal.manager.registerCalendar(calendar);
+       return calendar.id;`,
+      [file],
+    )
+    const titles = async () =>
+      (
+        await client.api<CalendarItems[]>(
+          `getItems(${noon - 86_400_000}, ${noon + 86_400_000}, ${JSON.stringify([remoteId])})`,
+        )
+      ).flatMap((result) => result.items.map((item) => item.title))
+    await client.waitFor('Kalender gelesen', async () => (await titles()).includes('Schon da'))
+    fs.writeFileSync(file, ics(entry('alt', 'Schon da', 0), entry('neu', 'Neu vom Telefon', 2)))
+    await openMenu()
+
+    await client.click('.ctx [data-cmd="refresh"]')
+
+    await client.waitFor('Meldung', async () =>
+      (await client.texts('.toast .msg')).includes('Der Abgleich läuft.'),
+    )
+    await client.waitFor('neuer Eintrag gelesen', async () =>
+      (await titles()).includes('Neu vom Telefon'),
+    )
+    expect(await client.oldTabs()).toEqual([])
   })
 
   it('geht auch, wenn alles Alte wieder eingeblendet ist', async () => {

@@ -17,7 +17,7 @@ function SetupRow({
   setUp,
 }: {
   calendars: Calendar[]
-  setUp(command: SetupCommand): Promise<void>
+  setUp(command: SetupCommand): Promise<number | null>
 }) {
   const { toast } = useActions()
   const row = useRef<HTMLButtonElement>(null)
@@ -56,13 +56,22 @@ function SetupRow({
             setPlace(null)
             if (keepsFocus) row.current?.focus()
           }}
-          onRun={(command) =>
-            void setUp(command).catch((error: unknown) =>
-              toast(t('setupFailed', error instanceof Error ? error.message : String(error)), {
-                isError: true,
-              }),
+          onRun={(command) => {
+            const isRefresh = command.id === 'refresh'
+            void setUp(command).then(
+              (refreshed) => {
+                if (isRefresh) toast(t(refreshed ? 'setupRefreshing' : 'setupNothingToRefresh'))
+              },
+              (error: unknown) =>
+                toast(
+                  t(
+                    isRefresh ? 'setupRefreshFailed' : 'setupFailed',
+                    error instanceof Error ? error.message : String(error),
+                  ),
+                  { isError: true },
+                ),
             )
-          }
+          }}
           attrs={(command): Record<string, string> =>
             'calendarId' in command ? { 'data-calendar': command.calendarId } : {}
           }

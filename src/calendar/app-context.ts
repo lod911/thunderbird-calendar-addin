@@ -85,7 +85,7 @@ export interface AppServices {
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover: TakeoverState | null
   /** Öffnet Thunderbirds eigenes Fenster zum Einrichten (V177); `null`: hier nicht möglich */
-  setUp: ((command: SetupCommand) => Promise<void>) | null
+  setUp: ((command: SetupCommand) => Promise<number | null>) | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

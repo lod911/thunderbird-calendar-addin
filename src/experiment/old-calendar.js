@@ -4,7 +4,9 @@
 // entscheidet das Add-in. Ausgeblendet wird nur über ein Stylesheet, entfernt wird nichts.
 //
 // Jede Stelle im Innern von Thunderbird, an der die Übernahme hängt, steht in `selfCheck`.
-// Fehlt eine, bleibt die Übernahme aus. Alles geht zurück: mit `release`, beim Abschalten des
+// Fehlt eine, bleibt die Übernahme aus. Nicht geprüft sind Stellen, ohne die nur ein Umweg
+// wegfällt: `modifyEventWithDialog` (fehlt es, fängt `openEventDialog` denselben Wunsch ab) und
+// die Menüzeilen in `HIDDEN_ROWS`. Alles geht zurück: mit `release`, beim Abschalten des
 // Add-ins und, weil nichts im Profil steht, auch nach einem Absturz.
 /* global ExtensionCommon, ExtensionUtils, ChromeUtils, Services, Cc */
 
@@ -139,6 +141,17 @@
     }
   }
 
+  /** Leert die Liste und nimmt zurück, was sie vorgemerkt hat, das Letzte zuerst */
+  function runBackwards(restores) {
+    for (const restore of restores.splice(0).reverse()) {
+      try {
+        restore()
+      } catch (error) {
+        console.error('[Linus-Kalender] Rücknahme unvollständig', error)
+      }
+    }
+  }
+
   this.oldCalendar = class extends ExtensionCommon.ExtensionAPIPersistent {
     isTakenOver = false
     /** Was beim Zurückgeben rückwärts abläuft */
@@ -191,7 +204,7 @@
      * nach dem Zurückgeben die Funktion von Thunderbird, auch wenn inzwischen ein anderes Add-in
      * dieselbe Stelle ersetzt hat.
      */
-    patch(owner, name, run) {
+    patch(owner, name, run, restores = this.restores) {
       const original = owner?.[name]
       if (typeof original !== 'function') return
       const hadOwn = Object.hasOwn(owner, name)
@@ -202,7 +215,7 @@
         return run(args, original, this)
       }
       owner[name] = replaced
-      this.restores.push(() => {
+      restores.push(() => {
         isActive = false
         if (owner[name] !== replaced) return
         if (hadOwn) owner[name] = original
@@ -212,17 +225,33 @@
 
     takeOverWindow(window) {
       const { document, windowUtils } = window
+      // Was dieses Fenster zurückbekommt. Schliesst es vorher, fällt das weg (V195): Sonst
+      // hielte die Liste jedes geschlossene Fenster bis zum Ende der Sitzung im Speicher.
+      const restores = []
+      const forget = () => {
+        restores.length = 0
+        const index = this.restores.indexOf(restoreWindow)
+        if (index >= 0) this.restores.splice(index, 1)
+      }
+      const restoreWindow = () => {
+        window.removeEventListener('unload', forget)
+        runBackwards(restores)
+      }
+      this.restores.push(restoreWindow)
+      window.addEventListener('unload', forget, { once: true })
+
       windowUtils.loadSheetUsingURIString(SHEET, windowUtils.AUTHOR_SHEET)
-      this.restores.push(() => {
+      restores.push(() => {
         if (!window.closed) windowUtils.removeSheetUsingURIString(SHEET, windowUtils.AUTHOR_SHEET)
       })
       const ask = (request) => void this.request(window, request)
+      const patch = (owner, name, run) => this.patch(owner, name, run, restores)
       // Thunderbirds Fenster für einen Termin oder eine Aufgabe, gleich woher es verlangt wird
-      this.patch(window, 'openEventDialog', ([item, , mode]) => ask(describeDialog(item, mode)))
+      patch(window, 'openEventDialog', ([item, , mode]) => ask(describeDialog(item, mode)))
       // Davor stünde bei einer Serie Thunderbirds Frage «nur dieser oder alle»
-      this.patch(window, 'modifyEventWithDialog', ([item]) => ask(describeDialog(item, 'modify')))
+      patch(window, 'modifyEventWithDialog', ([item]) => ask(describeDialog(item, 'modify')))
       // «Umwandeln in → Termin / Aufgabe» an einer Mail
-      this.patch(window.calendarExtract, 'extractFromEmail', ([message, isEvent]) => {
+      patch(window.calendarExtract, 'extractFromEmail', ([message, isEvent]) => {
         let messageId = null
         try {
           messageId = this.extension.messageManager.convert(message)?.id ?? null
@@ -234,7 +263,7 @@
       const tabmail = document.getElementById('tabmail')
       if (!tabmail) return
       // Knöpfe, Menüs, Tastenkürzel und das Wiederherstellen beim Start öffnen den alten Tab hier
-      this.patch(tabmail, 'openTab', ([mode, options, ...rest], original, self) => {
+      patch(tabmail, 'openTab', ([mode, options, ...rest], original, self) => {
         if (!OLD_TABS.includes(mode)) return original.call(self, mode, options, ...rest)
         ask({
           kind: mode === 'tasks' ? 'tasksTab' : 'calendarTab',
@@ -318,13 +347,7 @@
 
     release() {
       this.isTakenOver = false
-      for (const restore of this.restores.splice(0).reverse()) {
-        try {
-          restore()
-        } catch (error) {
-          console.error('[Linus-Kalender] Rücknahme unvollständig', error)
-        }
-      }
+      runBackwards(this.restores)
     }
 
     onShutdown(isAppShutdown) {
@@ -354,6 +377,17 @@
           // Das Fenster, in dem der Kalender-Tab steht; sonst das zuletzt benutzte Hauptfenster
           const own = context.xulBrowser?.ownerGlobal
           openSetup(isReady(own) ? own : await mainWindow(), kind, calendarId)
+        },
+        // Thunderbirds eigener Abgleich (V193), wie hinter «Synchronisieren» im alten Tab: Jeder
+        // eingeschaltete Kalender, der sich neu lesen lässt, liest neu. Thunderbird wartet das
+        // Ende nicht ab; was sich ändert, meldet es wie sonst.
+        refreshCalendars: async () => {
+          if (Services.io.offline) throw new Error('offline')
+          const calendars = cal.manager
+            .getCalendars()
+            .filter((calendar) => calendar.canRefresh && !calendar.getProperty('disabled'))
+          for (const calendar of calendars) calendar.refresh()
+          return calendars.length
         },
       }
       // Ohne das meldet Thunderbird dem Add-in nur «An unexpected error occurred»

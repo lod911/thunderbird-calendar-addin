@@ -53,7 +53,7 @@ export interface ShellProps {
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover?: TakeoverState | null
   /** Öffnet Thunderbirds eigenes Fenster zum Einrichten der Kalender (V177) */
-  setUp?: (command: SetupCommand) => Promise<void>
+  setUp?: (command: SetupCommand) => Promise<number | null>
 }
 
 interface Props extends ShellProps {

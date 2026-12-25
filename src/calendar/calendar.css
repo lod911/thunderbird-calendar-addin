@@ -2537,7 +2537,10 @@ button.gap:focus-visible {
   flex-direction: column;
   gap: 6px;
   font-size: 13px;
-  padding: 2px;
+  /* Rechts in den Rand des Dialogs hinein: Dort hat ein Rollbalken Platz, der sonst über den
+     Auswahlfeldern läge (V198). Der Inhalt endet weiter bündig mit den Laschen. */
+  padding: 2px 16px 2px 2px;
+  margin-right: -14px;
 }
 
 .setd .row {

@@ -8,6 +8,7 @@
       { "name": "release", "type": "function", "async": true, "parameters": [] },
       { "name": "isTakenOver", "type": "function", "async": true, "parameters": [] },
       { "name": "hideAddressBar", "type": "function", "async": true, "parameters": [] },
+      { "name": "refreshCalendars", "type": "function", "async": true, "parameters": [] },
       {
         "name": "openSetup",
         "type": "function",

@@ -108,4 +108,20 @@ describe('Einstellungen im echten Thunderbird', () => {
     await client.screenshot('einstellungen-allgemein-dunkel.png')
     await client.setDark(false)
   })
+
+  // Thunderbirds Rollbalken liegt über dem Inhalt; er deckte den rechten Rand der Felder zu
+  it('lässt rechts Platz für den Rollbalken, damit er nichts zudeckt (V198)', async () => {
+    const measured = await client.page<{ scrolls: boolean; covered: string[] }>(
+      `const panel = content.document.querySelector('${DIALOG} .tabp');
+       panel.scrollTop = panel.scrollHeight;
+       const edge = panel.getBoundingClientRect().right;
+       const covered = [...panel.querySelectorAll('select, .rc, .sub')]
+         .filter((element) => element.getBoundingClientRect().right > edge - 14)
+         .map((element) => element.dataset.k || element.className);
+       return { scrolls: panel.scrollHeight > panel.clientHeight, covered };`,
+    )
+    await client.screenshot('einstellungen-rand.png')
+
+    expect(measured).toEqual({ scrolls: true, covered: [] })
+  })
 })

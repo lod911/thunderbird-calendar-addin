@@ -32,6 +32,7 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     expect(app.$('.ctx')?.getAttribute('aria-label')).toBe('Kalender einrichten')
     expect(lines()).toEqual([
       'Neuer Kalender …',
+      'Jetzt abgleichen',
       'Eigenschaften …',
       'Entfernen …',
       'Eigenschaften …',
@@ -59,7 +60,7 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     expect(box.top).toBeGreaterThanOrEqual(0)
     expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
     expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight)
-    expect(lines()).toHaveLength(61)
+    expect(lines()).toHaveLength(62)
   })
 
   it('lässt Thunderbird das Fenster für einen neuen Kalender öffnen', async () => {
@@ -104,6 +105,8 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     await app.click(ROW)
 
     press('ArrowDown')
+    expect(document.activeElement?.getAttribute('data-cmd')).toBe('refresh')
+    press('ArrowDown')
     expect(document.activeElement?.getAttribute('data-cmd')).toBe('properties')
     press('End')
     expect(document.activeElement?.getAttribute('data-calendar')).toBe('home')
@@ -117,7 +120,40 @@ describe('Zeile «Kalender einrichten …» in der Seitenleiste (V177)', () => {
     await app.click('.ctx [data-cmd="properties"][data-calendar="home"]')
 
     expect(app.text('.toast .msg')).toBe(
-      'Thunderbirds Fenster liess sich nicht öffnen: Den Kalender gibt es nicht mehr.',
+      'Thunderbirds Fenster liess sich nicht öffnen. (Den Kalender gibt es nicht mehr.)',
+    )
+  })
+
+  it('gleicht mit «Jetzt abgleichen» alle Kalender ab und sagt, dass es läuft (V193)', async () => {
+    app = await renderApp({ calendars, refreshed: 2 })
+    await app.click(ROW)
+
+    await app.click('.ctx [data-cmd="refresh"]')
+
+    expect(app.setUps).toEqual([{ id: 'refresh' }])
+    expect(app.text('.toast .msg')).toBe('Der Abgleich läuft.')
+    expect(app.$('.toast')?.classList.contains('bad')).toBe(false)
+  })
+
+  it('sagt, wenn kein Kalender auf einem Server liegt', async () => {
+    app = await renderApp({ calendars, refreshed: 0 })
+    await app.click(ROW)
+
+    await app.click('.ctx [data-cmd="refresh"]')
+
+    expect(app.text('.toast .msg')).toBe(
+      'Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server.',
+    )
+  })
+
+  it('meldet, wenn der Abgleich nicht startet', async () => {
+    app = await renderApp({ calendars, setUpError: 'Thunderbird arbeitet offline.' })
+    await app.click(ROW)
+
+    await app.click('.ctx [data-cmd="refresh"]')
+
+    expect(app.text('.toast .msg')).toBe(
+      'Der Abgleich liess sich nicht starten. (Thunderbird arbeitet offline.)',
     )
   })
 

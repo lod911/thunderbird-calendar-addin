@@ -258,6 +258,25 @@ describe('Was den alten Kalender öffnen will, wird gemeldet (V175)', () => {
     expect(typeof second).toBe('number')
     expect(second).not.toBe(first)
   })
+
+  it('hält ein geschlossenes Fenster nicht im Speicher (V195)', async () => {
+    await client.openSecondMainWindow()
+    await client.chrome(
+      `const wins = [...Services.wm.getEnumerator('mail:3pane')];
+       wins[0].linusTestClosed = Cu.getWeakReference(wins[1]);`,
+    )
+
+    await client.closeSecondMainWindow()
+
+    const isFreed = () =>
+      client.chrome<boolean>(
+        `Cu.forceGC();
+         Cu.forceCC();
+         await new Promise((resolve) => Cu.schedulePreciseShrinkingGC(resolve));
+         return Services.wm.getMostRecentWindow('mail:3pane').linusTestClosed.get() === null;`,
+      )
+    await client.waitFor('Fenster freigegeben', isFreed, 30_000)
+  })
 })
 
 describe('Rücknahme (V178)', () => {

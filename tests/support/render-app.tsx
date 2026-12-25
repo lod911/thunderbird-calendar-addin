@@ -86,6 +86,8 @@ export interface AppOptions {
   setUp?: boolean
   /** Thunderbird lehnt das Öffnen mit diesem Grund ab */
   setUpError?: string
+  /** So viele Kalender gleicht Thunderbird bei «Jetzt abgleichen» ab */
+  refreshed?: number
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -153,11 +155,13 @@ export async function renderApp({
   takeover = null,
   setUp: canSetUp = true,
   setUpError,
+  refreshed = 1,
 }: AppOptions = {}): Promise<RenderedApp> {
   const setUps: SetupCommand[] = []
   const setUp = async (command: SetupCommand) => {
     setUps.push(command)
     if (setUpError) throw new Error(setUpError)
+    return command.id === 'refresh' ? refreshed : null
   }
   let dueList = due ?? []
   const reminders: FakeReminders = {

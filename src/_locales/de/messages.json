@@ -48,7 +48,14 @@
   "setupNew": { "message": "Neuer Kalender …" },
   "setupProperties": { "message": "Eigenschaften …" },
   "setupRemove": { "message": "Entfernen …" },
-  "setupFailed": { "message": "Thunderbirds Fenster liess sich nicht öffnen: $1" },
+  "setupFailed": { "message": "Thunderbirds Fenster liess sich nicht öffnen. ($1)" },
+  "setupRefresh": { "message": "Jetzt abgleichen" },
+  "setupRefreshing": { "message": "Der Abgleich läuft." },
+  "setupNothingToRefresh": {
+    "message": "Es gibt nichts abzugleichen: Kein Kalender liegt auf einem Server."
+  },
+  "setupRefreshFailed": { "message": "Der Abgleich liess sich nicht starten. ($1)" },
+  "setupOffline": { "message": "Thunderbird arbeitet offline." },
   "toastUndo": { "message": "Rückgängig" },
   "toastClose": { "message": "Meldung schliessen" },
   "toastNotified": { "message": " · Eingeladene benachrichtigt" },
