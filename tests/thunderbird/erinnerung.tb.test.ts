@@ -124,7 +124,8 @@ describe('Fenster der Erinnerungen im echten Thunderbird', () => {
       await client.waitForElements('.rem')
       expect(await client.texts('.rem .rh')).toEqual(['Erinnerung · Termin'])
       expect(await client.texts('.rem .rt')).toEqual(['Sitzung'])
-      expect((await client.texts('.rem .tm'))[0]).toMatch(/, \d\d:\d\d–\d\d:\d\d$/)
+      // Kurz vor Mitternacht endet die Sitzung am nächsten Tag: dann steht auch dessen Datum da
+      expect((await client.texts('.rem .tm'))[0]).toMatch(/, \d\d:\d\d(–| – .+, )\d\d:\d\d$/)
       expect(await client.texts('.rem .acts button')).toEqual([
         'Nächster Tag, 08:00',
         'In 3 Tagen, 08:00',
