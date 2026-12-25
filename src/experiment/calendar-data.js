@@ -157,13 +157,17 @@ function setText(item, name, value) {
   else item.deleteProperty(name)
 }
 
-function describeItem(item) {
+/** Beginn und Ende eines Eintrags; eine Aufgabe nur mit «fällig» beginnt und endet dort */
+function spanOf(item) {
   const isTask = item.isTodo()
   const start = isTask ? item.entryDate : item.startDate
   const end = isTask ? item.dueDate : item.endDate
   const first = start ?? end
-  const startMs = toMs(first)
-  const endMs = toMs(end ?? start)
+  return { isTask, first, startMs: toMs(first), endMs: toMs(end ?? start) }
+}
+
+function describeItem(item) {
+  const { isTask, first, startMs, endMs } = spanOf(item)
   // Der Termin einer Einladung aus einer Mail steht noch in keinem Kalender
   const { calendar } = item
   return {
@@ -201,10 +205,15 @@ function describeItem(item) {
   }
 }
 
-async function readItems(calendar, filter, start, end) {
+/**
+ * @param keep Wählt unter Thunderbirds Einträgen aus, bevor sie beschrieben werden: Das
+ *   Beschreiben kostet je Eintrag, und Thunderbird liefert zu jedem Zeitraum auch alle offenen
+ *   Aufgaben ohne Datum.
+ */
+async function readItems(calendar, filter, start, end, keep = null) {
   const items = []
   for await (const chunk of cal.iterate.streamValues(calendar.getItems(filter, 0, start, end))) {
-    items.push(...chunk)
+    items.push(...(keep ? chunk.filter(keep) : chunk))
   }
   return items.map(describeItem)
 }
@@ -1169,12 +1178,16 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
           Ci.calICalendar.ITEM_FILTER_ALL_ITEMS | Ci.calICalendar.ITEM_FILTER_CLASS_OCCURRENCES
         const [start, end] = [toDateTime(startMs), toDateTime(endMs)]
         // Thunderbird zählt offene Aufgaben ohne Beginn zu jedem Zeitraum (RFC 5545, 3.6.2)
-        const isInRange = (item) =>
-          item.startMs !== null &&
-          item.startMs < endMs &&
-          (item.endMs > startMs || (item.endMs === item.startMs && item.startMs >= startMs))
+        const isInRange = (raw) => {
+          const item = spanOf(raw)
+          return (
+            item.startMs !== null &&
+            item.startMs < endMs &&
+            (item.endMs > startMs || (item.endMs === item.startMs && item.startMs >= startMs))
+          )
+        }
         return readAllCalendars(
-          async (calendar) => (await readItems(calendar, filter, start, end)).filter(isInRange),
+          (calendar) => readItems(calendar, filter, start, end, isInRange),
           calendarIds,
         )
       },
@@ -1194,11 +1207,10 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
       getDoneTasks: (sinceMs) => {
         const filter =
           Ci.calICalendar.ITEM_FILTER_TYPE_TODO | Ci.calICalendar.ITEM_FILTER_COMPLETED_YES
-        return readAllCalendars(async (calendar) =>
-          (await readItems(calendar, filter, null, null)).filter(
-            (task) => task.completedMs !== null && task.completedMs >= sinceMs,
-          ),
-        )
+        const isDoneSince = (task) =>
+          Boolean(task.completedDate) &&
+          cal.dtz.dateTimeToJsDate(task.completedDate).getTime() >= sinceMs
+        return readAllCalendars((calendar) => readItems(calendar, filter, null, null, isDoneSince))
       },
 
       addItem,
