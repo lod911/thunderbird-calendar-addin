@@ -1,7 +1,7 @@
 // Bereich «Planen»: Kopfzeile mit Blättern und Ansicht, darunter die gewählte Ansicht.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { visibleItems } from '../../core/calendar/choice'
-import type { Item } from '../../core/calendar/types'
+import type { Item, ItemRef } from '../../core/calendar/types'
 import { applyDrop, type DropDefaults, describeChange } from '../../core/drag/drop-rule'
 import { describeResize } from '../../core/drag/resize-rule'
 import {
@@ -25,7 +25,7 @@ import { type Area, VIEWS, type View } from '../../core/settings/settings'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { useActions } from '../actions'
-import { type ShowRequest, t, useApp, useNow } from '../app-context'
+import { type ShowRequest, t, useApp, useNow, useStoreVersion } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { useDrag } from '../drag/use-drag'
 import { Icon, type IconName } from '../icons'
@@ -81,6 +81,16 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
   const actions = useActions()
   const panel = usePanel()
   const wheelRest = useRef(0)
+  // Ein Wunsch mit offenem Feld (V180): Es geht einmal auf, sobald der Eintrag gelesen ist
+  const [toOpen, setToOpen] = useState<ItemRef | null>(null)
+  useEffect(() => setToOpen(shown?.isOpen ? shown.ref : null), [shown])
+  const storeVersion = useStoreVersion(store)
+  useEffect(() => {
+    const item = toOpen && store.find(toOpen)
+    if (!item) return
+    setToOpen(null)
+    panel.openItem(item)
+  }, [toOpen, storeVersion])
 
   const { view, firstDayMs } = position
   const { startMs, endMs } = rangeOf(position)

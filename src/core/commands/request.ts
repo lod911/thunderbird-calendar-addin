@@ -20,9 +20,12 @@ export function parseCommandsRequest(search: string): CommandsRequest | null {
   return /^\d+$/.test(mail) ? { messageId: Number(mail) } : null
 }
 
-/** Was der Kalender-Tab für andere ausführt; `open` öffnet dort das Befehlsmenü selbst */
+/**
+ * Was der Kalender-Tab für andere ausführt; `open` öffnet dort das Befehlsmenü selbst, `tasks`
+ * zeigt den Bereich Planen mit der Aufgabenliste (statt Thunderbirds Aufgaben-Tab, V180)
+ */
 export type TabCommandRun =
-  Extract<CommandRun, { kind: 'new' | 'area' | 'settings' }> | { kind: 'open' }
+  Extract<CommandRun, { kind: 'new' | 'area' | 'settings' }> | { kind: 'open' } | { kind: 'tasks' }
 
 export interface TabCommand {
   run: TabCommandRun
@@ -36,7 +39,7 @@ const FRESH_MS = 60_000
 function parseRun(value: unknown): TabCommandRun | null {
   if (typeof value !== 'object' || value === null) return null
   const { kind, type, area } = value as Record<string, unknown>
-  if (kind === 'settings' || kind === 'open') return { kind }
+  if (kind === 'settings' || kind === 'open' || kind === 'tasks') return { kind }
   if (kind === 'new') return type === 'task' || type === 'event' ? { kind, type } : null
   if (kind === 'area') return AREAS.includes(area as Area) ? { kind, area: area as Area } : null
   return null

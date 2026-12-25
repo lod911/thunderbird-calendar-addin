@@ -13,6 +13,7 @@ import {
   viewChoices,
 } from '../../core/settings/options'
 import type { Settings } from '../../core/settings/settings'
+import { hasFailed } from '../../core/takeover/state'
 import { t, useApp } from '../app-context'
 import { excerptLevelLabel } from '../panel/MailParts'
 
@@ -129,6 +130,39 @@ export function GeneralTab() {
       <Row title={t('settingsStartView')} name="startView" choices={viewChoices(t)} />
       <ExcerptRow />
       <p class="hint">{t('settingsHint')}</p>
+      <ShowOldRow />
     </>
+  )
+}
+
+/**
+ * «Alles Alte wieder einblenden» (V182): der eine Schalter der Übernahme. Er wirkt sofort und
+ * in beide Richtungen. Ist die Übernahme an Thunderbird gescheitert, ist das Alte ohnehin
+ * sichtbar; dann ist er gesperrt und sagt, warum.
+ */
+function ShowOldRow() {
+  const { settings, updateSettings, takeover } = useApp()
+  const isLocked = !settings.showOld && hasFailed(takeover)
+  return (
+    <div class="row old" data-row="show-old">
+      <label class="chk">
+        <input
+          type="checkbox"
+          checked={settings.showOld || isLocked}
+          disabled={isLocked}
+          aria-describedby={isLocked ? 'show-old-locked' : 'show-old-hint'}
+          onChange={(event) => updateSettings({ showOld: event.currentTarget.checked })}
+        />
+        {t('settingsShowOld')}
+      </label>
+      <p id="show-old-hint" class="sub">
+        {t('settingsShowOldHint')}
+      </p>
+      {isLocked && (
+        <p id="show-old-locked" class="lock" data-note="show-old-locked">
+          {t('settingsShowOldLocked')}
+        </p>
+      )}
+    </div>
   )
 }

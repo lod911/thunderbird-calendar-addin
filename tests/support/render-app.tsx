@@ -23,6 +23,7 @@ import type { NoticeRequest } from '../../src/core/mail/request'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
+import type { TakeoverState } from '../../src/core/takeover/state'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
 import { calendar } from './items'
@@ -41,11 +42,13 @@ export interface RenderedApp {
   win: FakeMailWindow
   reminders: FakeReminders
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
-  show(item: Item, area?: ShowArea): Promise<void>
+  show(item: Item, area?: ShowArea, isOpen?: boolean): Promise<void>
   /** «Andere Zeit vorschlagen» aus einer Einladung kommt im Kalender-Tab an */
   findFor(request: Omit<FindRequest, 'at'>): Promise<void>
   /** Ein Befehl aus dem Mail-Tab oder das Kürzel kommt im Kalender-Tab an */
   command(run: TabCommandRun): Promise<void>
+  /** Der Hintergrund meldet, ob die Übernahme von Thunderbirds Kalender gilt */
+  setTakeover(state: TakeoverState | null): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -74,6 +77,8 @@ export interface AppOptions {
   reminders?: Item[]
   /** Statt des Kalender-Tabs das niedrige Fenster mit einer Meldung des Hintergrunds */
   notice?: NoticeRequest
+  /** Ob die Übernahme gilt; `null`: Der Hintergrund hat noch nicht entschieden */
+  takeover?: TakeoverState | null
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -138,6 +143,7 @@ export async function renderApp({
   commandsFor,
   reminders: due,
   notice,
+  takeover = null,
 }: AppOptions = {}): Promise<RenderedApp> {
   let dueList = due ?? []
   const reminders: FakeReminders = {
@@ -246,6 +252,7 @@ export async function renderApp({
   let shown: ShowRequest | null = null
   let findRequest: FindRequest | null = null
   let command: TabCommand | null = null
+  let takeoverState = takeover
   function draw() {
     const shared = {
       store,
@@ -253,6 +260,7 @@ export async function renderApp({
       now,
       about,
       mail,
+      takeover: takeoverState,
       onSettingsChange: (next: Settings) => {
         current = next
         draw()
@@ -306,8 +314,8 @@ export async function renderApp({
     mail,
     win,
     reminders,
-    show: async (item, area = 'plan') => {
-      shown = { ref: item, startMs: item.startMs, at: Date.now(), area }
+    show: async (item, area = 'plan', isOpen = false) => {
+      shown = { ref: item, startMs: item.startMs, at: Date.now(), area, ...(isOpen && { isOpen }) }
       draw()
       // Zwei Runden: Erst wechselt der Bereich, dann liest der neue Bereich in seinem Effekt
       await settled()
@@ -323,6 +331,11 @@ export async function renderApp({
       command = { run, at: Date.now() }
       draw()
       await settled()
+      await settled()
+    },
+    setTakeover: async (state) => {
+      takeoverState = state
+      draw()
       await settled()
     },
     settings: () => current,

@@ -69,24 +69,21 @@ const inCard = (title: string, selector: string) =>
       return Boolean(target);
     `),
   )
-const setTakeover = (isOn: boolean) =>
-  client.page(`
-    const { storage } = content.wrappedJSObject.messenger;
-    const { settings } = await storage.local.get('settings');
-    await storage.local.set({ settings: { ...(settings ?? {}), takeover: ${isOn} } });
-  `)
+const setTakeover = (isOn: boolean) => client.setTakeover(isOn)
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 beforeAll(async () => {
   thunderbird = await startThunderbird()
   client = new CalendarClient(thunderbird)
-  // Thunderbirds eigenes Fenster bleibt in dieser Prüfung zu; das regelt später die Übernahme
+  // Thunderbirds eigenes Fenster bleibt in dieser Prüfung zu, auch ohne die Übernahme
   await client.chrome(`
     Services.prefs.setBoolPref('calendar.alarms.show', false);
     Services.prefs.setBoolPref('calendar.alarms.playsound', false);
   `)
   calendarId = await client.createCalendar('Arbeit', '#1f6feb')
   await client.openCalendarTab()
+  // Die Prüfung beginnt ohne die Übernahme
+  await client.setTakeover(false)
 })
 afterAll(async () => {
   await thunderbird?.stop()

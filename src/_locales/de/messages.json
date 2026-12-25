@@ -426,6 +426,28 @@
   "assignRepeatLostOutlook": {
     "message": "Die Wiederholung steht nicht in der Aufgabenanfrage."
   },
+  "takeoverFailed": {
+    "message": "Linus-Kalender kann Thunderbirds Kalender in dieser Version von Thunderbird nicht ersetzen. Der alte Kalender bleibt sichtbar."
+  },
+  "takeoverFailedOne": {
+    "message": "Linus-Kalender kann Thunderbirds Kalender in dieser Version von Thunderbird nicht ersetzen ($1 von $2 Stellen fehlt). Der alte Kalender bleibt sichtbar."
+  },
+  "takeoverFailedMany": {
+    "message": "Linus-Kalender kann Thunderbirds Kalender in dieser Version von Thunderbird nicht ersetzen ($1 von $2 Stellen fehlen). Der alte Kalender bleibt sichtbar."
+  },
+  "takeoverDetails": { "message": "Einzelheiten" },
+  "takeoverMissing": { "message": "In Thunderbird nicht gefunden:" },
+  "takeoverFirst": {
+    "message": "Linus-Kalender ersetzt jetzt Thunderbirds Kalender. Zurück geht es in den Einstellungen mit «Alles Alte wieder einblenden»."
+  },
+  "takeoverNoticed": { "message": "Verstanden" },
+  "settingsShowOld": { "message": "Alles Alte wieder einblenden" },
+  "settingsShowOldHint": {
+    "message": "Zeigt Thunderbirds eigenen Kalender und die Aufgaben wieder an. Linus-Kalender bleibt daneben benutzbar."
+  },
+  "settingsShowOldLocked": {
+    "message": "Gesperrt: In dieser Version von Thunderbird kann Linus-Kalender den alten Kalender nicht ersetzen."
+  },
   "assignSentNotSaved": {
     "message": "Die Mail ist gesendet, aber «wartet auf …» liess sich nicht speichern."
   },

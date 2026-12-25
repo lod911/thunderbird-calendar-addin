@@ -11,6 +11,7 @@ import type { ShowArea } from '../core/mail/request'
 import type { RecentQuick } from '../core/quick/quick'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
+import type { TakeoverState } from '../core/takeover/state'
 import { MINUTE_MS } from '../core/time/days'
 import { getMessage } from '../platform/i18n'
 
@@ -80,6 +81,8 @@ export interface AppServices {
   mail: MailServices
   /** `null` im Kalender-Tab */
   mailWindow: MailWindowServices | null
+  /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
+  takeover: TakeoverState | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

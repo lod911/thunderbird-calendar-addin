@@ -39,6 +39,7 @@ describe('Befehl an den Kalender-Tab (V168)', () => {
     [{ kind: 'area', area: 'today' }],
     [{ kind: 'settings' }],
     [{ kind: 'open' }],
+    [{ kind: 'tasks' }],
   ])('nimmt %j an', (run) => {
     expect(parseTabCommand({ run, at: now - 500 }, now)).toEqual({ run, at: now - 500 })
   })

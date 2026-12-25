@@ -7,6 +7,7 @@ import type { FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
 import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
+import type { TakeoverState } from '../core/takeover/state'
 import { startOfWeek } from '../core/time/week'
 import { ActionsProvider } from './actions'
 import {
@@ -30,6 +31,7 @@ import { useItemCommand } from './menu/item-command'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import { SettingsDialog } from './settings/SettingsDialog'
+import { TakeoverNotes } from './TakeoverNotes'
 import { TodayArea } from './today/TodayArea'
 import { useToolbarFit } from './toolbar-fit'
 import './calendar.css'
@@ -47,6 +49,8 @@ export interface ShellProps {
   about: AboutServices
   mail: MailServices
   now?: () => number
+  /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
+  takeover?: TakeoverState | null
 }
 
 interface Props extends ShellProps {
@@ -111,7 +115,11 @@ export function Toolbar({ area, onArea, children, selected = null }: ToolbarProp
     if (!pending) return
     areas?.commandTaken()
     if (pending.kind === 'open') setCommandsShown(true)
-    else runCommand(pending)
+    else if (pending.kind === 'tasks') {
+      // Statt Thunderbirds Aufgaben-Tab: Planen mit der Aufgabenliste (V180)
+      onArea('plan')
+      if (!settings.sidebarShown) updateSettings({ sidebarShown: true })
+    } else runCommand(pending)
   }, [pending])
 
   return (
@@ -212,6 +220,7 @@ export function AppShell({
   mail,
   mailWindow = null,
   now = Date.now,
+  takeover = null,
   children,
 }: ShellProps & { mailWindow?: MailWindowServices | null; children: ComponentChildren }) {
   const services = useMemo<AppServices>(
@@ -223,8 +232,9 @@ export function AppShell({
       about,
       mail,
       mailWindow,
+      takeover,
     }),
-    [store, settings, onSettingsChange, now, about, mail, mailWindow],
+    [store, settings, onSettingsChange, now, about, mail, mailWindow, takeover],
   )
   return (
     <AppContext.Provider value={services}>
@@ -294,6 +304,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   return (
     <AreaContext.Provider value={areas}>
       <AppShell {...shell}>
+        <TakeoverNotes />
         <main class="area" data-area={area}>
           {area === 'plan' ? (
             <PlanArea area={area} onArea={changeArea} shown={target} startDayMs={startDayMs} />

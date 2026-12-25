@@ -26,6 +26,7 @@ import {
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
+import { loadTakeover, onTakeoverChange } from '../platform/old-calendar'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
@@ -61,10 +62,13 @@ if (root) {
   const store = new CalendarStore(calendarData, { save: saveStartSnapshot })
   // Einstellungen und der Stand vom letzten Mal kommen aus `storage.local`, ohne auf Thunderbirds
   // Kalender zu warten; so steht der Tab sofort. Ohne lesbare Einstellungen gilt der Standard.
-  const [stored, snapshot] = await Promise.all([
+  const [stored, snapshot, takenOver] = await Promise.all([
     loadSettings().catch(() => DEFAULT_SETTINGS),
     loadStartSnapshot().catch(() => null),
+    loadTakeover().catch(() => null),
   ])
+  // Ob Linus-Kalender Thunderbirds Kalender ersetzt, entscheidet und meldet der Hintergrund
+  let takeover = takenOver
   store.restore(snapshot)
   let settings = stored
   const change = (next: Settings) => {
@@ -85,9 +89,13 @@ if (root) {
     replyWithTable,
     assign: assignByMail,
   }
-  const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
+  const shared = () => ({ store, settings, onSettingsChange: change, about, mail, takeover })
 
-  let draw: () => void
+  let draw: () => void = () => {}
+  onTakeoverChange((state) => {
+    takeover = state
+    draw()
+  })
   const notice = parseNoticeRequest(location.search)
   if (notice) {
     // Der Hintergrund meldet etwas, das der User wissen muss (V173); mehr zeigt das Fenster nicht

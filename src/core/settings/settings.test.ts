@@ -119,10 +119,22 @@ describe('Einstellungen', () => {
     ).toEqual({ cloud: 'headers', work: 'link', home: 'full' })
   })
 
-  it('kennt den Schalter der Übernahme; bis K7.1 steht er auf «aus» (V77, V139)', () => {
-    expect(DEFAULT_SETTINGS.takeover).toBe(false)
-    expect(parseSettings({ takeover: true }).takeover).toBe(true)
-    expect(parseSettings({ takeover: 'ja' }).takeover).toBe(false)
+  it('ersetzt Thunderbirds Kalender, solange der User das Alte nicht wieder einblendet (V182)', () => {
+    expect(DEFAULT_SETTINGS.showOld).toBe(false)
+    expect(parseSettings({ showOld: true }).showOld).toBe(true)
+    expect(parseSettings({ showOld: 'ja' }).showOld).toBe(false)
+  })
+
+  it('übernimmt auch nach dem Update: Der Schalter früherer Versionen war nie eine Wahl des Users', () => {
+    // Bis 0.6.0 stand hier «takeover: false», ohne dass es eine Zeile dafür gab
+    expect(parseSettings({ takeover: false }).showOld).toBe(false)
+    expect(parseSettings({ takeover: false })).not.toHaveProperty('takeover')
+  })
+
+  it('merkt sich, dass der Hinweis zur Übernahme gelesen ist', () => {
+    expect(DEFAULT_SETTINGS.takeoverNoticed).toBe(false)
+    expect(parseSettings({ takeoverNoticed: true }).takeoverNoticed).toBe(true)
+    expect(parseSettings({ takeoverNoticed: 1 }).takeoverNoticed).toBe(false)
   })
 
   it('übergeht unbekannte Stufen: Dort wird wieder gefragt', () => {

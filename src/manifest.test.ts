@@ -64,7 +64,7 @@ describe('manifest.json', () => {
     })
   })
 
-  it('bringt das Experiment calendarData für den Zugriff auf den Kalender mit', () => {
+  it('bringt zwei Experimente mit: Zugriff auf den Kalender und Übernahme des alten', () => {
     expect(manifest.experiment_apis).toEqual({
       calendarData: {
         schema: 'experiment/calendar-data.json',
@@ -72,6 +72,14 @@ describe('manifest.json', () => {
           scopes: ['addon_parent'],
           script: 'experiment/calendar-data.js',
           paths: [['calendarData']],
+        },
+      },
+      oldCalendar: {
+        schema: 'experiment/old-calendar.json',
+        parent: {
+          scopes: ['addon_parent'],
+          script: 'experiment/old-calendar.js',
+          paths: [['oldCalendar']],
         },
       },
     })

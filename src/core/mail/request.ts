@@ -48,6 +48,8 @@ export interface ShowRequest {
   at: number
   /** Die Erinnerung zeigt Heutiges und Überfälliges im Bereich Heute (V139) */
   area: ShowArea
+  /** Das Feld des Eintrags geht gleich auf: statt Thunderbirds eigenem Fenster (V180) */
+  isOpen?: true
 }
 
 export type ShowArea = 'plan' | 'today'
@@ -57,7 +59,7 @@ const SHOW_FRESH_MS = 60_000
 
 export function parseShowRequest(value: unknown, nowMs: number): ShowRequest | null {
   if (typeof value !== 'object' || value === null) return null
-  const { ref, startMs, at, area } = value as Record<string, unknown>
+  const { ref, startMs, at, area, isOpen } = value as Record<string, unknown>
   if (typeof ref !== 'object' || ref === null) return null
   const { calendarId, id, recurrenceId = null } = ref as Record<string, unknown>
   if (typeof calendarId !== 'string' || typeof id !== 'string') return null
@@ -69,6 +71,7 @@ export function parseShowRequest(value: unknown, nowMs: number): ShowRequest | n
     startMs,
     at,
     area: area === 'today' ? 'today' : 'plan',
+    ...(isOpen === true && { isOpen }),
   }
 }
 

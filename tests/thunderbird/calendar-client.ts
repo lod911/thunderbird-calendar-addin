@@ -208,7 +208,7 @@ export class CalendarClient {
   }
 
   /** Klickt den Knopf in der Bereichsleiste und wartet, bis die Seite des Tabs steht */
-  async openCalendarTab(): Promise<void> {
+  async openCalendarTab({ keepNote = false } = {}): Promise<void> {
     await this.waitFor('Knopf in der Bereichsleiste', () =>
       this.chrome<boolean>(
         `${PRELUDE} const button = spaceButton(); button?.click(); return Boolean(button);`,
@@ -219,6 +219,29 @@ export class CalendarClient {
         ? this.page<boolean>('return content.document.querySelector("main") !== null')
         : false,
     )
+    if (!keepNote) await this.readTakeoverNote()
+  }
+
+  /**
+   * Liest den einmaligen Hinweis «Linus-Kalender ersetzt jetzt Thunderbirds Kalender» wie der
+   * User mit «Verstanden» weg, sobald feststeht, ob die Übernahme gilt.
+   */
+  async readTakeoverNote(): Promise<void> {
+    await this.page(`
+      const page = content.wrappedJSObject;
+      for (let round = 0; round < 100; round += 1) {
+        const button = content.document.querySelector('[data-note="takeover-first"] [data-act="noticed"]');
+        if (button) {
+          button.click();
+          return;
+        }
+        const { settings } = await page.messenger.storage.local.get('settings');
+        const { takeoverState } = await page.messenger.storage.session.get('takeoverState');
+        // Schon gelesen, oder es gibt nichts zu lesen
+        if (settings?.takeoverNoticed || (takeoverState && !takeoverState.isTakenOver)) return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    `)
   }
 
   isCalendarTabShown(): Promise<boolean> {
@@ -1255,6 +1278,23 @@ export class CalendarClient {
     return JSON.parse(json) as T
   }
 
+  /**
+   * Schaltet die Einstellung «Alles Alte wieder einblenden» (aus heisst: übernehmen) und wartet,
+   * bis der Hintergrund Thunderbirds Kalender übernommen oder zurückgegeben hat. Der
+   * Kalender-Tab muss gezeigt sein.
+   */
+  async setTakeover(isOn: boolean): Promise<void> {
+    await this.page(`
+      const { storage } = content.wrappedJSObject.messenger;
+      const { settings } = await storage.local.get('settings');
+      await storage.local.set({ settings: { ...(settings ?? {}), showOld: ${!isOn} } });
+    `)
+    await this.waitFor(
+      isOn ? 'übernommen' : 'zurückgegeben',
+      async () => (await this.old<boolean>('isTakenOver()')) === isOn,
+    )
+  }
+
   /** Sammelt ab jetzt, was den alten Kalender öffnen wollte; die Liste beginnt leer */
   async watchOldRequests(): Promise<void> {
     await this.page(`
@@ -1322,6 +1362,15 @@ export class CalendarClient {
       `${this.mainWindowScript(which)}
        const old = ['calendar', 'tasks', 'calendarEvent', 'calendarTask'];
        return tabmail.tabInfo.map((tab) => tab.mode.name).filter((name) => old.includes(name));`,
+    )
+  }
+
+  /** Wie viele Kalender-Tabs von Linus-Kalender dieses Hauptfenster hat */
+  calendarTabsIn(which: 'first' | 'second'): Promise<number> {
+    return this.chrome(
+      `${this.mainWindowScript(which)}
+       return tabmail.tabInfo.filter((tab) =>
+         Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}))).length;`,
     )
   }
 

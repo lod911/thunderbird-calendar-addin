@@ -1,5 +1,6 @@
 import type { ItemType } from '../core/calendar/types'
 import { noticeQuery } from '../core/mail/request'
+import { NOT_TAKEN_OVER } from '../core/takeover/state'
 import {
   answerInvitation,
   applyInvitation,
@@ -12,7 +13,14 @@ import {
   saveInvitation,
 } from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
-import { requestFind, requestTabCommand } from '../platform/mail'
+import { openCalendarTab, openInCalendar, requestFind, requestTabCommand } from '../platform/mail'
+import {
+  isTakenOver,
+  onOldRequest,
+  release,
+  rememberTakeover,
+  takeOver,
+} from '../platform/old-calendar'
 import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
 import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
@@ -50,6 +58,7 @@ import {
   showQuickMenu,
 } from './quick-menu'
 import { type ReminderWindowApi, showReminders } from './reminder-window'
+import { applyTakeover, followRequest, type TakeoverApi } from './takeover'
 
 interface MenuEvent<Info> {
   addListener(listener: (info: Info, tab?: { id?: number }) => void): void
@@ -122,7 +131,7 @@ const mailAction: MailActionApi = {
 
 const REMINDER_WINDOW_KEY = 'reminderWindowId'
 const reminderWindow: ReminderWindowApi = {
-  isTakeoverOn: async () => (await loadSettings()).takeover,
+  isTakeoverOn: isTakenOver,
   dueCount: async () => (await getReminders()).length,
   openWindow: async (options) => (await messenger.windows.create(options)).id ?? -1,
   raiseWindow: (windowId) =>
@@ -266,15 +275,43 @@ compose.onAfterSend.addListener((tab, info) => {
 messenger.runtime.onMessage.addListener((request: unknown, sender) =>
   answerCard(invitation, request, sender.tab?.id),
 )
-// Thunderbird meldet eine fällige Erinnerung; mit dem Einschalten der Übernahme gilt, was schon
-// fällig ist
-onReminder(() => void remind())
+// Die Übernahme von Thunderbirds Kalender (V175 bis V182): Bei jedem Start des Hintergrunds gilt,
+// was in den Einstellungen steht; ein zweites Übernehmen ändert nichts. Was den alten Kalender
+// öffnen wollte, weckt den Hintergrund und führt an seinen Ort in Linus-Kalender.
+const takeover: TakeoverApi = {
+  takeOver,
+  release,
+  openTab: openCalendarTab,
+  runInTab: (run, windowId) => requestTabCommand({ run, at: Date.now() }, windowId),
+  showItem: openInCalendar,
+  openMailWindow: (request) => openRequestWindow(mailAction, request),
+  remember: rememberTakeover,
+  warn: (text, detail) => console.error(`[Linus-Kalender] ${text}`, detail),
+}
+onOldRequest((request) => void followRequest(takeover, request))
+const takeoverFailed = (error: unknown) => {
+  console.error('[Linus-Kalender] Übernahme nicht eingerichtet', error)
+  return NOT_TAKEN_OVER
+}
+let takeoverReady = loadSettings()
+  .then((settings) => applyTakeover(takeover, !settings.showOld))
+  .catch(takeoverFailed)
+// Thunderbird meldet eine fällige Erinnerung. Das Fenster erscheint nur, solange die Übernahme
+// gilt; sonst meldet Thunderbird selbst (V77).
+const remindWhenTakenOver = () =>
+  void takeoverReady.then((state) => (state.isTakenOver ? remind() : undefined))
+onReminder(remindWhenTakenOver)
 onSettingsChange((settings, before) => {
-  if (settings.takeover && !before.takeover) void remind()
+  if (settings.showOld === before.showOld) return
+  takeoverReady = takeoverReady
+    .then(() => applyTakeover(takeover, !settings.showOld))
+    .catch(takeoverFailed)
+  // Mit dem Einschalten gilt, was schon fällig ist
+  remindWhenTakenOver()
 })
 // Was schon fällig war, bevor das Add-in lief
-messenger.runtime.onInstalled.addListener(() => void remind())
-messenger.runtime.onStartup.addListener(() => void remind())
+messenger.runtime.onInstalled.addListener(remindWhenTakenOver)
+messenger.runtime.onStartup.addListener(remindWhenTakenOver)
 
 await Promise.all([
   ensureSpace(),

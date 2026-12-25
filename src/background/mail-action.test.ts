@@ -150,6 +150,14 @@ describe('parseShowRequest', () => {
     ).toEqual({ ...ref, recurrenceId: 'r1' })
   })
 
+  it('kennt den Wunsch, das Feld des Eintrags gleich zu öffnen (V180)', () => {
+    expect(parseShowRequest({ ...request, isOpen: true }, 60_000)).toEqual({
+      ...request,
+      isOpen: true,
+    })
+    expect(parseShowRequest({ ...request, isOpen: 'ja' }, 60_000)).toEqual(request)
+  })
+
   it('übergeht einen alten Wunsch: Der Tab soll später nicht von selbst springen', () => {
     expect(parseShowRequest(request, 50_000 + 60_001)).toBeNull()
   })

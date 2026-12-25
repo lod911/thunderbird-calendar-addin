@@ -7,7 +7,7 @@ import {
   assignSubject,
   assignText,
 } from '../core/assign/assign'
-import type { Item } from '../core/calendar/types'
+import type { Item, ItemRef } from '../core/calendar/types'
 import { parseTabCommand, type TabCommand } from '../core/commands/request'
 import { type FindRequest, parseFindRequest } from '../core/find-time/request'
 import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
@@ -54,6 +54,14 @@ interface MailApi {
   spaces: {
     query(info: { name: string; isSelfOwned: boolean }): Promise<{ id: number }[]>
     open(spaceId: number, windowId?: number): Promise<unknown>
+  }
+  tabs: {
+    query(info: {
+      windowId: number
+      spaceId?: number
+      active?: boolean
+    }): Promise<{ id?: number }[]>
+    update(tabId: number, properties: { active: boolean }): Promise<unknown>
   }
   calendarData: { hasSender(): Promise<boolean> }
 }
@@ -179,15 +187,50 @@ export const replyWithTable = (headerMessageId: string, table: MailTable): Promi
 const SHOW_KEY = 'showItem'
 const FIND_KEY = 'findRequest'
 
-/** Legt einen Wunsch an den Kalender-Tab ab und holt den Tab nach vorn */
-async function askCalendarTab(key: string, request: unknown): Promise<void> {
-  await messenger.storage.local.set({ [key]: request })
+/** Das verlangte Hauptfenster, sonst das vorderste; mit dem Knopf des Kalender-Tabs */
+async function calendarPlace(
+  windowId: number | null,
+): Promise<{ windowId: number; spaceId: number } | null> {
   const windows = await messenger.windows.getAll({ windowTypes: ['normal'] })
-  const target = windows.find((candidate) => candidate.focused) ?? windows[0]
+  const target =
+    windows.find((candidate) => candidate.id === windowId) ??
+    windows.find((candidate) => candidate.focused) ??
+    windows[0]
   const [space] = await api().spaces.query({ name: CALENDAR_SPACE, isSelfOwned: true })
-  if (target?.id === undefined || !space) return
-  await api().spaces.open(space.id, target.id)
-  await messenger.windows.update(target.id, { focused: true })
+  return target?.id === undefined || !space ? null : { windowId: target.id, spaceId: space.id }
+}
+
+/**
+ * Holt den Kalender-Tab nach vorn. Im Hintergrund: öffnet ihn nur, wenn das Fenster noch keinen
+ * hat, und lässt den Tab vorn, der es war (Ersatz für einen wiederhergestellten alten Tab, V179).
+ */
+export async function openCalendarTab(
+  windowId: number | null = null,
+  isBackground = false,
+): Promise<void> {
+  const place = await calendarPlace(windowId)
+  if (!place) return
+  if (!isBackground) {
+    await api().spaces.open(place.spaceId, place.windowId)
+    await messenger.windows.update(place.windowId, { focused: true })
+    return
+  }
+  const { tabs } = api()
+  const open = await tabs.query({ windowId: place.windowId, spaceId: place.spaceId })
+  if (open.length > 0) return
+  const [front] = await tabs.query({ windowId: place.windowId, active: true })
+  await api().spaces.open(place.spaceId, place.windowId)
+  if (front?.id !== undefined) await tabs.update(front.id, { active: true })
+}
+
+/** Legt einen Wunsch an den Kalender-Tab ab und holt den Tab nach vorn */
+async function askCalendarTab(
+  key: string,
+  request: unknown,
+  windowId: number | null = null,
+): Promise<void> {
+  await messenger.storage.local.set({ [key]: request })
+  await openCalendarTab(windowId)
 }
 
 /**
@@ -225,8 +268,10 @@ export const onFindRequest = (listener: (request: FindRequest) => void): (() => 
 const COMMAND_KEY = 'tabCommand'
 
 /** Aus dem Mail-Tab: den Kalender-Tab nach vorn holen und dort den Befehl ausführen (V168) */
-export const requestTabCommand = (command: TabCommand): Promise<void> =>
-  askCalendarTab(COMMAND_KEY, command)
+export const requestTabCommand = (
+  command: TabCommand,
+  windowId: number | null = null,
+): Promise<void> => askCalendarTab(COMMAND_KEY, command, windowId)
 
 /** Im Kalender-Tab: meldet jeden Befehl, den ein anderer Ort ausführen lässt */
 export const onTabCommand = (listener: (command: TabCommand) => void): (() => void) =>
@@ -243,6 +288,18 @@ export function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<voi
   }
   return askCalendarTab(SHOW_KEY, request)
 }
+
+/** Statt Thunderbirds eigenem Fenster: der Eintrag in seiner Woche, gewählt, mit offenem Feld */
+export const openInCalendar = (
+  ref: ItemRef,
+  startMs: number | null,
+  windowId: number | null = null,
+): Promise<void> =>
+  askCalendarTab(
+    SHOW_KEY,
+    { ref, startMs, at: Date.now(), area: 'plan', isOpen: true } satisfies ShowRequest,
+    windowId,
+  )
 
 /** Im Kalender-Tab: meldet jeden Wunsch «Im Kalender zeigen» */
 export const onShowRequest = (listener: (request: ShowRequest) => void): (() => void) =>

@@ -39,10 +39,13 @@ export interface Settings {
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
   /**
-   * Die Übernahme: Linus-Kalender tritt an die Stelle von Thunderbirds eigenem Kalender. Nur
-   * dann erscheint das Fenster der Erinnerungen; sonst meldet Thunderbird selbst (V77).
+   * «Alles Alte wieder einblenden» (V182). Ohne das tritt Linus-Kalender an die Stelle von
+   * Thunderbirds eigenem Kalender (die Übernahme); nur dann erscheint das Fenster der
+   * Erinnerungen, sonst meldet Thunderbird selbst (V77).
    */
-  takeover: boolean
+  showOld: boolean
+  /** Der einmalige Hinweis «Linus-Kalender ersetzt jetzt Thunderbirds Kalender» ist gelesen */
+  takeoverNoticed: boolean
 }
 
 /** Die Dauern zur Wahl für einen Vorschlag bei «Zeit finden» */
@@ -76,7 +79,8 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeDuration: 60,
   findTimeDateFormat: 'shortMonth',
   excerptLevels: {},
-  takeover: false,
+  showOld: false,
+  takeoverNoticed: false,
 }
 
 function excerptLevels(value: unknown): ExcerptLevels {
@@ -142,6 +146,8 @@ export function parseSettings(value: unknown): Settings {
       DEFAULT_SETTINGS.findTimeDateFormat,
     ),
     excerptLevels: excerptLevels(stored.excerptLevels),
-    takeover: stored.takeover === true,
+    // Ein «takeover» aus Versionen vor 1.0 gilt nicht: Dafür gab es nie eine Zeile zur Wahl
+    showOld: stored.showOld === true,
+    takeoverNoticed: stored.takeoverNoticed === true,
   }
 }

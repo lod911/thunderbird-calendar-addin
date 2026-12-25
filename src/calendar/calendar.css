@@ -140,6 +140,41 @@ h3 {
   min-height: 0;
 }
 
+/* Hinweise zur Übernahme von Thunderbirds Kalender, über der Kopfzeile (V81, V182) */
+.tnote {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.tnote.warn {
+  color: var(--warn-text);
+  background: var(--warn-soft);
+  border-bottom-color: var(--warn-line);
+}
+
+.tnote .nrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tnote .btn {
+  flex: none;
+}
+
+.tnote .ndet {
+  margin-top: 4px;
+}
+
+.tnote ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
 /* Kopfzeile */
 .tb {
   display: flex;
@@ -2518,6 +2553,32 @@ button.gap:focus-visible {
   background: none;
   border: 0;
   padding: 0 6px;
+}
+
+/* «Alles Alte wieder einblenden»: der eine Schalter der Übernahme, zuunterst (V182) */
+.setd .row.old {
+  display: block;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.setd .row.old .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.setd .row.old .sub,
+.setd .row.old .lock {
+  margin: 2px 0 0 24px;
+  color: var(--muted);
+}
+
+.setd .row.old .lock {
+  margin-top: 4px;
+  color: var(--warn-text);
 }
 
 .setd h3 {

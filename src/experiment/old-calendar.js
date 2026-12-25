@@ -256,18 +256,17 @@
     }
 
     async takeOver() {
-      if (this.isTakenOver) return { isTakenOver: true, missing: [] }
-      const missing = checksOf(await mainWindow())
-        .filter((check) => !check.isFound)
-        .map((check) => check.name)
+      const checks = checksOf(await mainWindow())
+      const total = checks.length
+      // Auch ein zweiter Aufruf, der während des Wartens aufs Hauptfenster fertig wurde
+      if (this.isTakenOver) return { isTakenOver: true, missing: [], total }
+      const missing = checks.filter((check) => !check.isFound).map((check) => check.name)
       if (missing.length > 0) {
         console.error(
           `[Linus-Kalender] Thunderbirds Kalender wird nicht ersetzt; es fehlen: ${missing.join(', ')}`,
         )
-        return { isTakenOver: false, missing }
+        return { isTakenOver: false, missing, total }
       }
-      // Ein zweiter Aufruf kann während des Wartens aufs Hauptfenster fertig geworden sein
-      if (this.isTakenOver) return { isTakenOver: true, missing: [] }
       this.isTakenOver = true
       for (const name of PREFS) {
         this.turnOff(name)
@@ -289,7 +288,7 @@
         },
       })
       this.restores.push(() => ExtensionSupport.unregisterWindowListener(LISTENER_ID))
-      return { isTakenOver: true, missing: [] }
+      return { isTakenOver: true, missing: [], total }
     }
 
     release() {

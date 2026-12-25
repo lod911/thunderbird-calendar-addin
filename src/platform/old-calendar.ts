@@ -1,0 +1,63 @@
+// Das Experiment `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben. Ob die
+// Übernahme gilt, steht für den Kalender-Tab bereit, solange Thunderbird läuft.
+import { parseTakeoverState, type TakeoverState } from '../core/takeover/state'
+
+export interface SelfCheck {
+  /** Die Version von Thunderbird */
+  thunderbird: string
+  checks: { name: string; isFound: boolean }[]
+}
+
+interface OldCalendarApi {
+  selfCheck(): Promise<SelfCheck>
+  takeOver(): Promise<unknown>
+  release(): Promise<void>
+  isTakenOver(): Promise<boolean>
+  onRequest: { addListener(listener: (request: unknown) => void): void }
+}
+interface SessionApi {
+  storage: {
+    session: {
+      get(key: string): Promise<Record<string, unknown>>
+      set(values: Record<string, unknown>): Promise<void>
+    }
+  }
+}
+const api = () => (messenger as unknown as { oldCalendar: OldCalendarApi }).oldCalendar
+const session = () => (messenger as unknown as SessionApi).storage.session
+
+const STATE_KEY = 'takeoverState'
+
+/** Prüft zuerst jede Stelle im Innern von Thunderbird; fehlt eine, bleibt alles Alte */
+export const takeOver = async (): Promise<TakeoverState> =>
+  parseTakeoverState(await api().takeOver())
+
+export const release = (): Promise<void> => api().release()
+
+export const selfCheck = (): Promise<SelfCheck> => api().selfCheck()
+
+export const isTakenOver = (): Promise<boolean> => api().isTakenOver()
+
+/** Meldet, was Thunderbirds eigenen Kalender öffnen wollte; weckt das Hintergrundskript */
+export const onOldRequest = (listener: (request: unknown) => void): void =>
+  api().onRequest.addListener(listener)
+
+export const rememberTakeover = (state: TakeoverState): Promise<void> =>
+  session().set({ [STATE_KEY]: state })
+
+/** `null`: Der Hintergrund hat noch nicht entschieden */
+export async function loadTakeover(): Promise<TakeoverState | null> {
+  const stored = (await session().get(STATE_KEY))[STATE_KEY]
+  return stored === undefined ? null : parseTakeoverState(stored)
+}
+
+/** Liefert die Funktion, die den Zuhörer wieder abmeldet */
+export function onTakeoverChange(listener: (state: TakeoverState) => void): () => void {
+  const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === 'session' && changes[STATE_KEY]) {
+      listener(parseTakeoverState(changes[STATE_KEY].newValue))
+    }
+  }
+  messenger.storage.onChanged.addListener(onChanged)
+  return () => messenger.storage.onChanged.removeListener(onChanged)
+}

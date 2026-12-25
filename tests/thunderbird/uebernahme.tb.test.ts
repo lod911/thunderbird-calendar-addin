@@ -39,8 +39,9 @@ const MAIL = {
 const OLD_BUTTONS = ['#calendarButton', '#tasksButton']
 const PREFS = ['calendar.alarms.show', 'calendar.itip.showImipBar']
 
-const takeOver = () => client.old<TakeOverResult>('takeOver()')
-const release = () => client.old<null>('release()')
+// Geschaltet wird wie vom User: über die Einstellung; der Hintergrund übernimmt oder gibt zurück
+const takeOver = () => client.setTakeover(true)
+const release = () => client.setTakeover(false)
 const shown = (selectors: string[]) => client.shownInMainWindows(selectors)
 const prefs = () => client.boolPrefs(PREFS)
 const requests = () => client.oldRequests()
@@ -57,6 +58,8 @@ beforeAll(async () => {
   await client.addIcs(calendarId, ics(MEETING))
   await client.addMail(MAIL)
   await client.openCalendarTab()
+  // Die Prüfung beginnt mit dem alten Kalender: «Alles Alte wieder einblenden»
+  await client.setTakeover(false)
 })
 afterAll(async () => {
   await thunderbird?.stop()
@@ -105,7 +108,7 @@ describe('Übernahme (V175, V176)', () => {
     await client.openCalendarTab()
     await client.watchOldRequests()
 
-    expect(await takeOver()).toEqual({ isTakenOver: true, missing: [] })
+    await takeOver()
 
     expect(await client.old<boolean>('isTakenOver()')).toBe(true)
     expect(await client.oldTabs()).toEqual([])
@@ -144,7 +147,11 @@ describe('Übernahme (V175, V176)', () => {
   })
 
   it('ist ein zweites Mal aufgerufen dasselbe', async () => {
-    expect(await takeOver()).toEqual({ isTakenOver: true, missing: [] })
+    expect(await client.old<TakeOverResult>('takeOver()')).toEqual({
+      isTakenOver: true,
+      missing: [],
+      total: 15,
+    })
     expect(await shown(OLD_BUTTONS)).toEqual([[false, false]])
   })
 })
@@ -221,6 +228,9 @@ describe('Was den alten Kalender öffnen will, wird gemeldet (V175)', () => {
       await expectRequest(`Wunsch aus der Mail (${type})`, { kind: 'fromMail', type, messageId })
     }
     expect(await client.oldItemWindows()).toBe(0)
+    // Der Hintergrund hat dafür das Fenster bei der Mail geöffnet; das prüft die andere Datei
+    await client.waitFor('Fenster bei der Mail', () => client.isMailWindowOpen())
+    await client.closePopups('?mail=')
   })
 
   it('behandelt ein zweites Hauptfenster gleich', async () => {
@@ -251,7 +261,7 @@ describe('Was den alten Kalender öffnen will, wird gemeldet (V175)', () => {
 })
 
 describe('Rücknahme (V178)', () => {
-  it('bringt mit «release» alles zurück, ohne Neustart', async () => {
+  it('bringt alles zurück, ohne Neustart, sobald die Einstellung es verlangt', async () => {
     await release()
 
     expect(await client.old<boolean>('isTakenOver()')).toBe(false)
@@ -281,7 +291,7 @@ describe('Rücknahme (V178)', () => {
     await client.chrome(`Services.prefs.clearUserPref('calendar.itip.showImipBar');`)
   })
 
-  it('bringt alles zurück, wenn das Add-in abgeschaltet wird, und übernimmt nach dem Einschalten nicht von selbst', async () => {
+  it('bringt alles zurück, wenn das Add-in abgeschaltet wird, und übernimmt nach dem Einschalten wieder', async () => {
     await takeOver()
     expect(await shown(OLD_BUTTONS)).toEqual([[false, false]])
 
@@ -297,10 +307,16 @@ describe('Rücknahme (V178)', () => {
     await client.closeOldTabs()
 
     await client.setAddonEnabled(true)
-    await client.openCalendarTab()
 
-    // Die Einstellung «Übernahme» steht in dieser Prüfung auf «aus»
-    expect(await client.old<boolean>('isTakenOver()')).toBe(false)
-    expect(await shown(OLD_BUTTONS)).toEqual([[true, true]])
+    // Die Einstellung steht noch auf «übernehmen»: Der Hintergrund richtet es beim Start ein
+    await client.waitFor('wieder übernommen', async () =>
+      (await shown(OLD_BUTTONS)).flat().every((isShown) => !isShown),
+    )
+    await client.openCalendarTab()
+    expect(await client.old<boolean>('isTakenOver()')).toBe(true)
+    expect(await prefs()).toEqual([
+      { value: false, isSetByUser: false },
+      { value: false, isSetByUser: false },
+    ])
   })
 })
