@@ -99,7 +99,12 @@ describe('Bereich Zeit finden: Raster (V44)', () => {
       '2027-01-17',
     ])
     expect(column(TUESDAY).getBoundingClientRect().height).toBe(9 * HOUR_PX)
+    // Auch die erste Stunde ist beschriftet und ganz zu lesen (V160)
+    const first = app.$$('.zg .tgh span')[0]
+    const edge = app.$('.zg .tgs')?.getBoundingClientRect().top ?? 0
+    expect(first?.getBoundingClientRect().top).toBeGreaterThanOrEqual(edge)
     expect(texts('.zg .tgh span')).toEqual([
+      '08:00',
       '09:00',
       '10:00',
       '11:00',
@@ -149,6 +154,22 @@ describe('Bereich Zeit finden: Raster (V44)', () => {
     await app.settled()
 
     expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap`)).toEqual([
+      'frei 08:00–09:00',
+      'frei 10:00–10:30',
+      'frei 12:00–17:00',
+    ])
+
+    // Die Fläche selbst wird nicht beschnitten (Thunderbird malt sie sonst unter einem Vorschlag
+    // an ihrem oberen Rand nicht); nur die Beschriftung bleibt in einer kurzen Lücke
+    const short = app.$$(`.zg .fc[data-date="${TUESDAY}"] .gap`)[1] as HTMLElement
+    expect(getComputedStyle(short).overflow).toBe('visible')
+    expect(getComputedStyle(short).clipPath).toBe('none')
+    const label = short.querySelector('.gl') as HTMLElement
+    expect(getComputedStyle(label).overflow).toBe('hidden')
+    expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      short.getBoundingClientRect().bottom,
+    )
+    expect(texts(`.zg .fc[data-date="${TUESDAY}"] .gap .gl`)).toEqual([
       'frei 08:00–09:00',
       'frei 10:00–10:30',
       'frei 12:00–17:00',

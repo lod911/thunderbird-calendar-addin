@@ -276,8 +276,12 @@ export function FindArea({ area, onArea, state, onState }: Props) {
             >
               <div class="tg">
                 <div class="tgh" style={{ height: `${top(window.toMinute)}px` }}>
-                  {hourMarks(window).map((minute) => (
-                    <span key={minute} style={{ top: `${top(minute)}px` }}>
+                  {hourMarks(window).map((minute, index) => (
+                    <span
+                      key={minute}
+                      class={index === 0 ? 'first' : undefined}
+                      style={{ top: `${top(minute)}px` }}
+                    >
                       {formatMinutes(minute)}
                     </span>
                   ))}
@@ -314,7 +318,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                                 }}
                                 onClick={() => propose(gapSlot(day, gap, durationMinutes, nowMs))}
                               >
-                                {t('pickFree', ...range)}
+                                <span class="gl">{t('pickFree', ...range)}</span>
                               </button>
                             )
                           },
@@ -478,11 +482,12 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   )
 }
 
-/** Die vollen Stunden innerhalb des Tages, ohne den Rand */
+/** Der Beginn des Tages und die vollen Stunden danach, ohne das Ende (V160) */
 function hourMarks({ fromMinute, toMinute }: DayWindow): number[] {
-  const marks: number[] = []
+  const marks = [fromMinute]
   for (let minute = (Math.floor(fromMinute / 60) + 1) * 60; minute < toMinute; minute += 60) {
-    marks.push(minute)
+    // Beginnt der Tag kurz vor einer vollen Stunde, stünden zwei Beschriftungen ineinander
+    if (minute - fromMinute >= 30) marks.push(minute)
   }
   return marks
 }

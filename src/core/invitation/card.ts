@@ -251,7 +251,7 @@ export function cardView(input: CardInput, t: Translate): CardView {
   const sender = personName(organizer) || senderName(input.author)
   return {
     title: item.title,
-    when: describeWhen(item, t),
+    when: describeWhen(item, t, { withYear: true }),
     place: item.location,
     sender,
     source: winmail ? { text: t('cardFromWinmail', WINMAIL), strong: WINMAIL } : null,

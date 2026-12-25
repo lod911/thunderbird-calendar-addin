@@ -50,7 +50,7 @@ describe('Kopf der Einladungskarte', () => {
   it('nennt Titel, Zeit, Ort und den Organisator', () => {
     expect(view()).toMatchObject({
       title: 'Workshop',
-      when: 'Di. 13. April, 10:00–11:00',
+      when: 'Di. 13. April 2027, 10:00–11:00',
       place: 'Raum 4',
       sender: 'Anna Beispiel',
     })

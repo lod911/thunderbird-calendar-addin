@@ -147,6 +147,10 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await client.values('.tb select[data-act="duration"]')).toEqual(['90'])
     expect(await client.texts('.panel')).toEqual([])
     expect(await proposals()).toHaveLength(4)
+    // Freie Zeit steht weiter da, auch unter einem Vorschlag und nach dem Wechsel des Bereichs
+    // (dass sie auch gemalt wird, zeigt die Aufnahme zeit-finden-tabelle.png)
+    expect(await client.texts(`${column(wednesday)} .gap`)).toEqual(['frei 08:00–17:00'])
+    expect(await client.texts(`${column(thursday)} .gap`)).toEqual(['frei 08:00–17:00'])
   })
 })
 

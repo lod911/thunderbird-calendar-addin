@@ -60,6 +60,20 @@ describe('Wann ein Eintrag stattfindet', () => {
     )
   })
 
+  it('nennt auf Wunsch das Jahr, bei mehreren Tagen an jedem (V158)', () => {
+    const event = item({ startMs: at(2027, 1, 12, 9), endMs: at(2027, 1, 12, 10) })
+    const night = item({ startMs: at(2026, 12, 31, 22), endMs: at(2027, 1, 1, 2) })
+    const days = item({ startMs: at(2027, 1, 16), endMs: at(2027, 1, 19), isAllDay: true })
+
+    expect(describeWhen(event, t, { withYear: true })).toBe('Di. 12. Januar 2027, 09:00–10:00')
+    expect(describeWhen(night, t, { withYear: true })).toBe(
+      'Do. 31. Dezember 2026, 22:00 – Fr. 1. Januar 2027, 02:00',
+    )
+    expect(describeWhen(days, t, { withYear: true })).toBe(
+      'Sa. 16. Januar 2027 – Mo. 18. Januar 2027',
+    )
+  })
+
   it('nennt bei einer Aufgabe nur den Beginn', () => {
     const task = item({ type: 'task', startMs: at(2027, 1, 12, 8), endMs: at(2027, 1, 12, 8, 30) })
 

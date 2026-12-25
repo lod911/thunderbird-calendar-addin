@@ -107,17 +107,20 @@ export function formatDayTitleShort(ms: number): string {
 export type Translate = (key: string, ...values: (string | number)[]) => string
 
 /** Wann ein Eintrag stattfindet, in einer Zeile */
-export function describeWhen(item: Item, t: Translate): string {
+export function describeWhen(
+  item: Item,
+  t: Translate,
+  { withYear = false }: { withYear?: boolean } = {},
+): string {
   const { startMs, endMs } = item
   if (startMs === null || endMs === null) return t('whenUnscheduled')
+  const day = withYear ? formatDateLong : formatDateShort
   if (item.isAllDay) {
     const lastDay = Math.max(startMs, endMs - 1)
-    return isSameDay(startMs, lastDay)
-      ? formatDateShort(startMs)
-      : `${formatDateShort(startMs)} – ${formatDateShort(lastDay)}`
+    return isSameDay(startMs, lastDay) ? day(startMs) : `${day(startMs)} – ${day(lastDay)}`
   }
-  const start = `${formatDateShort(startMs)}, ${formatTime(startMs)}`
+  const start = `${day(startMs)}, ${formatTime(startMs)}`
   if (item.type === 'task') return start
   if (isSameDay(startMs, endMs)) return `${start}–${formatTime(endMs)}`
-  return `${start} – ${formatDateShort(endMs)}, ${formatTime(endMs)}`
+  return `${start} – ${day(endMs)}, ${formatTime(endMs)}`
 }

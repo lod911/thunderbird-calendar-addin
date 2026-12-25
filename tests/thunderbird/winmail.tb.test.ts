@@ -122,7 +122,7 @@ describe('Einladung aus winmail.dat (V43, V149)', () => {
 
     expect(await client.cardTexts('h3')).toEqual(['Kick-off'])
     expect(await client.cardTexts('.when span')).toEqual([
-      'Di. 13. April, 10:00–11:30',
+      'Di. 13. April 2027, 10:00–11:30',
       'Sitzungszimmer 2',
       'Thomas Beispiel',
     ])

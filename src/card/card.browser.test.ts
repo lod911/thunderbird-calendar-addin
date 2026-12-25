@@ -138,7 +138,7 @@ describe('Einladungskarte in der Mail (V145)', () => {
 
     expect(text('h3')).toBe('Workshop')
     expect($$('.when span').map((span) => span.textContent)).toEqual([
-      'Di. 13. April, 10:00–11:00',
+      'Di. 13. April 2027, 10:00–11:00',
       'Raum 4',
       'Anna Beispiel',
     ])
@@ -297,6 +297,15 @@ describe('Antworten auf der Karte (V146, V147)', () => {
     expect(text('.state b')).toBe('Zugesagt')
     expect($('.actions')).toBeNull()
     expect($('select')).toBeNull()
+
+    // Der Haken steht in der Zeile vor dem Text, auch wenn der Text umbricht
+    ;($('.state') as HTMLElement).style.width = '320px'
+    const mark = ($('.state svg') as Element).getBoundingClientRect()
+    const said = ($('.state .said') as Element).getBoundingClientRect()
+    expect(said.height).toBeGreaterThan(30)
+    expect(mark.right).toBeLessThanOrEqual(said.left)
+    expect(mark.top).toBeGreaterThanOrEqual(said.top)
+    expect(mark.bottom).toBeLessThanOrEqual(said.bottom)
   })
 
   it('sperrt die Knöpfe, solange die Antwort unterwegs ist', async () => {

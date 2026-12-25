@@ -108,7 +108,7 @@ describe('Einladungskarte in der Mail (V145, V148)', () => {
 
     expect(await client.cardTexts('h3')).toEqual(['Workshop'])
     expect(await client.cardTexts('.when span')).toEqual([
-      'Di. 13. April, 10:00–11:00',
+      'Di. 13. April 2027, 10:00–11:00',
       'Raum 4',
       'Rita Beispiel',
     ])
