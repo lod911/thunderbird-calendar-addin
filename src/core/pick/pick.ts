@@ -10,7 +10,6 @@ import {
 import {
   formatDateLong,
   formatDuration,
-  formatMinutes,
   formatMonthTitle,
   formatWeekTitle,
   monthName,
@@ -74,30 +73,6 @@ export function pickSubject(item: Item, field: 'start' | 'end', t: Translate): s
   const title = item.title ? ` «${item.title}»` : ''
   const duration = field === 'end' ? '' : ` · ${formatDuration(dropDuration(item))}`
   return `${kind}${title}${duration}`
-}
-
-interface HintInput {
-  view: PickView
-  mode: PickMode
-  /** Der Eintrag kam über die Monatsleiste: Tag und Uhrzeit sind zwei Schritte */
-  isStepped: boolean
-  fromMinute: number
-  toMinute: number
-}
-
-export function pickHint(
-  { view, mode, isStepped, fromMinute, toMinute }: HintInput,
-  t: Translate,
-): string {
-  if (mode === 'end') return t('pickHintEnd')
-  if (view === 'month' || view === 'months') {
-    const key = mode === 'move' ? 'pickHintStep1' : 'pickHintDate'
-    return t(view === 'months' ? `${key}Months` : key)
-  }
-  const window = [formatMinutes(fromMinute), formatMinutes(toMinute)] as const
-  if (mode !== 'move' || view !== 'day') return t('pickHintChoose', ...window)
-  const set = t('pickHintSet', ...window)
-  return isStepped ? t('pickHintStep2', set) : set
 }
 
 /** Beginn des Rahmens unter dem Zeiger: die angefangene halbe Stunde */

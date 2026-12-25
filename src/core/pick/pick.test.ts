@@ -2,20 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
 import type { DropDefaults } from '../drag/drop-rule'
-import {
-  applyPick,
-  pickHint,
-  pickMinute,
-  pickNavigate,
-  pickRange,
-  pickSubject,
-  pickTitle,
-} from './pick'
+import { applyPick, pickMinute, pickNavigate, pickRange, pickSubject, pickTitle } from './pick'
 
 const at = (month: number, day: number, hour = 0, minute = 0) =>
   new Date(2027, month, day, hour, minute).getTime()
 const defaults: DropDefaults = { eventStart: 'allDay', taskStart: 480 }
-const window = { fromMinute: 480, toMinute: 1020 }
 
 const meeting = item({ title: 'Sitzung', startMs: at(0, 12, 9), endMs: at(0, 12, 10) })
 const loose = item({ type: 'task', title: 'Belege', startMs: null, endMs: null })
@@ -56,37 +47,6 @@ describe('Overlay «Wann?»: Worum es geht', () => {
 
   it('lässt die Dauer weg, wenn das Ende eines ganztägigen Termins gewählt wird', () => {
     expect(pickSubject(meeting, 'end', t)).toBe('Termin «Sitzung»')
-  })
-})
-
-describe('Overlay «Wann?»: Hinweise', () => {
-  it('führt nach dem Ziehen in zwei Schritten', () => {
-    expect(pickHint({ view: 'months', mode: 'move', isStepped: true, ...window }, t)).toBe(
-      'Schritt 1 von 2: Klick auf den Tag. Je dunkler, desto mehr Termine. Danach wählst du die Uhrzeit.',
-    )
-    expect(pickHint({ view: 'month', mode: 'move', isStepped: true, ...window }, t)).toBe(
-      'Schritt 1 von 2: Klick auf den Tag. Danach wählst du die Uhrzeit.',
-    )
-    expect(pickHint({ view: 'day', mode: 'move', isStepped: true, ...window }, t)).toBe(
-      'Schritt 2 von 2: Grün ist frei (08:00 bis 17:00). Klick auf eine Uhrzeit setzt den Eintrag dorthin.',
-    )
-    expect(pickHint({ view: 'day', mode: 'move', isStepped: false, ...window }, t)).toBe(
-      'Grün ist frei (08:00 bis 17:00). Klick auf eine Uhrzeit setzt den Eintrag dorthin.',
-    )
-  })
-
-  it('erklärt die Wahl des Datums im seitlichen Feld', () => {
-    expect(pickHint({ view: 'week', mode: 'choose', isStepped: false, ...window }, t)).toBe(
-      'Grün ist frei (08:00 bis 17:00). Klick auf eine Uhrzeit wählt Tag und Zeit, ' +
-        'Klick auf den Tag oder in die Zeile «ganztägig» nur den Tag.',
-    )
-    expect(pickHint({ view: 'months', mode: 'choose', isStepped: false, ...window }, t)).toBe(
-      'Klick auf einen Tag wählt das Datum. Je dunkler, desto mehr Termine. ' +
-        'Für die Uhrzeit auf «Woche» oder «Tag» wechseln.',
-    )
-    expect(pickHint({ view: 'month', mode: 'end', isStepped: false, ...window }, t)).toBe(
-      'Klick auf den letzten Tag des Termins.',
-    )
   })
 })
 

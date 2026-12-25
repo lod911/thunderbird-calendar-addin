@@ -87,6 +87,19 @@ afterAll(async () => {
 })
 
 describe('Bereich Heute im echten Thunderbird', () => {
+  it('die Aufgabenliste rechts im Bereich Planen führt das Überfällige zuoberst (K9.3)', async () => {
+    await client.waitForElements('.tasks [data-section="overdue"] .card')
+    expect(await client.texts('.tasks [data-section] h3')).toEqual([
+      'Überfällig',
+      'Im gezeigten Zeitraum',
+      'Ungeplante Aufgaben',
+    ])
+    expect(await client.texts('.tasks [data-section="overdue"] .card .bt')).toEqual([
+      'Rechnung Garage bezahlen',
+    ])
+    await client.screenshot('aufgabenliste-ueberfaellig.png')
+  })
+
   it('zeigt nach dem Wechsel die Gruppen des heutigen Tages', async () => {
     await client.click('.tb .seg [data-area="today"]')
 

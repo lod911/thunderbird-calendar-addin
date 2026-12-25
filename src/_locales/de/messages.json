@@ -298,26 +298,6 @@
   "pickStandardTime": { "message": "Standardzeit $1" },
   "pickAllDay": { "message": "Ganztägig" },
   "pickFree": { "message": "frei $1–$2" },
-  "pickHintEnd": { "message": "Klick auf den letzten Tag des Termins." },
-  "pickHintStep1": {
-    "message": "Schritt 1 von 2: Klick auf den Tag. Danach wählst du die Uhrzeit."
-  },
-  "pickHintStep1Months": {
-    "message": "Schritt 1 von 2: Klick auf den Tag. Je dunkler, desto mehr Termine. Danach wählst du die Uhrzeit."
-  },
-  "pickHintDate": {
-    "message": "Klick auf einen Tag wählt das Datum. Für die Uhrzeit auf «Woche» oder «Tag» wechseln."
-  },
-  "pickHintDateMonths": {
-    "message": "Klick auf einen Tag wählt das Datum. Je dunkler, desto mehr Termine. Für die Uhrzeit auf «Woche» oder «Tag» wechseln."
-  },
-  "pickHintSet": {
-    "message": "Grün ist frei ($1 bis $2). Klick auf eine Uhrzeit setzt den Eintrag dorthin."
-  },
-  "pickHintStep2": { "message": "Schritt 2 von 2: $1" },
-  "pickHintChoose": {
-    "message": "Grün ist frei ($1 bis $2). Klick auf eine Uhrzeit wählt Tag und Zeit, Klick auf den Tag oder in die Zeile «ganztägig» nur den Tag."
-  },
   "monthMore": { "message": "+$1 weitere" },
   "monthShowWeek": { "message": "Woche dieses Tages öffnen" },
   "calendarsUnreadable": {

@@ -38,6 +38,7 @@ import { WhenPicker } from '../pick/WhenPicker'
 import { Sidebar } from '../side/Sidebar'
 import { TaskList } from '../side/TaskList'
 import { useMedia } from '../use-media'
+import { wheelStep } from '../wheel'
 import { DayColumnsView } from './DayColumnsView'
 import { MonthView } from './MonthView'
 import { WeekView } from './WeekView'
@@ -62,7 +63,6 @@ interface Picking {
   item: Item
   view: PickView
   dayMs: number
-  isStepped: boolean
 }
 
 /** Was in Woche, Tagesspalten und Monat den heutigen Tag ausmacht */
@@ -92,9 +92,6 @@ const FLASH: Keyframe[] = [
  * über die Ansicht legt. Dieselbe Grenze wie beim seitlichen Feld, siehe calendar.css.
  */
 const NARROW = '(max-width: 1179px)'
-
-/** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
-const WHEEL_STEP_PX = 50
 
 export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Props) {
   const { store, settings, updateSettings, now } = useApp()
@@ -176,15 +173,10 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
     const isBeside = event.target instanceof Element && event.target.closest('.side, .tasks')
     if (event.ctrlKey || isBeside) return
     if (view === 'month' ? event.shiftKey : !event.shiftKey) return
-    // Firefox meldet das Rad mit Shift als seitliche Bewegung
-    const delta = event.deltaY || event.deltaX
-    if (delta === 0) return
+    if ((event.deltaY || event.deltaX) === 0) return
     event.preventDefault()
-    wheelRest.current += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? delta : delta * 100
-    const steps = Math.trunc(wheelRest.current / WHEEL_STEP_PX)
-    if (steps === 0) return
-    wheelRest.current = 0
-    move((current) => scrolled(current, Math.sign(steps)))
+    const step = wheelStep(event, wheelRest)
+    if (step !== 0) move((current) => scrolled(current, step))
   }
 
   const failed = store
@@ -230,7 +222,6 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           item,
           view: result.pick === 'months' ? 'months' : 'day',
           dayMs: result.dayMs ?? monthMs,
-          isStepped: target.kind !== 'daycol',
         })
       }
       setSelectedKey(itemKey(item))
@@ -381,7 +372,6 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           mode="move"
           initialView={picking.view}
           initialDayMs={picking.dayMs}
-          isStepped={picking.isStepped}
           filter={viewFilter}
           onClose={() => setPicking(null)}
           onPick={(target) => {

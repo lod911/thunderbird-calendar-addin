@@ -11,7 +11,6 @@ import {
   type PickMode,
   type PickTarget,
   type PickView,
-  pickHint,
   pickMinute,
   pickNavigate,
   pickRange,
@@ -28,6 +27,7 @@ import { Icon } from '../icons'
 import { HOUR_PX, itemTitle } from '../plan/items'
 import { MonthView } from '../plan/MonthView'
 import { WeekView } from '../plan/WeekView'
+import { wheelStep } from '../wheel'
 import { MonthsPick } from './MonthsPick'
 
 const VIEW_LABELS: Record<PickView, string> = {
@@ -44,7 +44,6 @@ interface Props {
   initialView: PickView
   initialDayMs: number
   /** Der Eintrag kam über die Monatsleiste: Tag und Uhrzeit sind zwei Schritte */
-  isStepped?: boolean
   filter(items: Item[]): Item[]
   onPick(target: PickTarget): void
   onClose(): void
@@ -57,7 +56,6 @@ export function WhenPicker({
   mode,
   initialView,
   initialDayMs,
-  isStepped = false,
   filter,
   onPick,
   onClose,
@@ -72,6 +70,7 @@ export function WhenPicker({
   const marks = useRef<Element[]>([])
   const preview = useRef<HTMLElement | null>(null)
   const onKeyDown = useDialog(root, onClose)
+  const wheelRest = useRef(0)
 
   const { startMs, endMs } = pickRange(view, dayMs)
   useEffect(() => {
@@ -151,6 +150,19 @@ export function WhenPicker({
       onPick({ kind: zone.dataset.drop === 'allday' ? 'allday' : 'day', dayMs: day })
     }
   }
+  /**
+   * Shift und Mausrad blättern im Overlay: um einen Tag, eine Woche oder einen Monat, je nach
+   * Ansicht. Der Kalender dahinter bewegt sich nie, auch wenn das Overlay im seitlichen Feld steht.
+   */
+  const onWheel = (event: WheelEvent) => {
+    event.stopPropagation()
+    if (!event.shiftKey || event.ctrlKey || (event.deltaY || event.deltaX) === 0) return
+    event.preventDefault()
+    const step = wheelStep(event, wheelRest)
+    if (step === 0) return
+    clearMarks()
+    setDayMs(pickNavigate(view, dayMs, step))
+  }
   const onMonthDay = (day: number) =>
     mode === 'move' ? showDay(day) : onPick({ kind: 'day', dayMs: day })
 
@@ -162,6 +174,7 @@ export function WhenPicker({
     <div
       class="scrim pks"
       role="presentation"
+      onWheel={onWheel}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -270,7 +283,6 @@ export function WhenPicker({
           )}
         </div>
         <div class="pkf">
-          <span class="muted hint">{pickHint({ view, mode, isStepped, ...free }, t)}</span>
           <span class="sp" />
           {withShortcuts && isScheduled(item) && !item.isAllDay && (
             <button

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
-import { centerOf, dragTo, moveTo, type Point, release } from '../../../tests/support/pointer'
+import {
+  centerOf,
+  dragTo,
+  moveTo,
+  type Point,
+  press,
+  release,
+} from '../../../tests/support/pointer'
 import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
@@ -70,9 +77,8 @@ describe('Eintrag auf die Monatsleiste ziehen (E18)', () => {
       'Februar 2027',
       'März 2027',
     ])
-    expect(app.text('.pick .pkf .hint')).toBe(
-      'Schritt 1 von 2: Klick auf den Tag. Je dunkler, desto mehr Termine. Danach wählst du die Uhrzeit.',
-    )
+    // Der Hinweis unten links ist weg (K9.8)
+    expect(app.$('.pick .pkf .hint')).toBeNull()
     expect(footer()).toEqual(['Abbrechen'])
   })
 
@@ -106,9 +112,6 @@ describe('Eintrag auf die Monatsleiste ziehen (E18)', () => {
     expect(pressed()).toBe('Tag')
     expect(app.text('.pick .pkh .ttl')).toBe('Mi. 10. Februar 2027')
     expect(app.$$('.pick .tgc').length).toBe(1)
-    expect(app.text('.pick .pkf .hint')).toBe(
-      'Schritt 2 von 2: Grün ist frei (08:00 bis 17:00). Klick auf eine Uhrzeit setzt den Eintrag dorthin.',
-    )
     expect(footer()).toEqual(['Gleiche Zeit 09:00', 'Ganztägig', 'Abbrechen'])
   })
 
@@ -135,7 +138,7 @@ describe('Eintrag auf die Monatsleiste ziehen (E18)', () => {
 
     expect(pressed()).toBe('Tag')
     expect(app.text('.pick .pkh .ttl')).toBe('Mi. 20. Januar 2027')
-    expect(app.text('.pick .pkf .hint')).toContain('Schritt 2 von 2:')
+    expect(app.$$('.pick .tgc').length).toBe(1)
   })
 
   it('setzt mit «Gleiche Zeit» und «Ganztägig» ohne Klick ins Raster', async () => {
@@ -168,9 +171,6 @@ describe('Ungeplante Aufgabe in eine Tagesspalte ziehen (E7)', () => {
     expect(app.text('.pick .pkh .what')).toBe('Aufgabe «Belege» · 30 Min')
     expect(pressed()).toBe('Tag')
     expect(app.text('.pick .pkh .ttl')).toBe('Do. 14. Januar 2027')
-    expect(app.text('.pick .pkf .hint')).toBe(
-      'Grün ist frei (08:00 bis 17:00). Klick auf eine Uhrzeit setzt den Eintrag dorthin.',
-    )
     expect(footer()).toEqual(['Standardzeit 08:00', 'Ganztägig', 'Abbrechen'])
   })
 
@@ -263,12 +263,42 @@ describe('Overlay «Wann?» bedienen', () => {
     await app.click('.pick .pkh [data-view="month"]')
     await app.click('.pick .pkh [aria-label="Weiter"]')
     expect(app.text('.pick .pkh .ttl')).toBe('Februar 2027')
-    expect(app.text('.pick .pkf .hint')).toBe(
-      'Schritt 1 von 2: Klick auf den Tag. Danach wählst du die Uhrzeit.',
-    )
 
     await app.click('.pick .pkh .nav-today')
     expect(app.text('.pick .pkh .ttl')).toBe('Januar 2027')
+  })
+
+  it('blättert mit Shift und Mausrad im Overlay; der Kalender dahinter bleibt stehen (K9.8)', async () => {
+    app = await renderApp({ items: [meeting()] })
+    release(press(element('.blk[data-item="sitzung"]')))
+    await app.settled()
+    element('.panel [data-f="start"]').click()
+    await app.settled()
+    const behind = app.text('.tb .ttl .long')
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+      element('.pick .pkb').dispatchEvent(event)
+      return event
+    }
+    expect(pressed()).toBe('Woche')
+    expect(app.text('.pick .pkh .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
+
+    // Firefox meldet das Rad mit Shift als seitliche Bewegung
+    const turned = wheel({ deltaX: 100, shiftKey: true })
+    await app.settled()
+    expect(turned.defaultPrevented).toBe(true)
+    expect(app.text('.pick .pkh .ttl')).toBe('18. – 24. Januar 2027 · KW 3')
+    expect(app.text('.tb .ttl .long')).toBe(behind)
+
+    wheel({ deltaY: -100, shiftKey: true })
+    await app.settled()
+    expect(app.text('.pick .pkh .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
+
+    // Ohne Shift rollt das Raster wie gewohnt; geblättert wird nicht
+    expect(wheel({ deltaY: 100 }).defaultPrevented).toBe(false)
+    await app.settled()
+    expect(app.text('.pick .pkh .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
+    expect(app.text('.tb .ttl .long')).toBe(behind)
   })
 
   it('führt aus dem Monat mit einem Klick auf den Tag zur Uhrzeit', async () => {
