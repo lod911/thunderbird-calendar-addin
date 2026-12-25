@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Einladungskarte in der Mail: Titel, Zeit, Ort und Organisator, darunter dein Tag als Streifen mit dem Urteil «frei» oder «überschneidet sich mit …». Zusagen, vorläufig zusagen oder absagen trägt den Termin in den gewählten Kalender ein und schickt die Antwort.",
+      "Dafür braucht Linus-Kalender neu das Recht, die Karte in die gezeigte Mail zu setzen. Der Inhalt der Mail wird dabei nicht verändert und verlässt den Rechner nicht.",
+      "Einladungen aus Outlook, die als Anhang «winmail.dat» ankommen, zeigen dieselbe Karte. Wiederholt sich eine solche Einladung, wird nur der erste Termin eingetragen.",
+      "Bereich «Zeit finden»: freie Zeiten über mehrere Tage, nach Dauer und Tageszeit; gewählte Vorschläge gehen als Tabelle in eine Mail.",
+      "«Andere Zeit vorschlagen» auf der Einladungskarte öffnet «Zeit finden» am Tag der Einladung; die Vorschläge gehen als Antwort an den Organisator."
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-24",
     "changes": [
