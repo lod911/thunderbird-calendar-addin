@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-25",
+    "changes": [
+      "Schnellaktionen im Rechtsklick-Menü einer Mail: «Aufgabe: nächster Tag, 08:00», «Freitag», «nächste Woche» legen die Aufgabe sofort an; «Zuletzt verwendet» merkt sich, was du über das Feld gespeichert hast.",
+      "Befehlsmenü mit Ctrl+Shift+P: im Kalender-Tab für den gewählten Eintrag, im Mail-Tab für die gezeigte Mail. Das Kürzel lässt sich in Thunderbird ändern.",
+      "Aufgabe zuweisen: Im Feld einer gespeicherten Aufgabe öffnet «Aufgabe zuweisen …» eine Mail mit lesbarem Text und der Aufgabe als Datei, wahlweise als Aufgabenanfrage im Outlook-Format (nicht an Outlook geprüft). Gesendet wird nur, was du selbst abschickst.",
+      "Nach dem Absenden steht an der Aufgabe «wartet auf …»: im Feld, in den Ansichten, in der Aufgabenliste, im Bereich Heute und im Erinnerungsfenster. «Antwort erhalten» oder Abhaken beendet es."
+    ]
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-25",
     "changes": [
