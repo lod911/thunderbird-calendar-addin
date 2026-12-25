@@ -1,0 +1,162 @@
+// Das Befehlsmenü (V166 bis V169): worauf es wirkt, welche Befehle es bietet, wie es sucht.
+import { writableCalendars } from '../calendar/choice'
+import type { Item, ItemType } from '../calendar/types'
+import { formatMinutes, type Translate } from '../format/format'
+import type { ItemCommand } from '../menu/item-menu'
+import type { DraftContext } from '../panel/draft'
+import {
+  fixedActions,
+  type QuickAction,
+  quickLabel,
+  type RecentQuick,
+  shownRecents,
+} from '../quick/quick'
+import type { Area } from '../settings/settings'
+import { quickShiftMinute } from '../shift/quick-shift'
+import { SHIFT_KEYS, type ShiftKey } from '../shift/shift'
+
+/** Was ein Befehl tut; ausgeführt wird er dort, wo auch sein Knopf sitzt */
+export type CommandRun =
+  | { kind: 'quick'; action: QuickAction }
+  /** «Aufgabe aus dieser Mail …»: das Feld, vorausgefüllt */
+  | { kind: 'fromMail'; type: ItemType }
+  | { kind: 'item'; command: ItemCommand }
+  | { kind: 'moveCalendar'; calendarId: string }
+  | { kind: 'new'; type: ItemType }
+  | { kind: 'area'; area: Area }
+  | { kind: 'settings' }
+
+export interface Command {
+  id: string
+  label: string
+  /** Gedämpft rechts: «sofort», «mit Feld», «Aufgabe» */
+  hint: string
+  run: CommandRun
+}
+
+export type CommandTarget =
+  | { kind: 'mail'; subject: string; recents: RecentQuick[] }
+  | { kind: 'item'; item: Item }
+  | { kind: 'none' }
+
+export function commandTargetLabel(target: CommandTarget, t: Translate): string {
+  if (target.kind === 'mail') {
+    return t('commandsTargetMail', target.subject.trim() || t('mailNoSubject'))
+  }
+  if (target.kind === 'none') return t('commandsTargetNone')
+  const { type, title } = target.item
+  return t(type === 'task' ? 'commandsTargetTask' : 'commandsTargetEvent', title)
+}
+
+function mailCommands(recents: RecentQuick[], context: DraftContext, t: Translate): Command[] {
+  const canTask = writableCalendars(context.calendars, 'task').length > 0
+  const canEvent = writableCalendars(context.calendars, 'event').length > 0
+  const quick = (action: QuickAction, id: string): Command => ({
+    id,
+    label: quickLabel(action, context.calendars, t),
+    hint: t('commandsHintNow'),
+    run: { kind: 'quick', action },
+  })
+  const withPanel = (type: ItemType): Command => ({
+    id: `mail-${type}`,
+    label: t(type === 'task' ? 'commandTaskFromMail' : 'commandEventFromMail'),
+    hint: t('commandsHintPanel'),
+    run: { kind: 'fromMail', type },
+  })
+  return [
+    ...(canTask
+      ? fixedActions(context.settings).map((action) => quick(action, `quick-${action.rule}`))
+      : []),
+    ...shownRecents(recents, context).map((action, index) => quick(action, `recent-${index}`)),
+    ...(canTask ? [withPanel('task')] : []),
+    ...(canEvent ? [withPanel('event')] : []),
+  ]
+}
+
+const SHIFT_LABELS: Record<ShiftKey, string> = {
+  next: 'commandShiftNext',
+  three: 'commandShiftThree',
+  week: 'commandShiftWeek',
+}
+
+function itemCommands(item: Item, context: DraftContext, t: Translate): Command[] {
+  const plain = (id: string, label: string, run: CommandRun, hint = ''): Command => ({
+    id,
+    label,
+    hint,
+    run,
+  })
+  const edit: CommandRun = { kind: 'item', command: { id: 'edit' } }
+  if (item.isReadOnly) return [plain('item-show', t('menuShow'), edit)]
+  const isTask = item.type === 'task'
+  const other: ItemType = isTask ? 'event' : 'task'
+  const minute = quickShiftMinute(item, context.settings)
+  const time = minute === null ? '' : `, ${formatMinutes(minute)}`
+  return [
+    ...(isTask
+      ? [
+          plain(
+            'item-toggle',
+            t(item.isCompleted ? 'taskReopen' : 'taskDone'),
+            { kind: 'item', command: { id: 'toggle' } },
+            t('commandsHintTask'),
+          ),
+        ]
+      : []),
+    ...SHIFT_KEYS.map((key) =>
+      plain(`item-shift-${key}`, t('commandShift', t(SHIFT_LABELS[key]) + time), {
+        kind: 'item',
+        command: { id: 'shift', key },
+      }),
+    ),
+    plain('item-edit', t('menuEdit'), edit),
+    ...(writableCalendars(context.calendars, other).length > 0
+      ? [
+          plain('item-convert', t(isTask ? 'menuToEvent' : 'menuToTask'), {
+            kind: 'item',
+            command: { id: 'convert', type: other },
+          }),
+        ]
+      : []),
+    ...writableCalendars(context.calendars, item.type)
+      .filter((calendar) => calendar.id !== item.calendarId)
+      .map((calendar) =>
+        plain(`item-calendar-${calendar.id}`, t('commandMoveCalendar', calendar.name), {
+          kind: 'moveCalendar',
+          calendarId: calendar.id,
+        }),
+      ),
+  ]
+}
+
+const generalCommands = (t: Translate): Command[] =>
+  (
+    [
+      ['new-event', t('commandNewEvent'), { kind: 'new', type: 'event' }],
+      ['new-task', t('commandNewTask'), { kind: 'new', type: 'task' }],
+      ['goto-plan', t('commandGoto', t('areaPlan')), { kind: 'area', area: 'plan' }],
+      ['goto-find', t('commandGoto', t('areaFindTime')), { kind: 'area', area: 'findTime' }],
+      ['goto-today', t('commandGoto', t('areaToday')), { kind: 'area', area: 'today' }],
+      ['settings', t('commandSettings'), { kind: 'settings' }],
+    ] satisfies [string, string, CommandRun][]
+  ).map(([id, label, run]) => ({ id, label, hint: '', run }))
+
+/** Die Befehle in fester Reihenfolge: erst die zur Mail oder zum Eintrag, dann die allgemeinen */
+export function commandList(target: CommandTarget, context: DraftContext, t: Translate): Command[] {
+  const own =
+    target.kind === 'mail'
+      ? mailCommands(target.recents, context, t)
+      : target.kind === 'item'
+        ? itemCommands(target.item, context, t)
+        : []
+  return [...own, ...generalCommands(t)]
+}
+
+/** Gross und klein zählen nicht; mehrere Wörter müssen alle vorkommen, in beliebiger Reihenfolge */
+export function matchingCommands(list: Command[], query: string): Command[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return list.filter((command) => {
+    const label = command.label.toLowerCase()
+    return words.every((word) => label.includes(word))
+  })
+}

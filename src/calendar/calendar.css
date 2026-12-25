@@ -2272,15 +2272,17 @@ button.gap:focus-visible {
   padding: 6px 14px 2px;
 }
 
-.pal ul {
-  list-style: none;
-  margin: 0;
+.pal .list {
   padding: 4px;
   max-height: 46vh;
   overflow: auto;
 }
 
-.pal li {
+.pal .list:empty {
+  display: none;
+}
+
+.pal .opt {
   padding: 7px 10px;
   border-radius: 6px;
   cursor: pointer;
@@ -2289,13 +2291,44 @@ button.gap:focus-visible {
   gap: 10px;
 }
 
-.pal li[aria-selected="true"] {
+.pal .opt[aria-selected="true"] {
   background: var(--accent-soft);
 }
 
-.pal li span {
+.pal .opt span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.pal .none {
+  margin: 0;
+  padding: 11px 14px;
+  color: var(--muted);
+}
+
+/* Im kleinen Fenster bei der Mail ist das Befehlsmenü das ganze Fenster (V166) */
+.mailwin > .scrim {
+  position: static;
+  flex: 1;
+  min-height: 0;
+  background: none;
+  padding: 0;
+  align-items: stretch;
+}
+
+.mailwin > .scrim .pal {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.mailwin > .scrim .pal .list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }
 
 /* Kleiner Dialog für eine Wahl (Eingeladene, Serie, Auszug) */

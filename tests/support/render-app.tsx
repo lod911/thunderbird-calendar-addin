@@ -9,10 +9,11 @@ import type {
   ShowRequest,
 } from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
-import { MailWindow } from '../../src/calendar/mail/MailWindow'
+import { CommandWindow, MailWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
+import type { TabCommand, TabCommandRun } from '../../src/core/commands/request'
 import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
@@ -41,6 +42,8 @@ export interface RenderedApp {
   show(item: Item, area?: ShowArea): Promise<void>
   /** «Andere Zeit vorschlagen» aus einer Einladung kommt im Kalender-Tab an */
   findFor(request: Omit<FindRequest, 'at'>): Promise<void>
+  /** Ein Befehl aus dem Mail-Tab oder das Kürzel kommt im Kalender-Tab an */
+  command(run: TabCommandRun): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -63,6 +66,8 @@ export interface AppOptions {
   published?: ChangelogEntry[] | Error
   /** Statt des Kalender-Tabs das kleine Fenster bei der Mail; ein Fehler: Mail nicht lesbar */
   fromMail?: { source: MailSource | Error; type: ItemType; quick?: QuickAction }
+  /** Statt des Kalender-Tabs das Befehlsmenü im kleinen Fenster; `source: null`: keine Mail */
+  commandsFor?: { source: MailSource | Error | null; recents?: RecentQuick[] }
   /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
   reminders?: Item[]
 }
@@ -100,6 +105,10 @@ export interface FakeMailWindow extends MailWindowServices {
   /** Wie oft das Fenster für das Feld auf volle Höhe wuchs */
   grown: number
   remembered: RecentQuick[]
+  /** Wie oft das Fenster für die Meldung einer Schnellaktion niedrig wurde */
+  shrunk: number
+  /** Die Befehle, die an den Kalender-Tab gingen */
+  commands: TabCommandRun[]
   closed: number
 }
 
@@ -120,6 +129,7 @@ export async function renderApp({
   version = '0.2.0',
   published = [],
   fromMail,
+  commandsFor,
   reminders: due,
 }: AppOptions = {}): Promise<RenderedApp> {
   let dueList = due ?? []
@@ -182,7 +192,13 @@ export async function renderApp({
     wide: [],
     grown: 0,
     remembered: [],
+    shrunk: 0,
+    commands: [],
     closed: 0,
+    shrink: () => {
+      win.shrunk += 1
+    },
+    command: (run) => void win.commands.push(run),
     showInCalendar: (shown) => void win.shown.push(shown),
     setWide: (isWide) => void win.wide.push(isWide),
     grow: () => {
@@ -216,6 +232,7 @@ export async function renderApp({
   const now = () => NOW
   let shown: ShowRequest | null = null
   let findRequest: FindRequest | null = null
+  let command: TabCommand | null = null
   function draw() {
     const shared = {
       store,
@@ -239,8 +256,15 @@ export async function renderApp({
           type={fromMail.type}
           quick={fromMail.quick ?? null}
         />
+      ) : commandsFor ? (
+        <CommandWindow
+          {...shared}
+          window={win}
+          source={commandsFor.source}
+          recents={commandsFor.recents ?? []}
+        />
       ) : (
-        <CalendarApp {...shared} shown={shown} findRequest={findRequest} />
+        <CalendarApp {...shared} shown={shown} findRequest={findRequest} command={command} />
       ),
       root,
     )
@@ -276,6 +300,12 @@ export async function renderApp({
     },
     findFor: async (request) => {
       findRequest = { ...request, at: Date.now() }
+      draw()
+      await settled()
+      await settled()
+    },
+    command: async (run) => {
+      command = { run, at: Date.now() }
       draw()
       await settled()
       await settled()

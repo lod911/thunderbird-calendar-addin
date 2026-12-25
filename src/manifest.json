@@ -27,6 +27,12 @@
     "default_icon": "assets/icon.svg",
     "type": "menu"
   },
+  "commands": {
+    "open-commands": {
+      "suggested_key": { "default": "Ctrl+Shift+P" },
+      "description": "__MSG_commandsShortcut__"
+    }
+  },
   "permissions": ["storage", "messagesRead", "menus", "compose", "scripting"],
   "experiment_apis": {
     "calendarData": {

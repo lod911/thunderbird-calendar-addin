@@ -3,14 +3,11 @@
 import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
-import { describeChange } from '../../core/drag/drop-rule'
-import { describeWhen } from '../../core/format/format'
-import { conversionOf, type ItemCommand, itemMenu } from '../../core/menu/item-menu'
-import { quickShift } from '../../core/shift/quick-shift'
-import { useActions } from '../actions'
+import { type ItemCommand, itemMenu } from '../../core/menu/item-menu'
 import { t } from '../app-context'
 import { Icon } from '../icons'
 import { useDraftContext } from '../panel/panel-context'
+import { useItemCommand } from './item-command'
 
 interface Opened {
   item: Item
@@ -78,7 +75,7 @@ interface Props extends Opened {
 }
 
 function ItemMenu({ item, x, y, onClose, onEdit }: Props) {
-  const actions = useActions()
+  const commands = useItemCommand(onEdit)
   const context = useDraftContext()
   const root = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: x, top: y })
@@ -118,27 +115,7 @@ function ItemMenu({ item, x, y, onClose, onEdit }: Props) {
 
   function run(command: ItemCommand) {
     onClose(true)
-    if (command.id === 'edit') return onEdit(item)
-    if (command.id === 'toggle') return void actions.toggleDone(item)
-    if (command.id === 'shift') {
-      const changes = quickShift(item, command.key, context)
-      if (Object.keys(changes).length === 0) return
-      return void actions.change(item, changes, describeChange(item, changes, t))
-    }
-    const { target, changes } = conversionOf(item, context)
-    // Ein Vorkommen lässt sich nicht allein umwandeln: Die Meldung sagt, dass es alle trifft (V130)
-    const scope = item.recurrenceId === null ? '' : t('toastAllOccurrences')
-    void actions.move(
-      item,
-      target,
-      changes,
-      (entry) =>
-        t(
-          command.type === 'task' ? 'toastToTask' : 'toastToEvent',
-          entry.title,
-          describeWhen(entry, t),
-        ) + scope,
-    )
+    commands.run(item, command)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {

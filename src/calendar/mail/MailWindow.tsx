@@ -3,13 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { visibleItems, writableCalendars } from '../../core/calendar/choice'
 import type { Item, ItemType } from '../../core/calendar/types'
+import type { CommandRun, CommandTarget } from '../../core/commands/commands'
 import type { MailSource } from '../../core/mail/excerpt'
 import { mailDraft } from '../../core/mail/mail-draft'
 import { draftAsItem, draftItem } from '../../core/panel/draft'
-import { type QuickAction, quickDraft, quickExcerpt, quickMessage } from '../../core/quick/quick'
+import {
+  type QuickAction,
+  quickDraft,
+  quickExcerpt,
+  quickMessage,
+  type RecentQuick,
+} from '../../core/quick/quick'
 import { useActions } from '../actions'
 import { type MailWindowServices, t, useApp, useStoreVersion } from '../app-context'
 import { AppShell, type ShellProps } from '../CalendarApp'
+import { CommandMenu } from '../commands/CommandMenu'
 import { ItemPanel } from '../panel/ItemPanel'
 import { useDraftContext, usePanel } from '../panel/panel-context'
 import '../calendar.css'
@@ -39,6 +47,67 @@ export function MailWindow({ window: mailWindow, source, type, quick = null, ...
       </main>
     </AppShell>
   )
+}
+
+interface CommandProps extends ShellProps {
+  window: MailWindowServices
+  /** Die Mail, auf die das Befehlsmenü wirkt; `null`: keine oder mehrere gewählt (V167) */
+  source: MailSource | Error | null
+  /** «Zuletzt verwendet» (V165) */
+  recents: RecentQuick[]
+}
+
+/** Das Befehlsmenü im kleinen Fenster bei der Mail (V166) */
+export function CommandWindow({ window: mailWindow, source, recents, ...shell }: CommandProps) {
+  useStoreVersion(shell.store)
+  return (
+    <AppShell {...shell} mailWindow={mailWindow}>
+      <main class="area mailwin">
+        {source instanceof Error ? (
+          <Failed text={t('mailUnreadable', source.message)} onClose={mailWindow.close} />
+        ) : (
+          <CommandsRun source={source} recents={recents} window={mailWindow} />
+        )}
+      </main>
+    </AppShell>
+  )
+}
+
+interface RunProps {
+  source: MailSource | null
+  recents: RecentQuick[]
+  window: MailWindowServices
+}
+
+/**
+ * Erst das Befehlsmenü; der gewählte Befehl läuft dann wie über seinen Knopf (V168): die
+ * Schnellaktion mit ihrer Meldung, «aus dieser Mail …» mit dem Feld, alles Allgemeine im
+ * Kalender-Tab.
+ */
+function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
+  const [chosen, setChosen] = useState<CommandRun | null>(null)
+  function run(command: CommandRun): void {
+    if (command.kind === 'quick') {
+      mailWindow.shrink()
+      setChosen(command)
+    } else if (command.kind === 'fromMail') {
+      mailWindow.grow()
+      setChosen(command)
+    } else if (command.kind === 'new' || command.kind === 'area' || command.kind === 'settings') {
+      mailWindow.command(command)
+      mailWindow.close()
+    }
+  }
+  if (source && chosen?.kind === 'quick') {
+    return <QuickRun source={source} action={chosen.action} onDone={mailWindow.close} />
+  }
+  if (source && chosen?.kind === 'fromMail') {
+    return <MailPanel source={source} type={chosen.type} onDone={mailWindow.close} />
+  }
+  const target: CommandTarget = source
+    ? { kind: 'mail', subject: source.subject, recents }
+    : { kind: 'none' }
+  return <CommandMenu target={target} onRun={run} onClose={mailWindow.close} />
 }
 
 function Failed({ text, onClose }: { text: string; onClose(): void }) {

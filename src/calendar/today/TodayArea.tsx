@@ -75,7 +75,7 @@ export function TodayArea({ area, onArea, shown = null, onGoto }: Props) {
 
   return (
     <>
-      <Toolbar area={area} onArea={onArea}>
+      <Toolbar area={area} onArea={onArea} selected={selected}>
         <span class="ttl" data-short={t('todayTitle', formatDayTitleShort(today))}>
           <span class="long">{t('todayTitle', formatDateLong(today))}</span>
         </span>

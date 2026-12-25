@@ -1,6 +1,7 @@
 // Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
 import { CALENDAR_SPACE } from '../background/calendar-space'
 import type { Item } from '../core/calendar/types'
+import { parseTabCommand, type TabCommand } from '../core/commands/request'
 import { type FindRequest, parseFindRequest } from '../core/find-time/request'
 import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
 import type { MailSource } from '../core/mail/excerpt'
@@ -177,6 +178,16 @@ export const requestFind = (wish: Omit<FindRequest, 'at'>): Promise<void> =>
 /** Im Kalender-Tab: meldet jeden Wunsch «Andere Zeit vorschlagen» (V155) */
 export const onFindRequest = (listener: (request: FindRequest) => void): (() => void) =>
   onRequest(FIND_KEY, parseFindRequest, listener)
+
+const COMMAND_KEY = 'tabCommand'
+
+/** Aus dem Mail-Tab: den Kalender-Tab nach vorn holen und dort den Befehl ausführen (V168) */
+export const requestTabCommand = (command: TabCommand): Promise<void> =>
+  askCalendarTab(COMMAND_KEY, command)
+
+/** Im Kalender-Tab: meldet jeden Befehl, den ein anderer Ort ausführen lässt */
+export const onTabCommand = (listener: (command: TabCommand) => void): (() => void) =>
+  onRequest(COMMAND_KEY, parseTabCommand, listener)
 
 /** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
 export function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<void> {

@@ -10,7 +10,12 @@ export const QUICK_WINDOW = { width: 620, height: 150 } as const
 
 export interface MenusApi {
   removeAll(): Promise<void>
-  create(properties: { id: string; title: string; contexts: string[] }): unknown
+  create(properties: {
+    id: string
+    title?: string
+    type?: 'separator'
+    contexts: string[]
+  }): unknown
 }
 
 /** Der Teil von Thunderbird, den der Knopf braucht */
@@ -29,23 +34,24 @@ export interface MailActionApi {
 }
 
 const MENU_IDS: Record<ItemType, string> = { task: 'mail-task', event: 'mail-event' }
+/** Die Zeile «Befehle …» im Menü des Knopfs (V166) */
+export const COMMANDS_MENU_ID = 'mail-commands'
 
 /**
  * Thunderbird lässt je Add-in nur einen Knopf bei der Mail zu. Er trägt darum ein Menü mit den
- * zwei Zeilen «Aufgabe» und «Termin».
+ * zwei Zeilen «Aufgabe» und «Termin», darunter abgesetzt «Befehle …».
  */
 export async function installMailMenu(
   menus: MenusApi,
-  labels: Record<ItemType, string>,
+  labels: Record<ItemType | 'commands', string>,
 ): Promise<void> {
+  const contexts = ['message_display_action_menu']
   await menus.removeAll()
   for (const type of ['task', 'event'] as const) {
-    menus.create({
-      id: MENU_IDS[type],
-      title: labels[type],
-      contexts: ['message_display_action_menu'],
-    })
+    menus.create({ id: MENU_IDS[type], title: labels[type], contexts })
   }
+  menus.create({ id: 'mail-sep', type: 'separator', contexts })
+  menus.create({ id: COMMANDS_MENU_ID, title: labels.commands, contexts })
 }
 
 export const typeOfMenu = (menuItemId: string | number): ItemType | null =>
@@ -65,17 +71,21 @@ export async function openMailWindow(
  * Öffnet das Fenster zu diesem Wunsch: mit dem Feld, oder niedrig für die Meldung einer
  * Schnellaktion (V164). Ein früheres Fenster schliesst.
  */
-export async function openRequestWindow(
+export const openRequestWindow = (
   api: Omit<MailActionApi, 'displayedMessage'>,
   request: MailRequest,
+): Promise<void> =>
+  replaceWindow(api, mailRequestQuery(request), request.quick ? QUICK_WINDOW : MAIL_WINDOW)
+
+/** Öffnet das eine Fenster bei der Mail neu, mit diesem Anhang der Adresse und in dieser Grösse */
+export async function replaceWindow(
+  api: Omit<MailActionApi, 'displayedMessage'>,
+  query: string,
+  size: { width: number; height: number },
 ): Promise<void> {
   const earlier = await api.rememberedWindow()
   // Das frühere Fenster ist meist längst zu
   if (earlier !== null) await api.closeWindow(earlier).catch(() => {})
-  const windowId = await api.openWindow({
-    type: 'popup',
-    url: CALENDAR_PAGE + mailRequestQuery(request),
-    ...(request.quick ? QUICK_WINDOW : MAIL_WINDOW),
-  })
+  const windowId = await api.openWindow({ type: 'popup', url: CALENDAR_PAGE + query, ...size })
   await api.rememberWindow(windowId)
 }

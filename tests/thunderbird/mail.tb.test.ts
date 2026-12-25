@@ -68,10 +68,10 @@ afterAll(async () => {
 })
 
 describe('Aufgabe und Termin aus der Mail im echten Thunderbird', () => {
-  it('zeigt bei der Mail den Knopf «Aufgabe / Termin» mit den zwei Zeilen', async () => {
+  it('zeigt bei der Mail den Knopf «Aufgabe / Termin» mit den zwei Zeilen und «Befehle …»', async () => {
     expect(await client.mailAction()).toEqual({
       label: 'Aufgabe / Termin',
-      items: ['Aufgabe', 'Termin'],
+      items: ['Aufgabe', 'Termin', 'Befehle …'],
     })
   })
 

@@ -39,12 +39,16 @@ describe('Knopf «Aufgabe / Termin» bei der Mail (V134)', () => {
       create: (properties: unknown) => void calls.push(['create', properties]),
     }
 
-    await installMailMenu(menus, { task: 'Aufgabe', event: 'Termin' })
+    await installMailMenu(menus, { task: 'Aufgabe', event: 'Termin', commands: 'Befehle …' })
 
+    const contexts = ['message_display_action_menu']
     expect(calls).toEqual([
       ['removeAll'],
-      ['create', { id: 'mail-task', title: 'Aufgabe', contexts: ['message_display_action_menu'] }],
-      ['create', { id: 'mail-event', title: 'Termin', contexts: ['message_display_action_menu'] }],
+      ['create', { id: 'mail-task', title: 'Aufgabe', contexts }],
+      ['create', { id: 'mail-event', title: 'Termin', contexts }],
+      // Darunter, abgesetzt: der Weg ins Befehlsmenü ohne Kürzel (V166)
+      ['create', { id: 'mail-sep', type: 'separator', contexts }],
+      ['create', { id: 'mail-commands', title: 'Befehle …', contexts }],
     ])
   })
 

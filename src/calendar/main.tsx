@@ -1,7 +1,8 @@
 import { render } from 'preact'
-import { MAIL_WINDOW } from '../background/mail-action'
+import { MAIL_WINDOW, QUICK_WINDOW } from '../background/mail-action'
 import { inheritedHiddenIds } from '../core/calendar/choice'
 import type { Item } from '../core/calendar/types'
+import { parseCommandsRequest, type TabCommand } from '../core/commands/request'
 import type { FindRequest } from '../core/find-time/request'
 import { parseMailRequest, type ShowRequest } from '../core/mail/request'
 import { isReminderRequest } from '../core/reminder/reminder'
@@ -15,16 +16,19 @@ import {
   forwardMail,
   onFindRequest,
   onShowRequest,
+  onTabCommand,
   openMail,
   readMail,
   replyToMail,
   replyWithTable,
+  requestTabCommand,
   resizeWindow,
   showInCalendar,
 } from '../platform/mail'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import {
+  loadRecents,
   loadSettings,
   loadStartSnapshot,
   onSettingsChange,
@@ -39,7 +43,7 @@ import type {
   ReminderServices,
 } from './app-context'
 import { CalendarApp } from './CalendarApp'
-import { MailWindow } from './mail/MailWindow'
+import { CommandWindow, MailWindow } from './mail/MailWindow'
 import { ReminderWindow } from './reminder/ReminderWindow'
 
 /** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
@@ -52,6 +56,7 @@ const failed = (what: string) => (error: unknown) => {
 const root = document.getElementById('app')
 if (root) {
   const mailRequest = parseMailRequest(location.search)
+  const commandsRequest = parseCommandsRequest(location.search)
   const store = new CalendarStore(calendarData, { save: saveStartSnapshot })
   // Einstellungen und der Stand vom letzten Mal kommen aus `storage.local`, ohne auf Thunderbirds
   // Kalender zu warten; so steht der Tab sofort. Ohne lesbare Einstellungen gilt der Standard.
@@ -81,12 +86,21 @@ if (root) {
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
 
   let draw: () => void
-  if (mailRequest) {
+  if (mailRequest || commandsRequest) {
     // Das kleine Fenster bei der Mail: erst lesen, dann das Feld vorausgefüllt zeigen
     let showing: Promise<void> | null = null
     const mailWindow: MailWindowServices = {
       showInCalendar: (item) => {
         showing = showInCalendar(item).catch(failed('Kalender-Tab nicht geöffnet'))
+      },
+      shrink: () =>
+        void resizeWindow(QUICK_WINDOW.width, QUICK_WINDOW.height).catch(
+          failed('Fenstergrösse nicht geändert'),
+        ),
+      command: (run) => {
+        showing = requestTabCommand({ run, at: Date.now() }).catch(
+          failed('Kalender-Tab nicht geöffnet'),
+        )
       },
       setWide: (isWide) =>
         void resizeWindow(isWide ? WIDE_WINDOW : MAIL_WINDOW.width).catch(
@@ -102,23 +116,36 @@ if (root) {
       close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
     }
     draw = () => {}
-    const [source] = await Promise.all([
-      readMail(mailRequest.messageId).catch((error: unknown) =>
-        error instanceof Error ? error : new Error(String(error)),
-      ),
+    const messageId = mailRequest ? mailRequest.messageId : (commandsRequest?.messageId ?? null)
+    const [source, recents] = await Promise.all([
+      messageId === null
+        ? null
+        : readMail(messageId).catch((error: unknown) =>
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+      commandsRequest ? loadRecents().catch(() => []) : [],
       store.start().catch(failed('Kalender nicht lesbar')),
     ])
-    draw = () =>
-      render(
-        <MailWindow
-          {...shared()}
-          window={mailWindow}
-          source={source}
-          type={mailRequest.type}
-          quick={mailRequest.quick ?? null}
-        />,
-        root,
-      )
+    if (mailRequest && source) {
+      draw = () =>
+        render(
+          <MailWindow
+            {...shared()}
+            window={mailWindow}
+            source={source}
+            type={mailRequest.type}
+            quick={mailRequest.quick ?? null}
+          />,
+          root,
+        )
+    } else {
+      document.title = getMessage('commandsTitle')
+      draw = () =>
+        render(
+          <CommandWindow {...shared()} window={mailWindow} source={source} recents={recents} />,
+          root,
+        )
+    }
     draw()
   } else if (isReminderRequest(location.search)) {
     // Das Fenster der Erinnerungen: Die Liste führt Thunderbird, hier wird sie nur gezeigt
@@ -148,8 +175,17 @@ if (root) {
   } else {
     let shown: ShowRequest | null = null
     let findRequest: FindRequest | null = null
-    draw = () => render(<CalendarApp {...shared()} shown={shown} findRequest={findRequest} />, root)
+    let command: TabCommand | null = null
+    draw = () =>
+      render(
+        <CalendarApp {...shared()} shown={shown} findRequest={findRequest} command={command} />,
+        root,
+      )
     draw()
+    onTabCommand((request) => {
+      command = request
+      draw()
+    })
     // Für die Tempo-Messung: ab hier steht der Tab, mit dem Stand vom letzten Mal
     performance.mark('linus-kalender-sichtbar')
     onShowRequest((request) => {

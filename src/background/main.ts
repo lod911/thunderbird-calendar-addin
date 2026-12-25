@@ -10,9 +10,16 @@ import {
   saveInvitation,
 } from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
-import { requestFind } from '../platform/mail'
+import { requestFind, requestTabCommand } from '../platform/mail'
 import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
 import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
+import {
+  type CommandsApi,
+  type CommandTab,
+  isCommandsMenu,
+  openCommandsWindow,
+  runShortcut,
+} from './commands'
 import {
   answerCard,
   type DisplayedMail,
@@ -55,6 +62,10 @@ interface BackgroundApi {
   messageDisplay: {
     getDisplayedMessages(tabId: number): Promise<DisplayedMail[] | { messages: DisplayedMail[] }>
   }
+  mailTabs: { getSelectedMessages(tabId: number): Promise<{ messages: { id: number }[] }> }
+  commands: {
+    onCommand: { addListener(listener: (name: string, tab?: CommandTab) => void): void }
+  }
   messages: {
     listInlineTextParts(messageId: number): Promise<{ contentType: string; content: string }[]>
     listAttachments(messageId: number): Promise<MailFile[]>
@@ -68,7 +79,7 @@ interface BackgroundApi {
     }
   }
 }
-const { spaces, menus, messageDisplay, messages, scripting, storage } =
+const { spaces, menus, messageDisplay, mailTabs, commands, messages, scripting, storage } =
   messenger as unknown as BackgroundApi
 
 let calendarSpace: Promise<number> | undefined
@@ -144,6 +155,24 @@ const fromMail = (type: ItemType, tabId: number) =>
     console.error('[Linus-Kalender] Fenster bei der Mail nicht geöffnet', error)
   })
 
+/** So heisst das Kürzel im Manifest */
+const COMMANDS_SHORTCUT = 'open-commands'
+const commandMenu: CommandsApi = {
+  ...mailAction,
+  targetMessage: async (tabId) => {
+    const shown = await messageDisplay.getDisplayedMessages(tabId)
+    const list = Array.isArray(shown) ? shown : shown.messages
+    if (list.length > 0) return list.length === 1 && list[0] ? list[0].id : null
+    // Ohne Nachrichtenbereich zeigt der Tab nichts; dann gilt die eine gewählte Mail
+    const selected = await mailTabs.getSelectedMessages(tabId).catch(() => null)
+    const [only, ...more] = selected?.messages ?? []
+    return only && more.length === 0 ? only.id : null
+  },
+  calendarSpace: ensureSpace,
+  askCalendarTab: requestTabCommand,
+  now: () => Date.now(),
+}
+
 const quickMenu: QuickMenuApi = {
   menus,
   loadSettings,
@@ -176,6 +205,16 @@ menus.onClicked.addListener((info, tab) => {
     if (tab?.id !== undefined) void fromMail(type, tab.id)
     return
   }
+  if (isCommandsMenu(info.menuItemId)) {
+    if (tab?.id === undefined) return
+    commandMenu
+      .targetMessage(tab.id)
+      .then((messageId) => openCommandsWindow(commandMenu, messageId))
+      .catch((error: unknown) => {
+        console.error('[Linus-Kalender] Befehlsmenü nicht geöffnet', error)
+      })
+    return
+  }
   quickRequest(quickMenu, info, tab)
     .then((request) => request && openRequestWindow(mailAction, request))
     .catch((error: unknown) => {
@@ -187,6 +226,14 @@ menus.onShown.addListener((info, tab) => {
 })
 menus.onHidden.addListener(() => {
   void atMenu('Schnellaktionen nicht zurückgesetzt', () => hideQuickMenu(quickMenu))
+})
+// Ctrl+Shift+P im Hauptfenster (V166). Im Fenster zum Verfassen gewinnt Thunderbirds eigenes
+// Kürzel für die Rechtschreibprüfung; dort kommt hier nichts an.
+commands.onCommand.addListener((name, tab) => {
+  if (name !== COMMANDS_SHORTCUT) return
+  runShortcut(commandMenu, tab).catch((error: unknown) => {
+    console.error('[Linus-Kalender] Befehlsmenü nicht geöffnet', error)
+  })
 })
 // Die Karte in der Mail fragt und wünscht; alles andere überhört das Hintergrundskript
 messenger.runtime.onMessage.addListener((request: unknown, sender) =>
@@ -208,6 +255,7 @@ await Promise.all([
   installMailMenu(menus, {
     task: getMessage('mailActionTask'),
     event: getMessage('mailActionEvent'),
+    commands: getMessage('commandsMore'),
   })
     .then(() => installQuickMenu(quickMenu))
     .finally(installMenus),

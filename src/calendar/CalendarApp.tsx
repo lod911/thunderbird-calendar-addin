@@ -1,5 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import type { Item } from '../core/calendar/types'
+import type { CommandRun, CommandTarget } from '../core/commands/commands'
+import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
 import { AREAS, type Area, FIND_TIME_DURATIONS, type Settings } from '../core/settings/settings'
@@ -17,10 +20,13 @@ import {
   type ShowRequest,
   t,
   useApp,
+  useAreas,
   useStoreVersion,
 } from './app-context'
+import { CommandMenu } from './commands/CommandMenu'
 import { FindArea, type FindState } from './find/FindArea'
 import { Icon } from './icons'
+import { useItemCommand } from './menu/item-command'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
 import { SettingsDialog } from './settings/SettingsDialog'
@@ -48,6 +54,8 @@ interface Props extends ShellProps {
   shown?: ShowRequest | null
   /** «Andere Zeit vorschlagen» aus einer Einladung (V155) */
   findRequest?: FindRequest | null
+  /** Ein Befehl aus dem Mail-Tab, oder das Kürzel, ausserhalb der Seite gedrückt (V166, V168) */
+  command?: TabCommand | null
 }
 
 export interface ToolbarProps {
@@ -55,13 +63,57 @@ export interface ToolbarProps {
   onArea(area: Area): void
   /** Das Eigene des Bereichs, zwischen der Wahl des Bereichs und den Knöpfen rechts */
   children?: ComponentChildren
+  /** Der im Bereich gewählte Eintrag: Auf ihn wirkt das Befehlsmenü (V167) */
+  selected?: Item | null
 }
 
-export function Toolbar({ area, onArea, children }: ToolbarProps) {
-  const { settings, updateSettings } = useApp()
+/** Ctrl+Shift+P, auf dem Mac mit der Befehlstaste (V166) */
+const isCommandsKey = (event: KeyboardEvent) =>
+  (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && /^p$/i.test(event.key)
+
+export function Toolbar({ area, onArea, children, selected = null }: ToolbarProps) {
+  const { settings, updateSettings, store } = useApp()
   const panel = usePanel()
   const header = useToolbarFit()
   const [isSettingsShown, setSettingsShown] = useState(false)
+  const [isCommandsShown, setCommandsShown] = useState(false)
+  const itemCommands = useItemCommand((item) => panel.openItem(item))
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isCommandsKey(event)) return
+      event.preventDefault()
+      // Über einer Frage oder einem anderen Dialog öffnet sich nichts Zweites
+      if (!document.querySelector('[aria-modal="true"]')) setCommandsShown(true)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Der Eintrag im offenen Feld geht vor; gelesen wird er frisch aus dem Bestand
+  const shown = panel.state?.draft.item ?? selected
+  const current = shown ? (store.find(shown) ?? null) : null
+  const target: CommandTarget = current ? { kind: 'item', item: current } : { kind: 'none' }
+  function runCommand(run: CommandRun): void {
+    // Erst schliessen: Der Fokus geht zurück, bevor der Befehl ihn etwa ins Feld setzt
+    setCommandsShown(false)
+    if (run.kind === 'new') panel.openNew(run.type)
+    else if (run.kind === 'area') onArea(run.area)
+    else if (run.kind === 'settings') setSettingsShown(true)
+    else if (current && run.kind === 'item') itemCommands.run(current, run.command)
+    else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
+  }
+
+  // Ein Befehl von aussen: aus dem Mail-Tab, oder das Kürzel traf nicht die Seite
+  const areas = useAreas()
+  const pending = areas?.command ?? null
+  useEffect(() => {
+    if (!pending) return
+    areas?.commandTaken()
+    if (pending.kind === 'open') setCommandsShown(true)
+    else runCommand(pending)
+  }, [pending])
+
   return (
     <>
       <header ref={header} class="tb">
@@ -120,6 +172,19 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
         <span class="sp" />
         <button
           type="button"
+          class="btn"
+          data-act="commands"
+          data-shrink="1"
+          aria-label={t('commandsTitle')}
+          title={t('commandsHint')}
+          aria-haspopup="dialog"
+          onClick={() => setCommandsShown(true)}
+        >
+          <Icon name="cmd" />
+          <span class="lbl">{t('commandsTitle')}</span>
+        </button>
+        <button
+          type="button"
           class="ib"
           data-act="settings"
           aria-label={t('settingsTitle')}
@@ -131,6 +196,9 @@ export function Toolbar({ area, onArea, children }: ToolbarProps) {
         </button>
       </header>
       {isSettingsShown && <SettingsDialog onClose={() => setSettingsShown(false)} />}
+      {isCommandsShown && (
+        <CommandMenu target={target} onRun={runCommand} onClose={() => setCommandsShown(false)} />
+      )}
     </>
   )
 }
@@ -167,8 +235,11 @@ export function AppShell({
   )
 }
 
-export function CalendarApp({ shown = null, findRequest = null, ...shell }: Props) {
+export function CalendarApp({ shown = null, findRequest = null, command = null, ...shell }: Props) {
   const [area, setArea] = useState(shell.settings.startArea)
+  const [pending, setPending] = useState<TabCommandRun | null>(null)
+  // Nur ein neuer Befehl wird ausgeführt
+  useEffect(() => setPending(command?.run ?? null), [command])
   // Zeichnet alles neu, sobald sich im Speicher etwas ändert
   useStoreVersion(shell.store)
   // «Im Kalender zeigen» führt in den Bereich Planen, «Öffnen» der Erinnerung auch nach Heute
@@ -217,6 +288,8 @@ export function CalendarApp({ shown = null, findRequest = null, ...shell }: Prop
   }, [findRequest])
   const areas: AreaServices = {
     findTime: (startMs, durationMinutes) => openFind(startMs, durationMinutes, null),
+    command: pending,
+    commandTaken: () => setPending(null),
   }
   return (
     <AreaContext.Provider value={areas}>

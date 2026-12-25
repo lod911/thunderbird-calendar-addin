@@ -3,6 +3,7 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
+import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
@@ -46,6 +47,10 @@ export interface MailWindowServices {
   grow(): void
   /** Merkt für «Zuletzt verwendet», was aus der Mail über das Feld gespeichert wurde (V165) */
   remember(entry: RecentQuick): void
+  /** Nach dem Befehlsmenü: niedrig für die Meldung einer Schnellaktion */
+  shrink(): void
+  /** Holt den Kalender-Tab nach vorn und lässt ihn den Befehl ausführen (V168) */
+  command(run: TabCommandRun): void
   close(): void
 }
 
@@ -80,6 +85,10 @@ export interface AreaServices {
    * @param durationMinutes `null`: die Standard-Dauer
    */
   findTime(startMs: number | null, durationMinutes: number | null): void
+  /** Ein Befehl von aussen, den die Kopfzeile noch ausführen muss (V168); `null`: keiner */
+  command: TabCommandRun | null
+  /** Die Kopfzeile hat den Befehl übernommen; er läuft kein zweites Mal */
+  commandTaken(): void
 }
 
 export const AreaContext = createContext<AreaServices | null>(null)

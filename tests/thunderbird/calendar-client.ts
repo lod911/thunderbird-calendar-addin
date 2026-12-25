@@ -758,6 +758,93 @@ export class CalendarClient {
     )
   }
 
+  /** Ctrl+Shift+P mit echten Tastendrücken, im Fenster, das Marionette gerade bedient */
+  private async pressShortcutKeys(): Promise<void> {
+    const control = '\uE009'
+    const shift = '\uE008'
+    await this.thunderbird.marionette.send('WebDriver:PerformActions', {
+      actions: [
+        {
+          type: 'key',
+          id: 'tastatur',
+          actions: [
+            { type: 'keyDown', value: control },
+            { type: 'keyDown', value: shift },
+            { type: 'keyDown', value: 'p' },
+            { type: 'keyUp', value: 'p' },
+            { type: 'keyUp', value: shift },
+            { type: 'keyUp', value: control },
+          ],
+        },
+      ],
+    })
+    await this.thunderbird.marionette.send('WebDriver:ReleaseActions')
+  }
+
+  /**
+   * Drückt Ctrl+Shift+P im Hauptfenster (V166).
+   * @param focus `page`: Der Fokus liegt in der Seite des gezeigten Tabs; `window`: in
+   *   Thunderbirds eigener Oberfläche, die Seite sieht die Taste nicht
+   */
+  async pressCommandsShortcut(focus: 'page' | 'window' = 'window'): Promise<void> {
+    await this.chrome(
+      `${PRELUDE}
+      const win = mainWindow();
+      win.focus();
+      if (arguments[0] === 'page') tabmail().currentTabInfo.browser.focus();
+      else Services.focus.clearFocus(win);`,
+      [focus],
+    )
+    await this.pressShortcutKeys()
+    await this.chrome('await new Promise((r) => setTimeout(r, 300));')
+  }
+
+  /**
+   * Öffnet ein leeres Fenster zum Verfassen, drückt darin Ctrl+Shift+P und schliesst es wieder.
+   * @returns Wie oft Thunderbirds Rechtschreibprüfung dabei ausgelöst wurde; geöffnet wird sie nicht
+   */
+  async pressShortcutInCompose(): Promise<number> {
+    const { marionette } = this.thunderbird
+    const before = (await marionette.send('WebDriver:GetWindowHandle')) as { value: string }
+    await this.chrome(
+      `const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const params = Cc['@mozilla.org/messengercompose/composeparams;1'].createInstance(Ci.nsIMsgComposeParams);
+      params.composeFields = Cc['@mozilla.org/messengercompose/composefields;1'].createInstance(Ci.nsIMsgCompFields);
+      MailServices.compose.OpenComposeWindowWithParams(null, params);`,
+    )
+    await this.waitFor('Fenster zum Verfassen', async () =>
+      this.chrome<boolean>(
+        `const win = Services.wm.getMostRecentWindow('msgcompose');
+        return Boolean(win?.document.getElementById('messageEditor')?.contentDocument?.body);`,
+      ),
+    )
+    const handles = (await marionette.send('WebDriver:GetWindowHandles')) as unknown as string[]
+    let count = -1
+    try {
+      for (const handle of handles) {
+        await marionette.send('WebDriver:SwitchToWindow', { handle, focus: true })
+        const isCompose = await this.chrome<boolean>(
+          `return window.document.documentElement.getAttribute('windowtype') === 'msgcompose';`,
+        )
+        if (!isCompose) continue
+        await this.chrome(
+          `window.focus();
+          window.document.getElementById('messageEditor').focus();
+          window.spellingForTest = 0;
+          window.goDoCommand = (name) => { if (name === 'cmd_spelling') window.spellingForTest += 1; };`,
+        )
+        await this.pressShortcutKeys()
+        await this.chrome('await new Promise((r) => setTimeout(r, 800));')
+        count = await this.chrome<number>('return window.spellingForTest;')
+      }
+    } finally {
+      await marionette.send('WebDriver:SwitchToWindow', { handle: before.value, focus: true })
+      await this.closeComposeWindows()
+    }
+    if (count < 0) throw new Error('Kein Fenster zum Verfassen gefunden')
+    return count
+  }
+
   /** Wählt in der Nachrichtenliste alle Mails mit einem dieser Betreffe */
   selectMails(subjects: string[]): Promise<void> {
     return this.chrome(

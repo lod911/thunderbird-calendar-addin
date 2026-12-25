@@ -81,7 +81,16 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
     await resize(needed + 40)
     await expect.poll(viewLabels).toEqual(['Text', 'Text', 'Text'])
 
-    await resize(needed - 60)
+    // Zuerst gibt nur der Knopf «Befehle» nach (Stufe 1)
+    const commandsLabel = () =>
+      getComputedStyle(app.$<HTMLElement>('.tb [data-act="commands"] .lbl') as HTMLElement).display
+    expect(commandsLabel()).not.toBe('none')
+    await resize(needed - 20)
+    await expect.poll(commandsLabel).toBe('none')
+    expect(viewLabels()).toEqual(['Text', 'Text', 'Text'])
+    expect(app.$('.tb [data-act="commands"]')?.getAttribute('aria-label')).toBe('Befehle')
+
+    await resize(needed - 150)
     await expect.poll(viewLabels).toEqual(['Symbol', 'Symbol', 'Symbol'])
     expect(app.text('.tb [data-act="new-event"]')).toBe('Neuer Termin')
     expect(app.text('.tb [data-act="new-task"]')).toBe('Neue Aufgabe')
@@ -118,7 +127,7 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
   })
 
   it('kürzt den Titel auf seine Kurzform, statt ihn abzuschneiden (V131)', async () => {
-    app = await renderApp({ width: 1040 })
+    app = await renderApp({ width: 1080 })
 
     expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
     expect(shownTitle()).toEqual(['11.–17.1.2027 · KW 2'])

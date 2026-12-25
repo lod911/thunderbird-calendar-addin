@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest'
+import { calendar, item } from '../../../tests/support/items'
+import { t } from '../../../tests/support/texts'
+import type { DraftContext } from '../panel/draft'
+import type { RecentQuick } from '../quick/quick'
+import { DEFAULT_SETTINGS } from '../settings/settings'
+import { type CommandTarget, commandList, commandTargetLabel, matchingCommands } from './commands'
+
+const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
+const work = calendar({ id: 'work', name: 'Arbeit' })
+const home = calendar({ id: 'home', name: 'Privat' })
+const locked = calendar({ id: 'locked', name: 'Feiertage', isReadOnly: true })
+const context = (
+  calendars = [work, home, locked],
+  settings: Partial<DraftContext['settings']> = {},
+): DraftContext => ({
+  settings: { ...DEFAULT_SETTINGS, ...settings },
+  calendars,
+  // Mittwoch, 6. Januar 2027
+  nowMs: at(6, 15),
+})
+const NONE: CommandTarget = { kind: 'none' }
+const GENERAL = [
+  'Neuer Termin …',
+  'Neue Aufgabe …',
+  'Gehe zu: Planen',
+  'Gehe zu: Zeit finden',
+  'Gehe zu: Heute',
+  'Einstellungen …',
+]
+const labels = (target: CommandTarget, draftContext = context()) =>
+  commandList(target, draftContext, t).map((command) => command.label)
+const task = item({
+  id: 't1',
+  type: 'task',
+  title: 'Offerte prüfen',
+  calendarId: 'work',
+  startMs: at(7, 9),
+  endMs: at(7, 9, 30),
+})
+
+describe('Worauf das Befehlsmenü wirkt (V167)', () => {
+  it('nennt die Mail, den Eintrag oder «Nichts gewählt»', () => {
+    expect(commandTargetLabel({ kind: 'mail', subject: 'Offerte Umbau', recents: [] }, t)).toBe(
+      'Mail: Offerte Umbau',
+    )
+    expect(commandTargetLabel({ kind: 'item', item: task }, t)).toBe('Aufgabe: Offerte prüfen')
+    expect(
+      commandTargetLabel({ kind: 'item', item: { ...task, type: 'event', title: 'Sitzung' } }, t),
+    ).toBe('Termin: Sitzung')
+    expect(commandTargetLabel(NONE, t)).toBe('Nichts gewählt')
+    expect(commandTargetLabel({ kind: 'mail', subject: ' ', recents: [] }, t)).toBe(
+      'Mail: (ohne Betreff)',
+    )
+  })
+})
+
+describe('Befehle (V168)', () => {
+  it('bietet ohne Wahl nur die allgemeinen Befehle', () => {
+    expect(labels(NONE)).toEqual(GENERAL)
+  })
+
+  it('bietet zur Mail die Schnellaktionen, «Zuletzt verwendet» und die zwei Wege mit Feld', () => {
+    const recent: RecentQuick = { type: 'event', rule: 'days2', minute: 600, calendarId: 'home' }
+    const list = commandList(
+      { kind: 'mail', subject: 'Offerte Umbau', recents: [recent] },
+      context(),
+      t,
+    )
+
+    expect(list.map(({ label, hint }) => [label, hint])).toEqual([
+      ['Aufgabe: nächster Tag, 08:00', 'sofort'],
+      ['Aufgabe: Freitag, 08:00', 'sofort'],
+      ['Aufgabe: nächste Woche, 08:00', 'sofort'],
+      ['Termin: in 2 Tagen, 10:00 · Privat', 'sofort'],
+      ['Aufgabe aus dieser Mail …', 'mit Feld'],
+      ['Termin aus dieser Mail …', 'mit Feld'],
+      ...GENERAL.map((label) => [label, '']),
+    ])
+    expect(list[1]?.run).toEqual({
+      kind: 'quick',
+      action: { type: 'task', rule: 'friday', minute: 480, calendarId: null },
+    })
+    expect(list[3]?.run).toEqual({ kind: 'quick', action: recent })
+    expect(list[5]?.run).toEqual({ kind: 'fromMail', type: 'event' })
+  })
+
+  it('lässt zur Mail weg, wofür es keinen beschreibbaren Kalender gibt', () => {
+    const eventsOnly = calendar({ id: 'events', supportsTasks: false })
+
+    expect(
+      labels({ kind: 'mail', subject: 'Offerte', recents: [] }, context([eventsOnly])),
+    ).toEqual(['Termin aus dieser Mail …', ...GENERAL])
+  })
+
+  it('bietet zur Aufgabe Abhaken, Verschieben mit Uhrzeit, Bearbeiten, Umwandeln und andere Kalender', () => {
+    const list = commandList({ kind: 'item', item: task }, context(), t)
+
+    expect(list.map(({ label, hint }) => [label, hint])).toEqual([
+      ['Erledigt', 'Aufgabe'],
+      ['Verschieben: nächster Tag, 08:00', ''],
+      ['Verschieben: in 3 Tagen, 08:00', ''],
+      ['Verschieben: nächste Woche, 08:00', ''],
+      ['Bearbeiten …', ''],
+      ['In Termin umwandeln', ''],
+      ['In Kalender «Privat» verschieben', ''],
+      ...GENERAL.map((label) => [label, '']),
+    ])
+    expect(list[0]?.run).toEqual({ kind: 'item', command: { id: 'toggle' } })
+    expect(list[2]?.run).toEqual({ kind: 'item', command: { id: 'shift', key: 'three' } })
+    expect(list[5]?.run).toEqual({ kind: 'item', command: { id: 'convert', type: 'event' } })
+    expect(list[6]?.run).toEqual({ kind: 'moveCalendar', calendarId: 'home' })
+  })
+
+  it('nennt eine erledigte Aufgabe «Wieder offen» und einen Termin ohne Abhaken', () => {
+    expect(labels({ kind: 'item', item: { ...task, isCompleted: true } })[0]).toBe('Wieder offen')
+    const event = item({ type: 'event', title: 'Sitzung', calendarId: 'home' })
+
+    expect(labels({ kind: 'item', item: event }).slice(0, 6)).toEqual([
+      'Verschieben: nächster Tag, 08:00',
+      'Verschieben: in 3 Tagen, 08:00',
+      'Verschieben: nächste Woche, 08:00',
+      'Bearbeiten …',
+      'In Aufgabe umwandeln',
+      'In Kalender «Arbeit» verschieben',
+    ])
+  })
+
+  it('verschiebt Ganztägiges ohne Uhrzeit', () => {
+    const allDay = item({ type: 'event', isAllDay: true, startMs: at(7), endMs: at(8) })
+
+    expect(labels({ kind: 'item', item: allDay })[0]).toBe('Verschieben: nächster Tag')
+  })
+
+  it('bietet andere Kalender nur, wenn sie die Art fassen', () => {
+    const eventsOnly = calendar({ id: 'events', name: 'Termine', supportsTasks: false })
+    const list = labels({ kind: 'item', item: task }, context([work, eventsOnly]))
+
+    expect(list).not.toContain('In Kalender «Termine» verschieben')
+    expect(list).toContain('In Termin umwandeln')
+  })
+
+  it('bietet zu einem schreibgeschützten Eintrag nur «Anzeigen …»', () => {
+    const list = commandList({ kind: 'item', item: { ...task, isReadOnly: true } }, context(), t)
+
+    expect(list.map((command) => command.label)).toEqual(['Anzeigen …', ...GENERAL])
+    expect(list[0]?.run).toEqual({ kind: 'item', command: { id: 'edit' } })
+  })
+
+  it('gibt jedem Befehl eine eigene Kennung', () => {
+    const recent: RecentQuick = { type: 'task', rule: 'days2', minute: 600, calendarId: 'home' }
+    const ids = [
+      ...commandList({ kind: 'mail', subject: 'x', recents: [recent] }, context(), t),
+      ...commandList({ kind: 'item', item: task }, context(), t),
+    ].map((command) => command.id)
+
+    expect(new Set(ids).size).toBe(ids.length - GENERAL.length)
+  })
+})
+
+describe('Suche im Befehlsmenü (V169)', () => {
+  const list = commandList({ kind: 'item', item: task }, context(), t)
+  const found = (query: string) => matchingCommands(list, query).map((command) => command.label)
+
+  it('zeigt ohne Eingabe alles in fester Reihenfolge', () => {
+    expect(matchingCommands(list, '  ')).toEqual(list)
+  })
+
+  it('achtet nicht auf Gross und Klein', () => {
+    expect(found('VERSCHIEBEN: IN')).toEqual(['Verschieben: in 3 Tagen, 08:00'])
+  })
+
+  it('verlangt alle Wörter, in beliebiger Reihenfolge', () => {
+    expect(found('woche versch')).toEqual(['Verschieben: nächste Woche, 08:00'])
+    expect(found('gehe heute')).toEqual(['Gehe zu: Heute'])
+    expect(found('gehe morgen')).toEqual([])
+  })
+
+  it('behält die Reihenfolge der Liste', () => {
+    expect(found('neu')).toEqual(['Neuer Termin …', 'Neue Aufgabe …'])
+  })
+})

@@ -167,7 +167,11 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
 
   return (
     <>
-      <Toolbar area={area} onArea={onArea}>
+      <Toolbar
+        area={area}
+        onArea={onArea}
+        selected={selectedKey === null ? null : (findItem(selectedKey) ?? null)}
+      >
         <button
           type="button"
           class="btn nav-today"
