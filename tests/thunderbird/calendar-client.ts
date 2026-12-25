@@ -1245,6 +1245,154 @@ export class CalendarClient {
     )
   }
 
+  /** Ruft `messenger.oldCalendar.<call>` in der Seite des Kalender-Tabs auf */
+  async old<T>(call: string, timeoutMs = 30_000): Promise<T> {
+    const json = await this.page<string>(
+      `const page = content.wrappedJSObject;
+       return page.JSON.stringify((await page.messenger.oldCalendar.${call}) ?? null);`,
+      timeoutMs,
+    )
+    return JSON.parse(json) as T
+  }
+
+  /** Sammelt ab jetzt, was den alten Kalender öffnen wollte; die Liste beginnt leer */
+  async watchOldRequests(): Promise<void> {
+    await this.page(`
+      const page = content.wrappedJSObject;
+      const isListening = Boolean(page.oldRequests);
+      page.oldRequests = new page.Array();
+      if (isListening) return;
+      const listener = (request) => page.oldRequests.push(page.JSON.stringify(request));
+      page.messenger.oldCalendar.onRequest.addListener(Cu.exportFunction(listener, content));
+    `)
+  }
+
+  async oldRequests(): Promise<Record<string, unknown>[]> {
+    const json = await this.page<string[]>(`return [...content.wrappedJSObject.oldRequests];`)
+    return json.map((entry) => JSON.parse(entry) as Record<string, unknown>)
+  }
+
+  /** Je Hauptfenster: Ist das Element da und nicht ausgeblendet? */
+  shownInMainWindows(selectors: string[]): Promise<boolean[][]> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator('mail:3pane')].map((win) => arguments[0].map((selector) => {
+        const element = win.document.querySelector(selector);
+        return Boolean(element) && win.getComputedStyle(element).display !== 'none';
+      }));`,
+      [selectors],
+    )
+  }
+
+  /** Wert der Einstellungen von Thunderbird und ob er im Profil steht */
+  boolPrefs(names: string[]): Promise<{ value: boolean; isSetByUser: boolean }[]> {
+    return this.chrome(
+      `return arguments[0].map((name) => ({
+        value: Services.prefs.getBoolPref(name),
+        isSetByUser: Services.prefs.prefHasUserValue(name),
+      }));`,
+      [names],
+    )
+  }
+
+  /** Schreibt die Einstellungen ins Profil und liefert die Datei, wie Thunderbird sie beim Start liest */
+  savedPrefsFile(): Promise<string> {
+    return this.chrome(
+      `Services.prefs.savePrefFile(null);
+       const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
+       file.append('prefs.js');
+       return await IOUtils.readUTF8(file.path);`,
+    )
+  }
+
+  private mainWindowScript(which: 'first' | 'second'): string {
+    return `const wins = [...Services.wm.getEnumerator('mail:3pane')];
+      const win = wins[${which === 'first' ? 0 : 1}];
+      if (!win) throw new Error('Hauptfenster fehlt');
+      const tabmail = win.document.getElementById('tabmail');`
+  }
+
+  /** Öffnet Thunderbirds eigenen Kalender- oder Aufgaben-Tab, wie es dessen Knöpfe und Menüs tun */
+  openOldTab(mode: 'calendar' | 'tasks', which: 'first' | 'second' = 'first'): Promise<void> {
+    return this.chrome(`${this.mainWindowScript(which)} tabmail.openTab(arguments[0], {});`, [mode])
+  }
+
+  /** Die offenen Tabs von Thunderbirds eigenem Kalender, nach ihrer Art */
+  oldTabs(which: 'first' | 'second' = 'first'): Promise<string[]> {
+    return this.chrome(
+      `${this.mainWindowScript(which)}
+       const old = ['calendar', 'tasks', 'calendarEvent', 'calendarTask'];
+       return tabmail.tabInfo.map((tab) => tab.mode.name).filter((name) => old.includes(name));`,
+    )
+  }
+
+  closeOldTabs(): Promise<void> {
+    return this.chrome(
+      `${this.mainWindowScript('first')}
+       const old = ['calendar', 'tasks', 'calendarEvent', 'calendarTask'];
+       for (const tab of tabmail.tabInfo.filter((tab) => old.includes(tab.mode.name))) tabmail.closeTab(tab);`,
+    )
+  }
+
+  /** Wie viele von Thunderbirds eigenen Fenstern für einen Termin oder eine Aufgabe offen sind */
+  oldItemWindows(): Promise<number> {
+    return this.chrome(
+      `return [...Services.wm.getEnumerator(null)].filter((win) =>
+        /calendar-event-dialog|calendar-summary-dialog/.test(win.location?.href ?? '')).length;`,
+    )
+  }
+
+  /** «Umwandeln in → Termin / Aufgabe» für die Mail mit dieser Kennung, wie das Kontextmenü */
+  convertMail(headerMessageId: string, isEvent: boolean): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+       const [name, id, isEvent] = arguments;
+       const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+       const folder = MailServices.accounts.localFoldersServer.rootFolder.getChildNamed(name);
+       const header = folder.msgDatabase.getMsgHdrForMessageID(id);
+       if (!header) throw new Error('Mail nicht gefunden: ' + id);
+       mainWindow().calendarExtract.extractFromEmail(header, isEvent);`,
+      [MAIL_FOLDER, headerMessageId, isEvent],
+    )
+  }
+
+  /** Öffnet ein zweites Hauptfenster und wartet, bis es fertig geladen ist */
+  async openSecondMainWindow(): Promise<void> {
+    await this.chrome(
+      `const first = Services.wm.getMostRecentWindow('mail:3pane');
+       first.openDialog('chrome://messenger/content/messenger.xhtml', '_blank', 'chrome,all,dialog=no');`,
+    )
+    await this.waitFor('zweites Hauptfenster', () =>
+      this.chrome<boolean>(
+        `const wins = [...Services.wm.getEnumerator('mail:3pane')];
+         return wins.length === 2 && wins.every((win) => win.document.readyState === 'complete'
+           && Boolean(win.document.getElementById('tabmail')?.tabModes?.calendar)
+           && Boolean(win.document.getElementById('calendarButton')));`,
+      ),
+    )
+    // Die Fenster-Zuhörer der Add-ins laufen nach dem Laden
+    await sleep(500)
+  }
+
+  async closeSecondMainWindow(): Promise<void> {
+    await this.chrome(
+      `const wins = [...Services.wm.getEnumerator('mail:3pane')];
+       if (wins.length > 1) wins[1].close();`,
+    )
+    await this.waitFor('zweites Fenster zu', () =>
+      this.chrome<boolean>(`return [...Services.wm.getEnumerator('mail:3pane')].length === 1;`),
+    )
+  }
+
+  /** Schaltet das Add-in ab oder ein, wie der User in der Add-on-Verwaltung */
+  setAddonEnabled(isEnabled: boolean): Promise<void> {
+    return this.chrome(
+      `const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+       const addon = await AddonManager.getAddonByID(arguments[0]);
+       await (arguments[1] ? addon.enable() : addon.disable());`,
+      [ADDON_ID, isEnabled],
+    )
+  }
+
   /** Ist das Add-in geladen und eingeschaltet? */
   addon(): Promise<{ version: string; isActive: boolean; isTemporary: boolean } | null> {
     return this.chrome(

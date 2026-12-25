@@ -42,6 +42,14 @@
         "script": "experiment/calendar-data.js",
         "paths": [["calendarData"]]
       }
+    },
+    "oldCalendar": {
+      "schema": "experiment/old-calendar.json",
+      "parent": {
+        "scopes": ["addon_parent"],
+        "script": "experiment/old-calendar.js",
+        "paths": [["oldCalendar"]]
+      }
     }
   },
   "content_security_policy": {

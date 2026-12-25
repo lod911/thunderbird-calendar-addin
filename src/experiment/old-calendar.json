@@ -1,0 +1,19 @@
+[
+  {
+    "namespace": "oldCalendar",
+    "description": "Thunderbirds eigenen Kalender ersetzen und spurlos zurückgeben",
+    "functions": [
+      { "name": "selfCheck", "type": "function", "async": true, "parameters": [] },
+      { "name": "takeOver", "type": "function", "async": true, "parameters": [] },
+      { "name": "release", "type": "function", "async": true, "parameters": [] },
+      { "name": "isTakenOver", "type": "function", "async": true, "parameters": [] }
+    ],
+    "events": [
+      {
+        "name": "onRequest",
+        "type": "function",
+        "parameters": [{ "name": "request", "type": "object", "additionalProperties": true }]
+      }
+    ]
+  }
+]
