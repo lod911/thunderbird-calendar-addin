@@ -71,6 +71,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
     positionAt(settings.startView, startDayMs ?? now()),
   )
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [todayAsked, setTodayAsked] = useState(0)
   useEffect(() => {
     if (!shown) return
     // Eine ungeplante Aufgabe steht in der Aufgabenliste; die Woche bleibt, wo sie ist
@@ -186,7 +187,10 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           type="button"
           class="btn nav-today"
           title={t('navTodayHint')}
-          onClick={() => setPosition(positionAt(view, now()))}
+          onClick={() => {
+            setPosition(positionAt(view, now()))
+            setTodayAsked((count) => count + 1)
+          }}
         >
           {t('navToday')}
         </button>
@@ -263,6 +267,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
             items={items}
             nowMs={nowMs}
             selectedKey={selectedKey}
+            todayAsked={todayAsked}
           />
         )}
         {view === 'month' && (

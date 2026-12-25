@@ -256,7 +256,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                     title={t('findWholeDay', ...range)}
                     onClick={() => propose(wholeDaySlot(day, window))}
                   >
-                    {weekdayShort(day)}
+                    <span class="wd">{weekdayShort(day)}</span>
                     <b>{new Date(day).getDate()}</b>
                     {allDay.length > 0 && (
                       <span class="ad">

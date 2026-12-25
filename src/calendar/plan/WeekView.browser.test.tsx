@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
 import { calendar, item } from '../../../tests/support/items'
 import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
@@ -184,5 +185,65 @@ describe('Woche im Bereich Planen', () => {
     })
 
     expect(app.$$('.blk').map((block) => block.dataset.item)).toEqual(['da'])
+  })
+})
+
+describe('Woche in einem schmalen Fenster', () => {
+  const shown = (element: Element) => getComputedStyle(element).display !== 'none'
+  const heads = () =>
+    app.$$('.wkh .dh').map((head) => ({
+      hasWeekday: shown(head.querySelector('.wd') as Element),
+      isInside:
+        (head.querySelector('b')?.getBoundingClientRect().right ?? 0) <=
+        head.getBoundingClientRect().right,
+    }))
+  /** Stellt auch das Fenster des Browsers so breit, damit die Regeln für schmale Fenster greifen */
+  async function narrow(width: number, run: () => Promise<void>) {
+    const before = { width: window.innerWidth, height: window.innerHeight }
+    await page.viewport(width, 800)
+    try {
+      app = await renderApp({ width })
+      await run()
+    } finally {
+      await page.viewport(before.width, before.height)
+    }
+  }
+
+  it('zeigt bei genug Platz Wochentag und Zahl', async () => {
+    app = await renderApp()
+
+    expect(heads()).toEqual(Array(7).fill({ hasWeekday: true, isInside: true }))
+  })
+
+  it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf (V202)', async () => {
+    app = await renderApp({ width: 660 })
+
+    expect(heads()).toEqual(Array(7).fill({ hasWeekday: false, isInside: true }))
+  })
+
+  it('legt das seitliche Feld unter 1180 px über die Woche, statt sie zu quetschen (V199)', async () => {
+    await narrow(1100, async () => {
+      const width = () => app.$('.wkh')?.getBoundingClientRect().width
+      const before = width()
+
+      await app.click('.tb [data-act="new-event"]')
+
+      expect(getComputedStyle(app.$('.panel') as Element).position).toBe('absolute')
+      expect(width()).toBe(before)
+    })
+  })
+
+  it('stellt das Feld ab 1180 px neben die Woche', async () => {
+    await narrow(1180, async () => {
+      await app.click('.tb [data-act="new-event"]')
+
+      expect(getComputedStyle(app.$('.panel') as Element).position).not.toBe('absolute')
+    })
+  })
+
+  it('lässt die Seitenleiste bis 900 px an ihrem Platz', async () => {
+    await narrow(1100, async () => {
+      expect(getComputedStyle(app.$('.side') as Element).position).not.toBe('absolute')
+    })
   })
 })

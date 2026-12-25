@@ -80,6 +80,33 @@ describe('Tagesspalten', () => {
     expect(app.text('.card[data-item="t"] .cal')).toBe('Arbeit')
     expect(app.$('.card[data-item="t"] .cb')).not.toBeNull()
   })
+
+  // Heute ist Dienstag; in einem so schmalen Fenster reicht der Platz nur für den Montag
+  const todayIsShown = () => {
+    const board = app.$('.board')?.getBoundingClientRect()
+    const today = app.$('.dcol.today')?.getBoundingClientRect()
+    if (!board || !today) throw new Error('Tagesspalten fehlen')
+    return today.left >= board.left - 1 && today.right <= board.right + 1
+  }
+
+  it('rollt in einem schmalen Fenster die Spalte von heute ins Bild (V201)', async () => {
+    app = await renderApp({ width: 480, settings: { startView: 'dayColumns' } })
+
+    expect(todayIsShown()).toBe(true)
+  })
+
+  it('rollt auch nach «Heute» wieder dorthin; beim Blättern bleibt die Ansicht stehen', async () => {
+    app = await renderApp({ width: 480, settings: { startView: 'dayColumns' } })
+    const board = app.$('.board') as HTMLElement
+
+    board.scrollLeft = 0
+    await app.click('.tb [aria-label="Weiter"]')
+    await app.click('.tb [aria-label="Zurück"]')
+    expect(board.scrollLeft).toBe(0)
+
+    await app.click('.tb .nav-today')
+    expect(todayIsShown()).toBe(true)
+  })
 })
 
 describe('Monat', () => {

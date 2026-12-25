@@ -641,3 +641,17 @@ describe('Knopf «Zeit finden» im seitlichen Feld (V33, V153)', () => {
     expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('30')
   })
 })
+
+describe('Bereich Zeit finden in einem schmalen Fenster (V202)', () => {
+  it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf', async () => {
+    app = await find([], { width: 960 })
+
+    const heads = app.$$('.wkh .dh').map((head) => ({
+      hasWeekday: getComputedStyle(head.querySelector('.wd') as Element).display !== 'none',
+      isInside:
+        (head.querySelector('b')?.getBoundingClientRect().right ?? 0) <=
+        head.getBoundingClientRect().right,
+    }))
+    expect(heads).toEqual(Array(7).fill({ hasWeekday: false, isInside: true }))
+  })
+})

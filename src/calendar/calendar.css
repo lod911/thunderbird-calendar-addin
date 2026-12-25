@@ -12,6 +12,8 @@
   --accent-soft: #ddebff;
   --on-accent: #ffffff;
   --danger: #cf222e;
+  /* Rot als Schrift auf --accent-soft; --danger ist dort zu schwach */
+  --danger-on-soft: #a40e26;
   --warn-soft: #fff8c5;
   --warn-line: #d4a72c;
   --warn-text: #7d4e00;
@@ -36,6 +38,7 @@
     --accent-soft: #143d79;
     --on-accent: #0d1117;
     --danger: #f47067;
+    --danger-on-soft: #ff938a;
     --warn-soft: #3d3200;
     --warn-line: #7a6200;
     --warn-text: #eac54f;
@@ -882,12 +885,26 @@ input[type="number"] {
   border-left: 1px solid var(--line-soft);
   font-size: 13px;
   color: var(--muted);
+  /* Der Kopf läuft nie in den nächsten Tag über; wird es eng, fällt zuerst der Wochentag weg */
+  container-type: inline-size;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .wkh .dh b {
   color: var(--text);
   font-size: 15px;
   margin-left: 4px;
+}
+
+@container (max-width: 54px) {
+  .wkh .dh .wd {
+    display: none;
+  }
+
+  .wkh .dh b {
+    margin-left: 0;
+  }
 }
 
 .wkh .dh.today b {
@@ -1917,6 +1934,10 @@ body.dragging * {
   border-color: var(--accent);
 }
 
+.hrow[aria-current="true"] .late {
+  color: var(--danger-on-soft);
+}
+
 .hrow .kic {
   color: var(--muted);
   margin-top: 1px;
@@ -2920,7 +2941,6 @@ button.gap:focus-visible {
     box-shadow: var(--shadow);
   }
 
-  .panel,
   .zs {
     position: absolute;
     z-index: 25;
@@ -2933,6 +2953,20 @@ button.gap:focus-visible {
 
   .hl {
     width: 250px;
+  }
+}
+
+/* Das seitliche Feld legt sich früher über die Ansicht als die Seitenleiste: Neben beiden
+   bliebe der Woche sonst zu wenig Platz */
+@media (max-width: 1179px) {
+  .panel {
+    position: absolute;
+    z-index: 25;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(372px, 100%);
+    box-shadow: var(--shadow);
   }
 }
 

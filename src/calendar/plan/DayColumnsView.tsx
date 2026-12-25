@@ -1,4 +1,5 @@
 // Ansicht «Tagesspalten»: sieben Tage nebeneinander, jeder mit seinen Einträgen als Karten.
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { monthName, weekdayLong } from '../../core/format/format'
 import { countDay, itemsOnDay } from '../../core/layout/day-list'
@@ -13,12 +14,24 @@ interface Props {
   items: Item[]
   nowMs: number
   selectedKey: string | null
+  /** Zählt, wie oft «Heute» gedrückt wurde */
+  todayAsked: number
 }
 
-export function DayColumnsView({ firstDayMs, items, nowMs, selectedKey }: Props) {
+export function DayColumnsView({ firstDayMs, items, nowMs, selectedKey, todayAsked }: Props) {
+  const board = useRef<HTMLDivElement>(null)
+  // In einem schmalen Fenster passen nicht alle Tage; beim Öffnen und nach «Heute» steht die
+  // Spalte von heute im Bild. Beim Blättern bleibt die Ansicht, wo sie ist.
+  useLayoutEffect(() => {
+    const today = board.current?.querySelector('.dcol.today')?.getBoundingClientRect()
+    if (!board.current || !today) return
+    const shown = board.current.getBoundingClientRect()
+    if (today.right > shown.right) board.current.scrollLeft += today.right - shown.right
+    else if (today.left < shown.left) board.current.scrollLeft -= shown.left - today.left
+  }, [todayAsked])
   const days = Array.from({ length: 7 }, (_, index) => addDays(firstDayMs, index))
   return (
-    <div class="board" data-scroll="board">
+    <div class="board" data-scroll="board" ref={board}>
       {days.map((day) => {
         const list = itemsOnDay(items, day)
         const { events, openTasks } = countDay(list)

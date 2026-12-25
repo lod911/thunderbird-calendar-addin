@@ -121,7 +121,7 @@ export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, 
             data-drop="day"
             data-date={isoDate(day)}
           >
-            {weekdayShort(day)}
+            <span class="wd">{weekdayShort(day)}</span>
             <b>{new Date(day).getDate()}</b>
           </div>
         ))}

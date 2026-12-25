@@ -1,5 +1,6 @@
 // K4.4: der Bereich Heute (V41, V78, V140). «Heute» ist Dienstag, 12. Januar 2027, 09:40.
 import { afterEach, describe, expect, it } from 'vitest'
+import { contrast } from '../../../tests/support/contrast'
 import { calendar, item } from '../../../tests/support/items'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import type { Item } from '../../core/calendar/types'
@@ -162,6 +163,18 @@ describe('Bereich Heute: die Liste (V41, V140)', () => {
 })
 
 describe('Bereich Heute: der gewählte Eintrag (V41)', () => {
+  it('zeigt die überfällige Zeit auch auf der gewählten Zeile lesbar (V200)', async () => {
+    app = await today()
+
+    await pick('garage')
+
+    const row = app.$('.hrow[data-id="garage"]') as HTMLElement
+    const time = row.querySelector('.tm.late') as HTMLElement
+    expect(
+      contrast(getComputedStyle(time).color, getComputedStyle(row).backgroundColor),
+    ).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('zeigt Art und Kalender, Titel, Zeit mit « · überfällig» und die Knöpfe', async () => {
     app = await today()
 
