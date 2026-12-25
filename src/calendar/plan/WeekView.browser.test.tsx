@@ -94,6 +94,7 @@ describe('Woche im Bereich Planen', () => {
         item({ id: 'e', startMs: at(12, 14), endMs: at(12, 15) }),
         item({ id: 'd', type: 'task', isCompleted: true, startMs: at(13, 11), endMs: at(13, 12) }),
       ],
+      settings: { completedShown: true },
     })
 
     expect(app.$('.blk[data-item="t"] .cb')).not.toBeNull()
@@ -216,7 +217,8 @@ describe('Woche in einem schmalen Fenster', () => {
   })
 
   it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf (V202)', async () => {
-    app = await renderApp({ width: 700 })
+    // Im schmalen Fenster ist die Aufgabenliste zu; hier ist nur die Seite schmal, nicht das Fenster
+    app = await renderApp({ width: 700, settings: { taskListShown: false } })
 
     expect(heads()).toEqual(Array(7).fill({ hasWeekday: false, isInside: true }))
   })

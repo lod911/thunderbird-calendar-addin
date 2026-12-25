@@ -74,13 +74,15 @@ export interface ToolbarProps {
   children?: ComponentChildren
   /** Der im Bereich gewählte Eintrag: Auf ihn wirkt das Befehlsmenü (V167) */
   selected?: Item | null
+  /** Rechts, vor «Befehle» und den Einstellungen: der Knopf für die Aufgabenliste (K8.4) */
+  end?: ComponentChildren
 }
 
 /** Ctrl+Shift+P, auf dem Mac mit der Befehlstaste (V166) */
 const isCommandsKey = (event: KeyboardEvent) =>
   (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && /^p$/i.test(event.key)
 
-export function Toolbar({ area, onArea, children, selected = null }: ToolbarProps) {
+export function Toolbar({ area, onArea, children, selected = null, end }: ToolbarProps) {
   const { settings, updateSettings, store } = useApp()
   const panel = usePanel()
   const header = useToolbarFit()
@@ -125,7 +127,8 @@ export function Toolbar({ area, onArea, children, selected = null }: ToolbarProp
     else if (pending.kind === 'tasks') {
       // Statt Thunderbirds Aufgaben-Tab: Planen mit der Aufgabenliste (V180)
       onArea('plan')
-      if (!settings.sidebarShown) updateSettings({ sidebarShown: true })
+      // Erst nach dem Zeichnen: Geänderte Einstellungen zeichnen alles neu
+      if (!settings.taskListShown) queueMicrotask(() => updateSettings({ taskListShown: true }))
     } else runCommand(pending)
   }, [pending])
 
@@ -185,6 +188,7 @@ export function Toolbar({ area, onArea, children, selected = null }: ToolbarProp
         {children && <span class="tbsep" aria-hidden="true" />}
         {children}
         <span class="sp" />
+        {end}
         <button
           type="button"
           class="btn"

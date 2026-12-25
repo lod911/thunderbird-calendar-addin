@@ -85,8 +85,6 @@ export function TodayArea({ area, onArea, shown = null, onGoto }: Props) {
           monthMs={monthMs}
           week={null}
           nowMs={nowMs}
-          selectedKey={selectedKey}
-          withBacklog={false}
           filter={filter}
           onGoto={onGoto}
           onMonthStep={(direction) => setMonthMs((current) => addMonths(current, direction))}

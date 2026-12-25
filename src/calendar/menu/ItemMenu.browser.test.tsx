@@ -108,7 +108,8 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
   })
 
   it('hakt eine Aufgabe ab und öffnet sie wieder', async () => {
-    app = await renderApp({ items: [chore()] })
+    // Erledigtes bliebe sonst nicht in der Woche stehen (K8.4)
+    app = await renderApp({ items: [chore()], settings: { completedShown: true } })
     await rightClick(entry('belege'))
 
     await choose('Erledigt')
@@ -215,7 +216,7 @@ describe('Rechtsklick-Menü am Eintrag (K3.4, V36)', () => {
 
   it('plant eine ungeplante Aufgabe aus der Liste links ein', async () => {
     app = await renderApp({ items: [chore({ startMs: null, endMs: null })] })
-    await rightClick(element('.side [data-item="belege"]'))
+    await rightClick(element('.tasks [data-item="belege"]'))
 
     await choose('Nächster Tag, 08:00')
 

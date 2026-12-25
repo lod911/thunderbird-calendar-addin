@@ -11,14 +11,15 @@ const later = () =>
 
 describe('Wünsche an den alten Kalender kommen im Kalender-Tab an (V180)', () => {
   it('zeigt für den alten Aufgaben-Tab den Bereich Planen mit der Aufgabenliste', async () => {
-    app = await renderApp({ settings: { startArea: 'today', sidebarShown: false } })
+    app = await renderApp({ settings: { startArea: 'today', taskListShown: false } })
     expect(app.$('main.area')?.getAttribute('data-area')).toBe('today')
 
     await app.command({ kind: 'tasks' })
 
     expect(app.$('main.area')?.getAttribute('data-area')).toBe('plan')
-    expect(app.$('.side')).not.toBeNull()
-    expect(app.settings().sidebarShown).toBe(true)
+    // Die Aufgabenliste steht seit K8.4 rechts
+    expect(app.$('.tasks')).not.toBeNull()
+    expect(app.settings().taskListShown).toBe(true)
   })
 
   it('zeigt einen Eintrag in seiner Woche, gewählt und mit offenem Feld', async () => {

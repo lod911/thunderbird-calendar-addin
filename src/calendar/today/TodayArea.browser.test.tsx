@@ -117,8 +117,8 @@ describe('Bereich Heute: die Liste (V41, V140)', () => {
 
     expect(app.$('.side [data-section="calendars"]')).not.toBeNull()
     expect(app.$('.side .mini')).not.toBeNull()
-    expect(app.$('.side [data-section="unscheduled"]')).toBeNull()
-    expect(app.$('.side [data-section="overdue"]')).toBeNull()
+    expect(app.$('.tasks [data-section="unscheduled"]')).toBeNull()
+    expect(app.$('.tasks [data-section="overdue"]')).toBeNull()
   })
 
   it('zählt nur Kalender mit Haken (V95)', async () => {

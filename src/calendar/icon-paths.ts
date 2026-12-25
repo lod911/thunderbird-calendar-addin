@@ -36,6 +36,8 @@ export const ICON_PATHS = {
   redo: 'M15 7l5 4-5 4M20 11H10a5 5 0 0 0 0 10h3',
   // Sanduhr: «wartet auf …» (V172)
   wait: 'M7 4h10M7 20h10M8 4v3a4 4 0 0 0 8 0V4M8 20v-3a4 4 0 0 1 8 0v3',
+  // Wie `side`, mit der Leiste rechts: die Aufgabenliste
+  sideRight: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4v16',
   // Kalenderblatt mit Punkt: zum heutigen Tag springen, wenn «Heute» keinen Platz hat
   today:
     'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4M11 15.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0',

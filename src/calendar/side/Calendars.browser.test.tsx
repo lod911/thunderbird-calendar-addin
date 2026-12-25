@@ -54,7 +54,7 @@ describe('Kalender in der Seitenleiste', () => {
 
     expect(app.$('.blk[data-item="turnen"]')).toBeNull()
     expect(app.$('.blk[data-item="sitzung"]')).not.toBeNull()
-    expect(app.$('.side .card[data-item="einkauf"]')).toBeNull()
+    expect(app.$('.tasks .card[data-item="einkauf"]')).toBeNull()
     expect(app.$('.mini .md[data-date="2027-01-13"]')?.getAttribute('title')).toBe('1 Termin')
     expect(app.settings().hiddenCalendarIds).toEqual(['home'])
 
@@ -113,7 +113,7 @@ describe('Abhaken', () => {
   const modifies = () => app.source.callsOf('modifyItem').map((args) => args.slice(1))
 
   it('hakt eine Aufgabe mit dem Kästchen ab und meldet es', async () => {
-    app = await renderApp({ items: [task()] })
+    app = await renderApp({ items: [task()], settings: { completedShown: true } })
 
     await app.click('.blk[data-item="rueckruf"] .cb')
 
@@ -145,8 +145,23 @@ describe('Abhaken', () => {
     expect(modifies()[1]).toEqual([{ isCompleted: false }, { scope: 'this' }])
   })
 
+  it('nimmt eine abgehakte Aufgabe aus der Woche, solange Erledigtes ausgeblendet ist (K8.4)', async () => {
+    app = await renderApp({ items: [task()] })
+
+    await app.click('.blk[data-item="rueckruf"] .cb')
+
+    expect(app.$('.blk[data-item="rueckruf"]')).toBeNull()
+    expect(app.text('.toast .msg')).toBe('Erledigt: Rückruf')
+
+    await app.click('.toast [data-act="undo"]')
+    expect(app.$('.blk[data-item="rueckruf"]')).not.toBeNull()
+  })
+
   it('öffnet eine erledigte Aufgabe wieder', async () => {
-    app = await renderApp({ items: [{ ...task(), isCompleted: true }] })
+    app = await renderApp({
+      items: [{ ...task(), isCompleted: true }],
+      settings: { completedShown: true },
+    })
 
     await app.click('.blk[data-item="rueckruf"] .cb')
 
@@ -159,9 +174,9 @@ describe('Abhaken', () => {
       items: [item({ id: 'belege', type: 'task', title: 'Belege', startMs: null, endMs: null })],
     })
 
-    await app.click('.side .card[data-item="belege"] .cb')
+    await app.click('.tasks .card[data-item="belege"] .cb')
 
-    expect(app.$('.side .card[data-item="belege"]')).toBeNull()
+    expect(app.$('.tasks .card[data-item="belege"]')).toBeNull()
     expect(app.text('.toast .msg')).toBe('Erledigt: Belege')
   })
 })

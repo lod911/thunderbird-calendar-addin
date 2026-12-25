@@ -109,14 +109,17 @@ describe('Tagesspalten', () => {
     return today.left >= board.left - 1 && today.right <= board.right + 1
   }
 
+  // Im schmalen Fenster ist die Aufgabenliste zu; hier ist nur die Seite schmal, nicht das Fenster
+  const NARROW = { startView: 'dayColumns', taskListShown: false } as const
+
   it('rollt in einem schmalen Fenster die Spalte von heute ins Bild (V201)', async () => {
-    app = await renderApp({ width: 480, settings: { startView: 'dayColumns' } })
+    app = await renderApp({ width: 480, settings: NARROW })
 
     expect(todayIsShown()).toBe(true)
   })
 
   it('rollt auch nach «Heute» wieder dorthin; beim Blättern bleibt die Ansicht stehen', async () => {
-    app = await renderApp({ width: 480, settings: { startView: 'dayColumns' } })
+    app = await renderApp({ width: 480, settings: NARROW })
     const board = app.$('.board') as HTMLElement
 
     board.scrollLeft = 0

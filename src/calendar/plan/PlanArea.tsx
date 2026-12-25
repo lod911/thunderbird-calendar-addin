@@ -20,6 +20,7 @@ import {
   stepped,
   switched,
 } from '../../core/layout/plan-position'
+import { itemsInViews } from '../../core/layout/task-list'
 import { applyPick, type PickView } from '../../core/pick/pick'
 import { type Area, firstView, VIEWS, type View } from '../../core/settings/settings'
 import { addDays } from '../../core/time/week'
@@ -35,6 +36,8 @@ import { ItemPanel } from '../panel/ItemPanel'
 import { usePanel } from '../panel/panel-context'
 import { WhenPicker } from '../pick/WhenPicker'
 import { Sidebar } from '../side/Sidebar'
+import { TaskList } from '../side/TaskList'
+import { useMedia } from '../use-media'
 import { DayColumnsView } from './DayColumnsView'
 import { MonthView } from './MonthView'
 import { WeekView } from './WeekView'
@@ -80,6 +83,12 @@ const FLASH: Keyframe[] = [
   },
   { outline: '3px solid transparent', outlineOffset: '-3px' },
 ]
+
+/**
+ * Darunter hat die Aufgabenliste neben der Ansicht keinen Platz: Sie bleibt zu, bis der Knopf sie
+ * über die Ansicht legt. Dieselbe Grenze wie beim seitlichen Feld, siehe calendar.css.
+ */
+const NARROW = '(max-width: 1179px)'
 
 /** So viele Pixel des Mausrads (oder des Tastfelds) sind ein Schritt */
 const WHEEL_STEP_PX = 50
@@ -144,13 +153,25 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
 
   const hidden = settings.hiddenCalendarIds
   const filter = useCallback((list: Item[]) => visibleItems(list, hidden), [hidden])
+  // Was Woche, Tagesspalten und Monat zeigen: ohne erledigte oder ganz ohne Aufgaben (K8.4)
+  const { tasksInViews, completedShown } = settings
+  const viewFilter = useCallback(
+    (list: Item[]) => itemsInViews(filter(list), { tasksInViews, completedShown }),
+    [filter, tasksInViews, completedShown],
+  )
+  const isNarrow = useMedia(NARROW)
+  const [isListOver, setListOver] = useState(false)
+  const isListShown = isNarrow ? isListOver : settings.taskListShown
+  const showList = (isShown: boolean) =>
+    isNarrow ? setListOver(isShown) : updateSettings({ taskListShown: isShown })
 
   /**
    * Woche und Tagesspalten: Shift und Rad wandern tageweise; das Rad allein scrollt die Uhrzeit.
    * Monat: Das Rad läuft wochenweise weiter durchs Jahr (E23).
    */
   const onWheel = (event: WheelEvent) => {
-    if (event.ctrlKey || (event.target instanceof Element && event.target.closest('.side'))) return
+    const isBeside = event.target instanceof Element && event.target.closest('.side, .tasks')
+    if (event.ctrlKey || isBeside) return
     if (view === 'month' ? event.shiftKey : !event.shiftKey) return
     // Firefox meldet das Rad mit Shift als seitliche Bewegung
     const delta = event.deltaY || event.deltaX
@@ -169,16 +190,18 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
   const { pending } = actions
   const pendingKey = pending && itemKey(pending)
   // Solange noch gefragt wird, steht der Eintrag schon am neuen Ort
-  const items = filter(store.itemsIn(startMs, endMs))
+  const inRange = filter(store.itemsIn(startMs, endMs))
     .filter((item) => itemKey(item) !== pendingKey)
     .concat(pending ? [pending] : [])
+  const items = itemsInViews(inRange, { tasksInViews, completedShown })
 
   const defaults = useMemo<DropDefaults>(
     () => ({ eventStart: settings.newEventStart, taskStart: settings.newTaskStart }),
     [settings.newEventStart, settings.newTaskStart],
   )
+  // Auch was nur in der Aufgabenliste steht, lässt sich wählen und ziehen
   const findItem = (key: string) =>
-    items.find((item) => itemKey(item) === key) ??
+    inRange.find((item) => itemKey(item) === key) ??
     store.openTasks().find((task) => itemKey(task) === key)
   const openItem = (item: Item) => {
     setSelectedKey(itemKey(item))
@@ -193,7 +216,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
   useDrag({
     defaults,
     findItem,
-    itemsOn: (dayMs) => filter(store.itemsIn(dayMs, addDays(dayMs, 1))),
+    itemsOn: (dayMs) => viewFilter(store.itemsIn(dayMs, addDays(dayMs, 1))),
     onOpen: openItem,
     onDrop: (item, target, grabDays) => {
       const result = applyDrop(item, target, defaults, grabDays)
@@ -221,6 +244,19 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
         area={area}
         onArea={onArea}
         selected={selectedKey === null ? null : (findItem(selectedKey) ?? null)}
+        end={
+          <button
+            type="button"
+            class="ib"
+            data-act="tasks"
+            aria-label={t('taskListToggle')}
+            title={t('taskListToggleShort')}
+            aria-pressed={isListShown}
+            onClick={() => showList(!isListShown)}
+          >
+            <Icon name="sideRight" />
+          </button>
+        }
       >
         <button
           type="button"
@@ -295,8 +331,6 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           monthMs={monthMs}
           week={view === 'month' ? null : { startMs, endMs }}
           nowMs={nowMs}
-          selectedKey={selectedKey}
-          withBacklog
           filter={filter}
           onGoto={(dayMs) => setPosition(positionAt(view, dayMs))}
           onMonthStep={(direction) => move((current) => miniStepped(current, direction))}
@@ -325,6 +359,16 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
             onShowWeek={(dayMs) => setPosition(positionAt('week', dayMs))}
           />
         )}
+        {isListShown && (
+          <TaskList
+            shown={inRange}
+            range={{ startMs, endMs }}
+            nowMs={nowMs}
+            selectedKey={selectedKey}
+            filter={filter}
+            onClose={() => showList(false)}
+          />
+        )}
         <ItemPanel filter={filter} />
       </div>
       {menu}
@@ -335,7 +379,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           initialView={picking.view}
           initialDayMs={picking.dayMs}
           isStepped={picking.isStepped}
-          filter={filter}
+          filter={viewFilter}
           onClose={() => setPicking(null)}
           onPick={(target) => {
             const changes = applyPick(picking.item, target, defaults)

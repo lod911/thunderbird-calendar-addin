@@ -187,13 +187,13 @@ describe('Ziehen in der Woche', () => {
         }),
       ],
     })
-    const list = centerOf(element('.side .bl[data-drop="backlog"]'))
+    const list = centerOf(element('.tasks .bl[data-drop="backlog"]'))
 
     await drop('.blk[data-item="rueckruf"]', list)
 
     expect(modifies()).toEqual([[{ isAllDay: false, startMs: null, endMs: null }, {}]])
     expect(app.text('.toast .msg')).toBe('Wieder ungeplant: Rückruf')
-    expect(app.$('.side [data-section="unscheduled"] .card[data-item="rueckruf"]')).not.toBeNull()
+    expect(app.$('.tasks [data-section="unscheduled"] .card[data-item="rueckruf"]')).not.toBeNull()
   })
 
   it('plant eine ungeplante Aufgabe, die auf eine Uhrzeit gezogen wird', async () => {
@@ -203,7 +203,7 @@ describe('Ziehen in der Woche', () => {
     const target = timePoint('2027-01-14', 540)
 
     // Was nicht aus dem Raster kommt, hängt mit seiner Oberkante knapp über dem Zeiger
-    await drop('.side .card[data-item="belege"]', { x: target.x, y: target.y - GRAB.y + 8 })
+    await drop('.tasks .card[data-item="belege"]', { x: target.x, y: target.y - GRAB.y + 8 })
 
     expect(modifies()).toEqual([
       [{ isAllDay: false, startMs: at(14, 9), endMs: at(14, 9, 30) }, {}],

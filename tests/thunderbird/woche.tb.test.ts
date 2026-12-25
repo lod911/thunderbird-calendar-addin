@@ -148,7 +148,7 @@ describe('Woche im echten Thunderbird', () => {
 
     expect(await client.texts('.mini .mg')).toHaveLength(2)
     expect(await client.texts('.mini .md.w')).toHaveLength(7)
-    expect(await client.texts('.side [data-section="unscheduled"] .card .bt')).toEqual([
+    expect(await client.texts('.tasks [data-section="unscheduled"] .card .bt')).toEqual([
       'Belege ordnen',
     ])
   })
@@ -207,6 +207,16 @@ describe('Woche im echten Thunderbird', () => {
 
     await client.waitFor('abgehakt', async () => (await isDone()) === true)
     expect(await client.texts('.toast .msg')).toEqual(['Erledigt: Rückruf Herr Aebi'])
-    expect(await client.texts('.blk.done .bt')).toEqual(['Rückruf Herr Aebi'])
+    // Erledigtes verlässt die Woche, bis rechts «Erledigte zeigen» gesetzt ist (K8.4)
+    await client.waitFor(
+      'ausgeblendet',
+      async () => (await client.texts('.blk[data-item="rueckruf"]')).length === 0,
+    )
+    await client.screenshot('woche-aufgabenliste.png')
+    await client.click('.tasks .tko [data-k="completedShown"]')
+    expect(await client.waitForElements('.blk.done .bt')).toEqual(['Rückruf Herr Aebi'])
+    await client.setDark(true)
+    await client.screenshot('woche-aufgabenliste-dunkel.png')
+    await client.setDark(false)
   })
 })

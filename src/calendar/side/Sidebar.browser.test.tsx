@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { calendar, item } from '../../../tests/support/items'
+import { item } from '../../../tests/support/items'
 import { at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
 afterEach(() => app?.unmount())
 
 const event = (day: number, hour = 9) => item({ startMs: at(day, hour), endMs: at(day, hour + 1) })
-const task = (fields: Parameters<typeof item>[0]) => item({ type: 'task', ...fields })
 const miniDay = (date: string) => app.$(`.mini .md[data-date="${date}"]`)
 
 describe('Monatsleiste', () => {
@@ -118,56 +117,4 @@ describe('Seitenleiste', () => {
   })
 })
 
-describe('Aufgabenliste', () => {
-  const calendars = [calendar({ id: 'work', name: 'Arbeit' })]
-
-  it('führt ungeplante Aufgaben mit ihrer Zahl, erledigte nicht', async () => {
-    app = await renderApp({
-      calendars,
-      items: [
-        task({ id: 'a', title: 'Angebot prüfen', startMs: null, endMs: null }),
-        task({ id: 'b', title: 'Belege ordnen', startMs: null, endMs: null }),
-        task({ id: 'c', title: 'Erledigt', startMs: null, endMs: null, isCompleted: true }),
-        task({ id: 'd', title: 'Geplant', startMs: at(13, 9), endMs: at(13, 10) }),
-      ],
-    })
-
-    const open = app.$('.side [data-section="unscheduled"]')
-    expect(open?.querySelector('h3')?.textContent).toBe('Ungeplante Aufgaben')
-    expect(open?.querySelector('.cnt')?.textContent).toBe('2')
-    expect(
-      [...(open?.querySelectorAll('.bl[data-drop="backlog"] .card .bt') ?? [])].map(
-        (el) => el.textContent,
-      ),
-    ).toEqual(['Angebot prüfen', 'Belege ordnen'])
-    expect(open?.querySelector('.card .cal')?.textContent).toBe('Arbeit')
-    expect(open?.querySelector('.card .cb')).not.toBeNull()
-  })
-
-  it('sagt, wenn alles eingeplant ist', async () => {
-    app = await renderApp({ calendars })
-
-    expect(app.text('.side [data-section="unscheduled"] .empty')).toBe(
-      'Alles eingeplant. Zieh eine Aufgabe hierher, um sie wieder ungeplant zu machen.',
-    )
-    expect(app.$('.side [data-section="overdue"]')).toBeNull()
-  })
-
-  it('führt überfällige Aufgaben eigens und nennt ihren Tag in Rot', async () => {
-    app = await renderApp({
-      calendars,
-      items: [
-        task({ id: 'alt', title: 'Mahnung', startMs: at(11, 11), endMs: at(11, 11, 15) }),
-        task({ id: 'heute', title: 'Heute fällig', startMs: at(12, 8), endMs: at(12, 9) }),
-      ],
-    })
-
-    const overdue = app.$('.side [data-section="overdue"]')
-    expect(overdue?.querySelector('h3.late')?.textContent).toBe('Überfällig')
-    expect(overdue?.querySelector('.cnt')?.textContent).toBe('1')
-    expect(overdue?.querySelector('.card .bt')?.textContent).toBe('Mahnung')
-    expect(overdue?.querySelector('.card .tm.late')?.textContent).toBe(
-      'Mo. 11. Januar, 11:00 · 15 Min',
-    )
-  })
-})
+// Die Aufgabenliste steht seit K8.4 rechts: siehe TaskList.browser.test.tsx

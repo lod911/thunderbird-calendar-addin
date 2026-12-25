@@ -127,7 +127,7 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
   })
 
   it('kürzt den Titel auf seine Kurzform, statt ihn abzuschneiden (V131)', async () => {
-    app = await renderApp({ width: 1140 })
+    app = await renderApp({ width: 1170 })
 
     expect(viewLabels()).toEqual(['Symbol', 'Symbol', 'Symbol'])
     expect(shownTitle()).toEqual(['11.–17.1.2027 · KW 2'])
@@ -158,7 +158,7 @@ describe('Kopfzeile bleibt eine Zeile (V124)', () => {
   })
 
   it('zeigt «Heute» zum Springen als Symbol, wenn auch das nicht reicht (K8.3)', async () => {
-    app = await renderApp({ width: 845 })
+    app = await renderApp({ width: 850 })
 
     const jump = app.$<HTMLElement>('.tb .nav-today') as HTMLElement
     expect(getComputedStyle(jump.querySelector('.lbl') as HTMLElement).display).toBe('none')

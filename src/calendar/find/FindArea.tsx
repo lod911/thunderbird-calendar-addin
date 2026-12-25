@@ -225,8 +225,6 @@ export function FindArea({ area, onArea, state, onState }: Props) {
           monthMs={startOfMonth(weekMs)}
           week={{ startMs: weekMs, endMs: weekEndMs }}
           nowMs={nowMs}
-          selectedKey={null}
-          withBacklog={false}
           filter={filter}
           onGoto={(dayMs) => onState({ ...state, weekMs: startOfWeek(dayMs) })}
           onMonthStep={(direction) =>

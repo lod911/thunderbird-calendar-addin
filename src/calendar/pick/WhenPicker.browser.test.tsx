@@ -160,7 +160,7 @@ describe('Ungeplante Aufgabe in eine Tagesspalte ziehen (E7)', () => {
     app = await renderApp({ settings: { startView: 'dayColumns' }, items: [loose()] })
     const list = element('.dl[data-date="2027-01-14"]').getBoundingClientRect()
 
-    dragTo(element('.side .card[data-item="belege"]'), { x: list.left + 30, y: list.top + 80 })
+    dragTo(element('.tasks .card[data-item="belege"]'), { x: list.left + 30, y: list.top + 80 })
     expect(document.querySelector('.ghost')?.textContent).toBe('Belege · Zeit wählen')
     release({ x: list.left + 30, y: list.top + 80 })
     await app.settled()
@@ -178,7 +178,7 @@ describe('Ungeplante Aufgabe in eine Tagesspalte ziehen (E7)', () => {
     app = await renderApp({ settings: { startView: 'dayColumns' }, items: [loose()] })
     const list = element('.dl[data-date="2027-01-14"]').getBoundingClientRect()
     release(
-      dragTo(element('.side .card[data-item="belege"]'), { x: list.left + 30, y: list.top + 80 }),
+      dragTo(element('.tasks .card[data-item="belege"]'), { x: list.left + 30, y: list.top + 80 }),
     )
     await app.settled()
 
