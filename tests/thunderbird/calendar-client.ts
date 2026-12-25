@@ -244,6 +244,18 @@ export class CalendarClient {
     `)
   }
 
+  /** Das SVG, das Thunderbird in der Lasche des Kalender-Tabs zeigt; Thunderbird legt es als data:-Adresse ab */
+  calendarTabIcon(): Promise<string | null> {
+    return this.waitFor('Symbol in der Lasche', () =>
+      this.chrome<string | null>(
+        `${PRELUDE} const tab = tabmail().tabInfo.find(isCalendarTab);
+        const src = tab?.tabNode.querySelector('.tab-icon-image')?.src ?? '';
+        const start = 'data:image/svg+xml;base64,';
+        return src.startsWith(start) ? mainWindow().atob(src.slice(start.length)) : null;`,
+      ),
+    )
+  }
+
   isCalendarTabShown(): Promise<boolean> {
     return this.chrome(`${PRELUDE} return isCalendarTab(tabmail().currentTabInfo);`)
   }

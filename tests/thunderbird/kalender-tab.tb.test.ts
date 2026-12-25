@@ -31,6 +31,15 @@ describe('Kalender-Tab', () => {
     await client.screenshot('kalender-tab.png')
   })
 
+  it('zeigt in der Lasche das farbige Symbol des Add-ins', async () => {
+    await client.openCalendarTab()
+
+    const icon = await client.calendarTabIcon()
+
+    expect(icon).toContain('<title>Linus-Kalender</title>')
+    expect(icon).toContain('stroke="#1f6feb"')
+  })
+
   it('holt den offenen Tab nach vorn, statt einen zweiten zu öffnen', async () => {
     await client.openCalendarTab()
     await client.chrome(`

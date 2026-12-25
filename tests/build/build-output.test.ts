@@ -48,6 +48,16 @@ describe('Build-Ergebnis', () => {
     expect(existsSync(builtFile('calendar/calendar.html'))).toBe(true)
   })
 
+  it('gibt dem Kalender-Tab das Symbol des Add-ins', () => {
+    const page = readFileSync(builtFile('calendar/calendar.html'), 'utf8')
+    const icon = /<link rel="icon" type="image\/svg\+xml" href="\/([^"]+)"/.exec(page)?.[1]
+
+    expect(icon).toMatch(/^assets\/icon[^/]*\.svg$/)
+    expect(readFileSync(builtFile(icon ?? ''), 'utf8')).toBe(
+      readFileSync(builtFile('assets/icon.svg'), 'utf8'),
+    )
+  })
+
   it('enthält Lizenz und Urhebervermerk', () => {
     expect(readFileSync(builtFile('LICENSE'), 'utf8')).toContain('GNU GENERAL PUBLIC LICENSE')
     expect(readFileSync(builtFile('NOTICE'), 'utf8')).toContain('Copyright (C) 2026 Li.O.')
