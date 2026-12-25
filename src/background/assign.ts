@@ -28,6 +28,8 @@ export interface AssignApi {
   forget(tabId: number): Promise<void>
   /** Schreibt den Zustand an die Aufgabe; bei einer Serie an alle Vorkommen */
   setWaiting(ref: Pick<PendingAssignment, 'calendarId' | 'id'>, waiting: Waiting): Promise<unknown>
+  /** Zeigt dem User, dass die Mail gesendet ist, der Zustand sich aber nicht speichern liess */
+  report(reason: string): Promise<void>
   now(): number
 }
 
@@ -45,8 +47,8 @@ function parsePending(value: unknown): PendingAssignment | null {
 
 /**
  * @returns `true`: «wartet auf …» ist gesetzt. Sonst hat die Mail nichts zugewiesen, das Senden
- * ist gescheitert (ein zweiter Versuch im selben Fenster zählt), oder es gibt die Aufgabe nicht
- * mehr.
+ * ist gescheitert (ein zweiter Versuch im selben Fenster zählt), oder der Zustand liess sich
+ * nicht speichern; das wird gemeldet.
  */
 export async function afterSend(api: AssignApi, tabId: number, info: SendInfo): Promise<boolean> {
   if (info.error) return false
@@ -65,7 +67,9 @@ export async function afterSend(api: AssignApi, tabId: number, info: SendInfo): 
   try {
     await api.setWaiting({ calendarId: pending.calendarId, id: pending.id }, waiting)
     return true
-  } catch {
+  } catch (error) {
+    // Die Mail ist draussen, der Zustand fehlt: Das muss der User erfahren (V173)
+    await api.report(error instanceof Error ? error.message : String(error)).catch(() => {})
     return false
   }
 }

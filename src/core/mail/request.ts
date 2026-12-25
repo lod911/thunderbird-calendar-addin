@@ -21,6 +21,25 @@ export function mailRequestQuery({ messageId, type, quick }: MailRequest): strin
   return `${base}&quick=${quick.rule}.${quick.minute ?? ALL_DAY}${calendar}`
 }
 
+/** Was der Hintergrund im niedrigen Fenster melden kann, ohne dass eine Seite offen ist (V173) */
+export const NOTICE_KINDS = ['assignNotSaved'] as const
+export type NoticeKind = (typeof NOTICE_KINDS)[number]
+
+export interface NoticeRequest {
+  kind: NoticeKind
+  /** Der Grund in Worten; leer: nicht bekannt */
+  reason: string
+}
+
+export const noticeQuery = ({ kind, reason }: NoticeRequest): string =>
+  `?notice=${kind}&reason=${encodeURIComponent(reason)}`
+
+export function parseNoticeRequest(search: string): NoticeRequest | null {
+  const query = new URLSearchParams(search)
+  const kind = NOTICE_KINDS.find((entry) => entry === query.get('notice'))
+  return kind ? { kind, reason: query.get('reason') ?? '' } : null
+}
+
 /** «Im Kalender zeigen»: Der Kalender-Tab soll die Woche dieses Eintrags zeigen und ihn wählen */
 export interface ShowRequest {
   ref: ItemRef

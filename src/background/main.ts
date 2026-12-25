@@ -1,4 +1,5 @@
 import type { ItemType } from '../core/calendar/types'
+import { noticeQuery } from '../core/mail/request'
 import {
   answerInvitation,
   applyInvitation,
@@ -36,6 +37,8 @@ import {
   type MenusApi,
   openMailWindow,
   openRequestWindow,
+  QUICK_WINDOW,
+  replaceWindow,
   typeOfMenu,
 } from './mail-action'
 import {
@@ -249,6 +252,8 @@ const assignment: AssignApi = {
   pending: async (tabId) => (await storage.session.get(pendingKey(tabId)))[pendingKey(tabId)],
   forget: (tabId) => storage.session.remove(pendingKey(tabId)),
   setWaiting: (ref, waiting) => modifyItem({ ...ref, recurrenceId: null }, { waiting }),
+  report: (reason) =>
+    replaceWindow(mailAction, noticeQuery({ kind: 'assignNotSaved', reason }), QUICK_WINDOW),
   now: () => Date.now(),
 }
 compose.onAfterSend.addListener((tab, info) => {

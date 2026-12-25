@@ -40,6 +40,11 @@ describe('Aufgabenanfrage im Outlook-Format (V171, MS-OXOTASK)', () => {
     expect(embedded).toMatchObject({ messageClass: 'IPM.Task', isTruncated: false })
   })
 
+  it('sagt auch an der eingebetteten Aufgabe, dass sie in einer Anfrage steckt (V173)', () => {
+    // MS-OXOTASK 2.2.3.2: 1 = «Embedded in a task request»
+    expect(numberOf(read(task()).inner, namedKey(COMMON, 0x8518))).toBe(1)
+  })
+
   it('trägt Titel, eigene Notiz, Beginn, Fällig und Dauer der Aufgabe', () => {
     const { inner } = read(task())
 

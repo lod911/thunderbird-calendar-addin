@@ -6,6 +6,7 @@ import type { Item, ItemType } from '../../core/calendar/types'
 import type { CommandRun, CommandTarget } from '../../core/commands/commands'
 import type { MailSource } from '../../core/mail/excerpt'
 import { mailDraft } from '../../core/mail/mail-draft'
+import type { NoticeRequest } from '../../core/mail/request'
 import { draftAsItem, draftItem } from '../../core/panel/draft'
 import {
   type QuickAction,
@@ -44,6 +45,26 @@ export function MailWindow({ window: mailWindow, source, type, quick = null, ...
         ) : (
           <MailPanel source={source} type={type} onDone={mailWindow.close} />
         )}
+      </main>
+    </AppShell>
+  )
+}
+
+interface NoticeProps extends ShellProps {
+  window: MailWindowServices
+  notice: NoticeRequest
+}
+
+/** Eine Meldung des Hintergrunds im niedrigen Fenster; sie bleibt, bis der User sie schliesst */
+export function NoticeWindow({ window: mailWindow, notice, ...shell }: NoticeProps) {
+  const text = t('assignSentNotSaved')
+  return (
+    <AppShell {...shell} mailWindow={mailWindow}>
+      <main class="area mailwin">
+        <Failed
+          text={notice.reason ? `${text} (${notice.reason})` : text}
+          onClose={mailWindow.close}
+        />
       </main>
     </AppShell>
   )

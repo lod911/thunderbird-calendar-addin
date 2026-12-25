@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { QuickAction } from '../quick/quick'
-import { mailRequestQuery, parseMailRequest } from './request'
+import { mailRequestQuery, noticeQuery, parseMailRequest, parseNoticeRequest } from './request'
 
 describe('Wunsch ans Fenster bei der Mail', () => {
   it('trägt Mail und Art', () => {
@@ -40,5 +40,29 @@ describe('Wunsch ans Fenster bei der Mail', () => {
     expect(parseMailRequest('?mail=4&type=task&quick=next.1440')).toBeNull()
     expect(parseMailRequest('?mail=4&type=task&quick=next.-5')).toBeNull()
     expect(parseMailRequest('?mail=4&type=task&quick=next')).toBeNull()
+  })
+})
+
+describe('Meldung des Hintergrunds im niedrigen Fenster (V173)', () => {
+  it('trägt Art und Grund durch die Adresse', () => {
+    const notice = { kind: 'assignNotSaved', reason: 'Der Kalender «Büro & Co.» ist offline.' }
+
+    const query = noticeQuery({ kind: 'assignNotSaved', reason: notice.reason })
+
+    expect(query.startsWith('?notice=assignNotSaved&reason=')).toBe(true)
+    expect(parseNoticeRequest(query)).toEqual(notice)
+  })
+
+  it('verwirft eine unbekannte Art und alles ohne Meldung', () => {
+    expect(parseNoticeRequest('')).toBeNull()
+    expect(parseNoticeRequest('?mail=4&type=task')).toBeNull()
+    expect(parseNoticeRequest('?notice=sonstwas&reason=x')).toBeNull()
+  })
+
+  it('lässt einen fehlenden Grund leer', () => {
+    expect(parseNoticeRequest('?notice=assignNotSaved')).toEqual({
+      kind: 'assignNotSaved',
+      reason: '',
+    })
   })
 })

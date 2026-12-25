@@ -98,6 +98,8 @@ export function taskRequestTnef(item: Item, to: string[]): Uint8Array {
     named(TASK, PT.long, TASK_OWNERSHIP, OWNERSHIP_ASSIGNEE),
     named(TASK, PT.long, TASK_ACCEPTANCE_STATE, ACCEPTANCE_UNKNOWN),
     named(TASK, PT.flag, TASK_IS_RECURRING, false),
+    // Der Wert heisst «eingebettet in eine Anfrage» (MS-OXOTASK 2.2.3.2): Er steht an beiden
+    named(COMMON, PT.long, TASK_MODE, MODE_REQUEST),
     named(COMMON, PT.binary, TASK_GLOBAL_ID, globalId(item.id)),
   ]
   return tnefFile({

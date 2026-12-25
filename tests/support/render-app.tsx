@@ -9,7 +9,7 @@ import type {
   ShowRequest,
 } from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
-import { CommandWindow, MailWindow } from '../../src/calendar/mail/MailWindow'
+import { CommandWindow, MailWindow, NoticeWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
 import type { AssignRequest } from '../../src/core/assign/assign'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
@@ -19,6 +19,7 @@ import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
+import type { NoticeRequest } from '../../src/core/mail/request'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
@@ -71,6 +72,8 @@ export interface AppOptions {
   commandsFor?: { source: MailSource | Error | null; recents?: RecentQuick[] }
   /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
   reminders?: Item[]
+  /** Statt des Kalender-Tabs das niedrige Fenster mit einer Meldung des Hintergrunds */
+  notice?: NoticeRequest
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -134,6 +137,7 @@ export async function renderApp({
   fromMail,
   commandsFor,
   reminders: due,
+  notice,
 }: AppOptions = {}): Promise<RenderedApp> {
   let dueList = due ?? []
   const reminders: FakeReminders = {
@@ -257,6 +261,8 @@ export async function renderApp({
     render(
       due ? (
         <ReminderWindow {...shared} window={reminders} list={dueList} />
+      ) : notice ? (
+        <NoticeWindow {...shared} window={win} notice={notice} />
       ) : fromMail ? (
         <MailWindow
           {...shared}

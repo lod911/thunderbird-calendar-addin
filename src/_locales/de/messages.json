@@ -426,6 +426,9 @@
   "assignRepeatLostOutlook": {
     "message": "Die Wiederholung steht nicht in der Aufgabenanfrage."
   },
+  "assignSentNotSaved": {
+    "message": "Die Mail ist gesendet, aber «wartet auf …» liess sich nicht speichern."
+  },
   "assignSubject": { "message": "Aufgabe: $1" },
   "assignTextTitle": { "message": "Titel: $1" },
   "assignTextDue": { "message": "Fällig: $1" },

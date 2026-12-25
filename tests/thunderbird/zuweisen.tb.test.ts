@@ -32,6 +32,13 @@ DTSTART:${stamp(START + 3_600_000)}
 DUE:${stamp(START + 3_600_000 + 15 * 60_000)}
 RRULE:FREQ=DAILY
 END:VTODO`
+const GONE = `BEGIN:VTODO
+UID:weg
+DTSTAMP:20270101T080000Z
+SUMMARY:Altpapier
+DTSTART:${stamp(START + 2 * 3_600_000)}
+DUE:${stamp(START + 2 * 3_600_000 + 15 * 60_000)}
+END:VTODO`
 const ERIKA = 'Erika Muster <erika@example.org>'
 
 const unfolded = async (id: string) =>
@@ -73,7 +80,7 @@ beforeAll(async () => {
   thunderbird = await startThunderbird()
   client = new CalendarClient(thunderbird)
   calendarId = await client.createCalendar('Arbeit', '#1f6feb')
-  await client.addIcs(calendarId, ics(TASK, SERIES))
+  await client.addIcs(calendarId, ics(TASK, SERIES, GONE))
   await client.openCalendarTab()
   await client.waitForElements('[data-item="belege"]')
 })
@@ -205,6 +212,29 @@ describe('«wartet auf …» nach dem Absenden (V172)', () => {
       form: 'ics',
     })
     expect(await unfolded('giessen')).toContain('RRULE:FREQ=DAILY')
+    await closeCompose()
+  })
+
+  it('meldet im kleinen Fenster, wenn die Mail gesendet ist und es die Aufgabe nicht mehr gibt (V173)', async () => {
+    await assign('weg', ERIKA)
+    await composeOpen('Aufgabe: Altpapier')
+    await client.api(`deleteItem(
+      { calendarId: ${JSON.stringify(calendarId)}, id: 'weg', recurrenceId: null }, 'all', false)`)
+
+    await client.simulateSent()
+
+    const noticeOpen = async () =>
+      (await client.popupUrls()).some((url) => url.includes('?notice='))
+    await client.waitFor('Fenster mit der Meldung', noticeOpen)
+    await client.inPopup('?notice=', async () => {
+      const [text] = await client.waitForElements('.mailwin .emp')
+      expect(text).toMatch(
+        /^Die Mail ist gesendet, aber «wartet auf …» liess sich nicht speichern\. \(.+\)$/,
+      )
+      await client.screenshotPopup('?notice=', 'zuweisen-nicht-gespeichert.png')
+      await client.click('.mailwin [data-act="close"]')
+    })
+    await client.waitFor('Fenster zu', async () => !(await noticeOpen()))
     await closeCompose()
   })
 })

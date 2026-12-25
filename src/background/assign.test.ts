@@ -13,6 +13,7 @@ const PENDING = {
 function fakeApi(stored: Record<number, unknown> = { 7: PENDING }) {
   const waiting: { calendarId: string; id: string; waiting: Waiting }[] = []
   const forgotten: number[] = []
+  const reported: string[] = []
   const api: AssignApi = {
     pending: async (tabId) => stored[tabId],
     forget: async (tabId) => {
@@ -21,9 +22,12 @@ function fakeApi(stored: Record<number, unknown> = { 7: PENDING }) {
     setWaiting: async (ref, value) => {
       waiting.push({ ...ref, waiting: value })
     },
+    report: async (reason) => {
+      reported.push(reason)
+    },
     now: () => NOW,
   }
-  return { api, waiting, forgotten }
+  return { api, waiting, forgotten, reported }
 }
 
 describe('Nach dem Absenden der Mail zum Zuweisen (V172)', () => {
@@ -99,13 +103,35 @@ describe('Nach dem Absenden der Mail zum Zuweisen (V172)', () => {
     expect(forgotten).toEqual([7])
   })
 
-  it('scheitert still, wenn es die Aufgabe nicht mehr gibt', async () => {
-    const { api, forgotten } = fakeApi()
+  it('meldet mit dem Grund, wenn die Mail gesendet ist und sich «wartet auf …» nicht speichern lässt (V173)', async () => {
+    const { api, forgotten, reported } = fakeApi()
     api.setWaiting = async () => {
-      throw new Error('notFound')
+      throw new Error('Der Eintrag ist nicht mehr vorhanden.')
     }
 
     expect(await afterSend(api, 7, { mode: 'sendNow' })).toBe(false)
     expect(forgotten).toEqual([7])
+    expect(reported).toEqual(['Der Eintrag ist nicht mehr vorhanden.'])
+  })
+
+  it('meldet nichts, wenn alles gespeichert ist oder die Mail nichts zuweist', async () => {
+    const { api, reported } = fakeApi()
+
+    await afterSend(api, 7, { mode: 'sendNow' })
+    await afterSend(api, 8, { mode: 'sendNow' })
+
+    expect(reported).toEqual([])
+  })
+
+  it('übersteht, wenn sich auch die Meldung nicht zeigen lässt', async () => {
+    const { api } = fakeApi()
+    api.setWaiting = async () => {
+      throw new Error('offline')
+    }
+    api.report = async () => {
+      throw new Error('kein Fenster')
+    }
+
+    expect(await afterSend(api, 7, { mode: 'sendNow' })).toBe(false)
   })
 })

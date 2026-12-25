@@ -433,6 +433,34 @@ describe('Das Fenster bei der Mail', () => {
 
     expect(app.win.closed).toBe(1)
   })
+
+  it('meldet, dass die Mail gesendet ist, «wartet auf …» aber nicht gespeichert (V173)', async () => {
+    app = await renderApp({
+      width: 620,
+      height: 150,
+      notice: { kind: 'assignNotSaved', reason: 'Der Kalender ist schreibgeschützt.' },
+    })
+
+    expect(app.text('.mailwin .emp')).toBe(
+      'Die Mail ist gesendet, aber «wartet auf …» liess sich nicht speichern. (Der Kalender ist schreibgeschützt.)',
+    )
+
+    await app.click('.mailwin [data-act="close"]')
+
+    expect(app.win.closed).toBe(1)
+  })
+
+  it('lässt die Klammer weg, wenn kein Grund bekannt ist', async () => {
+    app = await renderApp({
+      width: 620,
+      height: 150,
+      notice: { kind: 'assignNotSaved', reason: '' },
+    })
+
+    expect(app.text('.mailwin .emp')).toBe(
+      'Die Mail ist gesendet, aber «wartet auf …» liess sich nicht speichern.',
+    )
+  })
 })
 
 describe('Schnellaktion im Fenster bei der Mail (V163, V164)', () => {

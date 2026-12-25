@@ -4,7 +4,7 @@ import { inheritedHiddenIds } from '../core/calendar/choice'
 import type { Item } from '../core/calendar/types'
 import { parseCommandsRequest, type TabCommand } from '../core/commands/request'
 import type { FindRequest } from '../core/find-time/request'
-import { parseMailRequest, type ShowRequest } from '../core/mail/request'
+import { parseMailRequest, parseNoticeRequest, type ShowRequest } from '../core/mail/request'
 import { isReminderRequest } from '../core/reminder/reminder'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
@@ -44,7 +44,7 @@ import type {
   ReminderServices,
 } from './app-context'
 import { CalendarApp } from './CalendarApp'
-import { CommandWindow, MailWindow } from './mail/MailWindow'
+import { CommandWindow, MailWindow, NoticeWindow } from './mail/MailWindow'
 import { ReminderWindow } from './reminder/ReminderWindow'
 
 /** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
@@ -88,7 +88,23 @@ if (root) {
   const shared = () => ({ store, settings, onSettingsChange: change, about, mail })
 
   let draw: () => void
-  if (mailRequest || commandsRequest) {
+  const notice = parseNoticeRequest(location.search)
+  if (notice) {
+    // Der Hintergrund meldet etwas, das der User wissen muss (V173); mehr zeigt das Fenster nicht
+    document.title = getMessage('extensionName')
+    const close = () => void closeWindow()
+    const noticeWindow: MailWindowServices = {
+      showInCalendar: close,
+      shrink: () => {},
+      command: close,
+      setWide: () => {},
+      grow: () => {},
+      remember: () => {},
+      close,
+    }
+    draw = () => render(<NoticeWindow {...shared()} window={noticeWindow} notice={notice} />, root)
+    draw()
+  } else if (mailRequest || commandsRequest) {
     // Das kleine Fenster bei der Mail: erst lesen, dann das Feld vorausgefüllt zeigen
     let showing: Promise<void> | null = null
     const mailWindow: MailWindowServices = {
