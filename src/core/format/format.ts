@@ -51,6 +51,16 @@ export function formatDateLong(ms: number): string {
   return `${formatDateShort(ms)} ${new Date(ms).getFullYear()}`
 }
 
+/** «13.01.2027»: für Spalten einer Tabelle, in denen die Daten untereinander stehen */
+export function formatDayNumeric(ms: number): string {
+  const date = new Date(ms)
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`
+}
+
+/** «Mi. 13.01.2027» */
+export const formatDateNumeric = (ms: number): string =>
+  `${weekdayShort(ms)}. ${formatDayNumeric(ms)}`
+
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} Min`
   const rest = minutes % 60

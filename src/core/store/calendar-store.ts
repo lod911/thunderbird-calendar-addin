@@ -26,6 +26,8 @@ export interface CalendarSource {
   getTasks(filter: TaskFilter): Promise<CalendarItems[]>
   /** Die seit `sinceMs` abgehakten Aufgaben, gleich wann sie fällig waren */
   getDoneTasks(sinceMs: number): Promise<CalendarItems[]>
+  /** Alle Aufgaben, offene und erledigte; eine Serie als ihr nächstes offenes Vorkommen */
+  getTaskRows(): Promise<CalendarItems[]>
   addItem(draft: ItemDraft, options?: WriteOptions): Promise<Item>
   modifyItem(ref: ItemRef, changes: ItemChanges, options?: WriteOptions): Promise<Item>
   deleteItem(ref: ItemRef, options?: WriteOptions): Promise<void>
@@ -60,6 +62,10 @@ const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
   recurrenceId,
 })
 
+/** Eine Zeile je Aufgabe und je Serie: Das Vorkommen zählt nicht mit */
+export const rowKey = ({ calendarId, id }: Pick<ItemRef, 'calendarId' | 'id'>): string =>
+  `${calendarId}\n${id}`
+
 export class CalendarStore {
   calendars: Calendar[] = []
   /** Zählt bei jeder Änderung hoch; die Oberfläche zeichnet dann neu */
@@ -70,6 +76,14 @@ export class CalendarStore {
   /** Abgehakte Aufgaben für den Bereich Heute; geführt erst ab `watchDone` */
   private readonly done = new Map<string, Item>()
   private doneSince: number | null = null
+  /**
+   * Alle Aufgaben für den Tab «Linus-Aufgaben», eine Zeile je Aufgabe und je Serie; geführt erst
+   * ab `watchTaskRows`
+   */
+  private readonly rows = new Map<string, Item>()
+  private rowsWatched = false
+  private rowsChanged = false
+  private rowErrors: string[] = []
   private readonly listeners = new Set<() => void>()
   private readonly dirty = new Set<string>()
   private readonly unsubscribe: (() => void)[] = []
@@ -203,7 +217,36 @@ export class CalendarStore {
     for (const { items } of results) for (const task of items) this.done.set(itemKey(task), task)
   }
 
-  /** Offene Aufgaben und, sobald danach gefragt wurde, die abgehakten */
+  /**
+   * Für den Tab «Linus-Aufgaben»: liest alle Aufgaben und führt sie nach. Ein weiterer Aufruf
+   * liest neu («Aktualisieren»).
+   */
+  async watchTaskRows(): Promise<void> {
+    this.rowsWatched = true
+    await this.readRows()
+    this.emit()
+  }
+
+  /** Alle Aufgaben seit `watchTaskRows`, eine Serie als ihr nächstes offenes Vorkommen */
+  taskRows(): Item[] {
+    return [...this.rows.values()]
+  }
+
+  /** Die Kalender, deren Aufgaben sich beim letzten Lesen nicht lesen liessen */
+  taskRowErrors(): string[] {
+    return this.rowErrors
+  }
+
+  private async readRows(): Promise<void> {
+    if (!this.rowsWatched) return
+    this.rowsChanged = false
+    const results = await this.source.getTaskRows()
+    this.rows.clear()
+    this.rowErrors = results.filter(({ error }) => error !== null).map((read) => read.calendarId)
+    for (const { items } of results) for (const task of items) this.rows.set(rowKey(task), task)
+  }
+
+  /** Offene Aufgaben und, sobald danach gefragt wurde, die abgehakten und die Zeilen */
   private track(item: Item, isGone = false): void {
     const key = itemKey(item)
     const isTask = item.type === 'task' && !isGone
@@ -211,6 +254,11 @@ export class CalendarStore {
     else this.tasks.delete(key)
     if (isTask && item.isCompleted && this.doneSince !== null) this.done.set(key, item)
     else this.done.delete(key)
+    if (!this.rowsWatched) return
+    // Welches Vorkommen die Zeile einer Serie zeigt, weiss erst das nächste Lesen
+    const isWholeSeries = item.isSeries && item.recurrenceId === null
+    if (!isTask) this.rows.delete(rowKey(item))
+    else if (!isWholeSeries) this.rows.set(rowKey(item), item)
   }
 
   failedCalendars(): string[] {
@@ -315,6 +363,8 @@ export class CalendarStore {
 
   private itemChanged({ what, item }: Change): void {
     this.track(item, what === 'deleted')
+    // Thunderbird meldet eine Serie als Ganzes: Ihre Zeile steht erst nach dem Lesen fest
+    if (item.type === 'task') this.rowsChanged = true
     this.scheduleReload(item.calendarId)
   }
 
@@ -323,7 +373,7 @@ export class CalendarStore {
     if (what === 'removed') {
       this.cache.dropCalendar(calendarId)
       this.dirty.delete(calendarId)
-      for (const list of [this.tasks, this.done])
+      for (const list of [this.tasks, this.done, this.rows])
         for (const [key, task] of list) if (task.calendarId === calendarId) list.delete(key)
       this.scheduleReload()
     } else this.scheduleReload(calendarId)
@@ -342,8 +392,8 @@ export class CalendarStore {
     this.dirty.clear()
     if (this.calendarsChanged) {
       this.calendarsChanged = false
-      await Promise.all([this.readCalendars(), this.readTasks(), this.readDone()])
-    }
+      await Promise.all([this.readCalendars(), this.readTasks(), this.readDone(), this.readRows()])
+    } else if (this.rowsChanged) await this.readRows()
     this.emit()
     const { visible } = this
     if (!visible) return

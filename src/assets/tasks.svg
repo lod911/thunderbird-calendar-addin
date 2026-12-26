@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32">
+  <title>Linus-Aufgaben</title>
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="#ffffff"/>
+  <g fill="none" stroke="#1f6feb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 9.5l2.2 2.2 3.8-4.2M17 10h8M7 16.5l2.2 2.2 3.8-4.2M17 17h8M7 23.5l2.2 2.2 3.8-4.2M17 24h8"/>
+  </g>
+</svg>

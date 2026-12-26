@@ -3,7 +3,10 @@ import {
   CALENDAR_PAGE,
   CALENDAR_SPACE,
   ensureCalendarSpace,
+  ensureTasksSpace,
   type SpacesApi,
+  TASKS_PAGE,
+  TASKS_SPACE,
 } from './calendar-space'
 
 function fakeSpaces(existing: { id: number }[] = []) {
@@ -40,5 +43,26 @@ describe('Knopf in der Bereichsleiste', () => {
 
     expect(created).toEqual([])
     expect(queries).toEqual([{ name: CALENDAR_SPACE, isSelfOwned: true }])
+  })
+
+  it('legt den Knopf an, der den Tab «Linus-Aufgaben» öffnet, mit eigener Seite und eigenem Symbol', async () => {
+    const { spaces, created } = fakeSpaces()
+
+    expect(await ensureTasksSpace(spaces, 'Linus-Aufgaben')).toBe(7)
+
+    expect(TASKS_SPACE).toBe('linus_aufgaben')
+    expect(TASKS_PAGE).toBe('calendar/tasks.html')
+    expect(created).toEqual([
+      [TASKS_SPACE, TASKS_PAGE, { title: 'Linus-Aufgaben', defaultIcons: 'assets/tasks.svg' }],
+    ])
+  })
+
+  it('legt den Knopf der Aufgaben kein zweites Mal an', async () => {
+    const { spaces, created, queries } = fakeSpaces([{ id: 4 }])
+
+    expect(await ensureTasksSpace(spaces, 'Linus-Aufgaben')).toBe(4)
+
+    expect(created).toEqual([])
+    expect(queries).toEqual([{ name: TASKS_SPACE, isSelfOwned: true }])
   })
 })

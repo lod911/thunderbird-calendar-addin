@@ -68,6 +68,8 @@ export default defineConfig({
       input: {
         background: src('background/main.ts'),
         calendar: src('calendar/calendar.html'),
+        // Der Tab «Linus-Aufgaben»: eigene Seite mit eigenem Symbol, dasselbe Skript
+        tasks: src('calendar/tasks.html'),
       },
       output: {
         entryFileNames: '[name].js',

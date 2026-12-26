@@ -11,6 +11,7 @@ import {
   getDoneTasks,
   getItems,
   getReminders,
+  getTaskRows,
   getTasks,
   listCalendars,
   modifyItem,
@@ -45,6 +46,7 @@ const api = {
   moveItem: vi.fn(async (..._args: unknown[]) => ({ id: 'b' })),
   restoreItem: vi.fn(async (..._args: unknown[]) => ({ id: 'a' })),
   getDoneTasks: vi.fn(async (..._args: unknown[]) => []),
+  getTaskRows: vi.fn(async () => []),
   getReminders: vi.fn(async () => []),
   dismissReminder: vi.fn(async (..._args: unknown[]) => undefined),
   readInvitation: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
@@ -247,6 +249,14 @@ describe('Hülle um calendarData', () => {
 
     expect((await getDoneTasks(1000))[0]?.items).toEqual([{ id: 'a', mail: null, waiting: null }])
     expect(api.getDoneTasks).toHaveBeenCalledExactlyOnceWith(1000)
+  })
+
+  it('liest alle Aufgaben als Zeilen für den Tab der Aufgaben', async () => {
+    const perCalendar = [{ calendarId: 'k1', items: [{ id: 'a' }], durationMs: 1, error: null }]
+    api.getTaskRows.mockResolvedValueOnce(perCalendar as never)
+
+    expect((await getTaskRows())[0]?.items).toEqual([{ id: 'a', mail: null, waiting: null }])
+    expect(api.getTaskRows).toHaveBeenCalledOnce()
   })
 
   describe('Erinnerungen (V139)', () => {

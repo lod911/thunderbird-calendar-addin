@@ -399,6 +399,16 @@ describe('Speicher des Kalender-Tabs', () => {
       expect(store.openTasks()).toMatchObject([{ title: 'Belege' }])
     })
 
+    it('liest die Zeilen der Aufgaben nicht, solange niemand danach fragt', async () => {
+      const source = fakeSource([chore('Belege')])
+      const store = await started(source)
+      source.emit({ what: 'modified', item: source.items[0] ?? chore('x') })
+      await settled()
+
+      expect(store.taskRows()).toEqual([])
+      expect(source.callsOf('getTaskRows')).toEqual([])
+    })
+
     it('liest die erledigten neu, wenn sich die Kalender ändern', async () => {
       const source = fakeSource([chore('Belege', { isCompleted: true, completedMs: at(12, 8) })])
       const store = await started(source)
@@ -416,6 +426,123 @@ describe('Speicher des Kalender-Tabs', () => {
       await settled()
 
       expect(doneTitles(store).sort()).toEqual(['Belege', 'Im neuen Kalender'])
+    })
+  })
+
+  describe('Zeilen für den Tab der Aufgaben', () => {
+    const task = (title: string, fields: Parameters<typeof item>[0] = {}) =>
+      item({ title, type: 'task', startMs: at(12), endMs: at(12), isAllDay: true, ...fields })
+    const rowTitles = (store: CalendarStore) =>
+      store
+        .taskRows()
+        .map((row) => row.title)
+        .sort()
+
+    it('liest alle Aufgaben, offene und erledigte, aber keine Termine', async () => {
+      const source = fakeSource([
+        task('Offen'),
+        task('Erledigt', { isCompleted: true, completedMs: at(3) }),
+        task('Ungeplant', { startMs: null, endMs: null }),
+        item({ title: 'Termin' }),
+      ])
+      const store = await started(source)
+      let drawn = 0
+      store.subscribe(() => {
+        drawn += 1
+      })
+
+      await store.watchTaskRows()
+
+      expect(rowTitles(store)).toEqual(['Erledigt', 'Offen', 'Ungeplant'])
+      expect(drawn).toBe(1)
+    })
+
+    it('zeigt eine Serie in einer Zeile und rückt nach Thunderbirds Meldung weiter', async () => {
+      const first = task('Rapport', { id: 'serie', isSeries: true, recurrenceId: '20270112' })
+      const second = { ...first, recurrenceId: '20270119', startMs: at(19), endMs: at(19) }
+      const source = fakeSource([first, second])
+      const store = await started(source)
+      await store.watchTaskRows()
+      expect(store.taskRows()).toMatchObject([{ recurrenceId: '20270112' }])
+
+      await store.modify(first, { isCompleted: true }, { scope: 'this' })
+      await settled()
+
+      expect(store.taskRows()).toMatchObject([{ recurrenceId: '20270119', isCompleted: false }])
+    })
+
+    it('ändert eine Zeile sofort und springt zurück, wenn das Speichern scheitert', async () => {
+      const belege = task('Belege')
+      const source = fakeSource([{ ...belege }])
+      const store = await started(source)
+      await store.watchTaskRows()
+      const release = source.holdWrites()
+
+      const saving = store.modify(belege, { title: 'Belege prüfen' })
+      expect(rowTitles(store)).toEqual(['Belege prüfen'])
+      release()
+      await saving
+
+      source.failNextWrite('Server nicht erreichbar')
+      await expect(store.modify(belege, { isCompleted: true })).rejects.toThrow()
+      expect(store.taskRows()).toMatchObject([{ isCompleted: false }])
+    })
+
+    it('führt neue, gelöschte und von aussen geänderte Aufgaben nach', async () => {
+      const belege = task('Belege')
+      const source = fakeSource([belege])
+      const store = await started(source)
+      await store.watchTaskRows()
+
+      await store.add({ calendarId: 'work', type: 'task', title: 'Neu' })
+      expect(rowTitles(store)).toEqual(['Belege', 'Neu'])
+
+      await store.remove(belege)
+      expect(rowTitles(store)).toEqual(['Neu'])
+
+      source.items.push(task('Vom Handy'))
+      source.emit({ what: 'added', item: source.items.at(-1) ?? belege })
+      await settled()
+      expect(rowTitles(store)).toEqual(['Neu', 'Vom Handy'])
+    })
+
+    it('liest nach einer Meldung zu einem Termin nicht neu', async () => {
+      const source = fakeSource([task('Belege'), item({ title: 'Termin' })])
+      const store = await started(source)
+      await store.watchTaskRows()
+
+      source.emit({ what: 'modified', item: source.items[1] ?? item() })
+      await settled()
+
+      expect(source.callsOf('getTaskRows')).toHaveLength(1)
+    })
+
+    it('liest neu, wenn sich die Kalender ändern, und auf Wunsch', async () => {
+      const source = fakeSource([task('Belege')])
+      const store = await started(source)
+      await store.watchTaskRows()
+      source.items.push(task('Im neuen Kalender', { calendarId: 'private' }))
+      source.calendars.push(calendar({ id: 'private', name: 'Privat' }))
+
+      source.emitCalendar({ what: 'added', calendarId: 'private' })
+      await settled()
+      expect(rowTitles(store)).toEqual(['Belege', 'Im neuen Kalender'])
+
+      source.items.push(task('Still dazugekommen'))
+      await store.watchTaskRows()
+      expect(rowTitles(store)).toEqual(['Belege', 'Im neuen Kalender', 'Still dazugekommen'])
+    })
+
+    it('nennt den Fehler, wenn ein Kalender seine Aufgaben nicht hergibt', async () => {
+      const source = fakeSource([task('Belege')])
+      const store = await started(source)
+      const read = source.getTaskRows
+      source.getTaskRows = async () =>
+        (await read()).map((entry) => ({ ...entry, items: [], error: 'kein Netz' }))
+
+      await store.watchTaskRows()
+
+      expect(store.taskRowErrors()).toEqual(['work'])
     })
   })
 })

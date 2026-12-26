@@ -31,6 +31,7 @@
         "async": true,
         "parameters": [{ "name": "sinceMs", "type": "number" }]
       },
+      { "name": "getTaskRows", "type": "function", "async": true, "parameters": [] },
       {
         "name": "addItem",
         "type": "function",

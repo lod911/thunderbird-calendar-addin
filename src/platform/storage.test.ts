@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../core/settings/settings'
-import { loadSettings, loadStartSnapshot, saveSettings, saveStartSnapshot } from './storage'
+import { startView } from '../core/tasks/task-view'
+import {
+  loadSettings,
+  loadStartSnapshot,
+  loadTaskView,
+  saveSettings,
+  saveStartSnapshot,
+  saveTaskView,
+} from './storage'
 
 let data: Map<string, unknown>
 
@@ -42,7 +50,18 @@ describe('Speicher', () => {
 
   it('übersteht unlesbare gespeicherte Werte', async () => {
     data.set('settings', { startArea: 42 })
+    data.set('taskView', 'kaputt')
 
     expect(await loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(await loadTaskView()).toEqual(startView())
+  })
+
+  it('merkt sich die Ansicht des Tabs der Aufgaben', async () => {
+    const view = { ...startView(), mode: 'simple', search: 'beispiel', sideOpen: false } as const
+
+    expect(await loadTaskView()).toEqual(startView())
+    await saveTaskView(view)
+
+    expect(await loadTaskView()).toEqual(view)
   })
 })

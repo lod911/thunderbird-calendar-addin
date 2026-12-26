@@ -1,0 +1,435 @@
+// Der Tab «Linus-Aufgaben»: Kopfzeile, Seitenleiste, Tabelle und das seitliche Feld.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { endsWaiting } from '../../core/assign/assign'
+import { visibleItems } from '../../core/calendar/choice'
+import type { Item } from '../../core/calendar/types'
+import { formatDateNumeric } from '../../core/format/format'
+import { rowKey } from '../../core/store/calendar-store'
+import {
+  buildTable,
+  columnTitle,
+  dueOf,
+  filterParts,
+  sideViewLabel,
+  type TableContext,
+  taskCalendars,
+} from '../../core/tasks/table'
+import {
+  clearFilters,
+  effective,
+  hasFilter,
+  hasOrder,
+  resetOrder,
+  resetView,
+  type TaskView,
+  toggleGroup,
+} from '../../core/tasks/task-view'
+import { itemKey } from '../../core/view-cache/view-cache'
+import { impliedScope, undoChanges } from '../../core/write/question'
+import { useActions } from '../actions'
+import { t, useApp, useNow, useStoreVersion } from '../app-context'
+import { Icon } from '../icons'
+import { useItemMenu } from '../menu/ItemMenu'
+import { ItemPanel } from '../panel/ItemPanel'
+import { usePanel } from '../panel/panel-context'
+import { SettingsDialog } from '../settings/SettingsDialog'
+import { ColumnsDialog } from './ColumnsDialog'
+import { RangePicker } from './RangePicker'
+import { type MenuGroup, TableMenu } from './TableMenu'
+import { TaskSide } from './TaskSide'
+import { TaskTable } from './TaskTable'
+import './tasks.css'
+
+interface Props {
+  view: TaskView
+  onView(view: TaskView): void
+  /** Holt den Kalender-Tab nach vorn und zeigt dort den Tag der Aufgabe */
+  showInCalendar(task: Item): void
+}
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+export function TasksArea({ view, onView, showInCalendar }: Props) {
+  const { store, now, settings } = useApp()
+  const actions = useActions()
+  const panel = usePanel()
+  const nowMs = useNow(now)
+  const version = useStoreVersion(store)
+  const [selected, setSelected] = useState<string[]>([])
+  const [isRangeShown, setRangeShown] = useState(false)
+  const [isColumnsShown, setColumnsShown] = useState(false)
+  const [isSettingsShown, setSettingsShown] = useState(false)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const gear = useRef<HTMLButtonElement>(null)
+  /** Das eben abgehakte Vorkommen einer Serie: Rückt die Zeile weiter, folgt die Meldung */
+  const stepped = useRef<Item | null>(null)
+
+  const read = useCallback(
+    () =>
+      store.watchTaskRows().catch((error: unknown) => {
+        console.error('[Linus-Kalender] Aufgaben nicht lesbar', error)
+        actions.toast(t('tasksUnreadable', errorText(error)), { isError: true })
+      }),
+    [store, actions.toast],
+  )
+  useEffect(() => void read(), [read])
+
+  const { calendars } = store
+  const context = useMemo<TableContext>(() => ({ nowMs, calendars, t }), [nowMs, calendars])
+  // `version` steht für den Bestand: Mit ihm ändern sich die Zeilen
+  const all = useMemo(() => store.taskRows(), [store, version])
+  const table = useMemo(() => buildTable(all, view, context), [all, view, context])
+  const shown = effective(view)
+  const chosen = table.tasks.filter((task) => selected.includes(rowKey(task)))
+  const opened = panel.state?.draft.item ?? null
+  const unread = store
+    .taskRowErrors()
+    .map((id) => store.calendar(id)?.name ?? id)
+    .join(', ')
+
+  // Eine Serie zeigt nach dem Abhaken ihr nächstes Vorkommen: Das sagt die Meldung
+  useEffect(() => {
+    const before = stepped.current
+    if (!before) return
+    const row = all.find((task) => rowKey(task) === rowKey(before))
+    if (row && row.recurrenceId === before.recurrenceId) return
+    stepped.current = null
+    const due = row && !row.isCompleted ? dueOf(row) : null
+    if (due === null) return
+    actions.toast(t('tasksSeriesDone', before.title, formatDateNumeric(due)), {
+      undo: () => {
+        store
+          .modify({ ...before, isCompleted: true }, { isCompleted: false }, { scope: 'this' })
+          .catch((error: unknown) =>
+            actions.toast(t('saveFailed', before.title, errorText(error)), { isError: true }),
+          )
+      },
+    })
+  }, [all])
+
+  async function toggle(task: Item): Promise<void> {
+    const isStep = !task.isCompleted && task.recurrenceId !== null
+    if (isStep) stepped.current = task
+    const isDone = await actions.toggleDone(task)
+    if (!isDone && stepped.current === task) stepped.current = null
+  }
+
+  /** Die gewählten Aufgaben zusammen abhaken oder wieder öffnen: eine Meldung, ein «Rückgängig» */
+  async function setDone(isCompleted: boolean): Promise<void> {
+    const targets = chosen.filter((task) => task.isCompleted !== isCompleted)
+    const undos: ReturnType<typeof undoChanges>[] = []
+    const errors: string[] = []
+    for (const task of targets) {
+      const changes = endsWaiting(task, { isCompleted })
+      const scope = impliedScope(task, changes)
+      const options = scope ? { scope } : {}
+      try {
+        undos.push(undoChanges(task, changes, await store.modify(task, changes, options), options))
+      } catch (error) {
+        errors.push(errorText(error))
+      }
+    }
+    setSelected([])
+    if (errors.length > 0) {
+      actions.toast(t('tasksBulkFailed', errors.length, targets.length, errors[0] ?? ''), {
+        isError: true,
+      })
+      return
+    }
+    actions.toast(t(isCompleted ? 'tasksBulkDone' : 'tasksBulkReopened', undos.length), {
+      undo: () => {
+        for (const undo of undos) {
+          store
+            .modify(undo.item, undo.changes, undo.options)
+            .catch((error: unknown) =>
+              actions.toast(t('saveFailed', undo.item.title, errorText(error)), { isError: true }),
+            )
+        }
+      },
+    })
+  }
+
+  const itemMenu = useItemMenu({
+    findItem: (key) => table.tasks.find((task) => itemKey(task) === key),
+    onEdit: (task) => panel.openItem(task),
+    onSelect: () => {},
+  })
+
+  const hidden = settings.hiddenCalendarIds
+  const panelFilter = useCallback((list: Item[]) => visibleItems(list, hidden), [hidden])
+
+  const menuGroups: MenuGroup[] = [
+    [
+      {
+        id: 'simple',
+        label: t('tasksModeSimple'),
+        isChecked: view.mode === 'simple',
+        run: () => onView({ ...view, mode: 'simple' }),
+      },
+      {
+        id: 'full',
+        label: t('tasksModeFull'),
+        isChecked: view.mode === 'full',
+        run: () => onView({ ...view, mode: 'full' }),
+      },
+    ],
+    [{ id: 'columns', label: t('tasksColumnsOpen'), run: () => setColumnsShown(true) }],
+    [
+      { id: 'reset-view', label: t('tasksResetView'), run: () => onView(resetView(view)) },
+      {
+        id: 'reset-filters',
+        label: t('tasksResetFilters'),
+        isDisabled: !hasFilter(view),
+        run: () => onView(clearFilters(view)),
+      },
+      {
+        id: 'reset-order',
+        label: t('tasksResetOrder'),
+        isDisabled: !hasOrder(view),
+        run: () => onView(resetOrder(view)),
+      },
+    ],
+    [
+      {
+        id: 'refresh',
+        label: t('tasksRefresh'),
+        run: () => void read().then(() => actions.toast(t('tasksRefreshed'))),
+      },
+      { id: 'settings', label: t('tasksSettingsOpen'), run: () => setSettingsShown(true) },
+    ],
+  ]
+
+  return (
+    <>
+      <header class="tb">
+        <button
+          type="button"
+          class="ib"
+          data-act="side"
+          aria-label={t(view.sideOpen ? 'tasksSideCollapse' : 'tasksSideExpand')}
+          title={t(view.sideOpen ? 'tasksSideCollapse' : 'tasksSideExpand')}
+          aria-pressed={view.sideOpen}
+          onClick={() => onView({ ...view, sideOpen: !view.sideOpen })}
+        >
+          <Icon name="side" />
+        </button>
+        <button
+          type="button"
+          class="btn pri"
+          data-act="new-task"
+          title={t('tasksNewHint')}
+          onClick={() => panel.openNew('task')}
+        >
+          <Icon name="plus" />
+          <span class="lbl">{t('tasksNew')}</span>
+        </button>
+        <h1 class="ttl">{t('tasksName')}</h1>
+        <span class="vw">{sideViewLabel(view.side.view, t)}</span>
+        <span class="sp" />
+        <input
+          type="search"
+          class="tsearch"
+          value={view.search}
+          placeholder={t('tasksSearch')}
+          aria-label={t('tasksSearch')}
+          onInput={(event) => onView({ ...view, search: event.currentTarget.value })}
+        />
+        <button
+          type="button"
+          class="ib"
+          ref={gear}
+          data-act="table-menu"
+          aria-label={t('tasksTableMenu')}
+          title={t('tasksTableMenu')}
+          aria-haspopup="menu"
+          aria-expanded={menuAt !== null}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            setMenuAt({ x: box.right - 280, y: box.bottom + 4 })
+          }}
+        >
+          <Icon name="gear" />
+        </button>
+      </header>
+      <div class="body">
+        {view.sideOpen && (
+          <TaskSide
+            side={view.side}
+            calendars={taskCalendars(calendars)}
+            counts={table.viewCounts}
+            onSide={(side) => onView({ ...view, side })}
+            onPickRange={() => setRangeShown(true)}
+          />
+        )}
+        <div class="tcontent">
+          {unread !== '' && (
+            <div class="tbar err" role="alert">
+              {t('tasksUnreadable', unread)}
+            </div>
+          )}
+          {hasFilter(shown) && (
+            <div class="tbar flt">
+              <span class="txt" role="status">
+                {[
+                  t('tasksFiltered', table.count, table.scopeCount),
+                  ...filterParts(view, context),
+                ].join(' · ')}
+              </span>
+              <button
+                type="button"
+                class="ib"
+                data-act="clear-filters"
+                aria-label={t('tasksFilterClear')}
+                title={t('tasksFilterClear')}
+                onClick={() => onView(clearFilters(view))}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          )}
+          {shown.group.length > 0 && (
+            // biome-ignore lint/a11y/useSemanticElements: Leiste mit Marken, kein Formular
+            <div class="tbar grp" role="group" aria-label={t('tasksGroupLabel')}>
+              <span>{t('tasksGroupedBy')}</span>
+              {shown.group.map((id) => (
+                <span key={id} class="tchip" data-group={id}>
+                  {columnTitle(id, t)}
+                  <button
+                    type="button"
+                    aria-label={t('tasksUngroup', columnTitle(id, t))}
+                    title={t('tasksUngroup', columnTitle(id, t))}
+                    onClick={() => onView(toggleGroup(view, id))}
+                  >
+                    <Icon name="x" />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                class="tlink"
+                data-act="collapse-all"
+                onClick={() => onView({ ...view, collapsed: table.groupPaths })}
+              >
+                {t('tasksCollapseAll')}
+              </button>
+              <button
+                type="button"
+                class="tlink"
+                data-act="expand-all"
+                onClick={() => onView({ ...view, collapsed: [] })}
+              >
+                {t('tasksExpandAll')}
+              </button>
+            </div>
+          )}
+          <div class="tscroll">
+            {table.count === 0 ? (
+              <p class="tempty">{t('tasksEmpty')}</p>
+            ) : (
+              <TaskTable
+                view={view}
+                table={table}
+                context={context}
+                selected={selected}
+                openKey={opened ? rowKey(opened) : null}
+                onView={onView}
+                onOpen={(task) => {
+                  setSelected([])
+                  panel.openItem(task)
+                }}
+                onSelect={(task) => {
+                  const key = rowKey(task)
+                  setSelected((keys) =>
+                    keys.includes(key) ? keys.filter((other) => other !== key) : [...keys, key],
+                  )
+                }}
+                onToggle={(task) => void toggle(task)}
+                onColumns={() => setColumnsShown(true)}
+              />
+            )}
+          </div>
+          {chosen.length > 0 && (
+            // biome-ignore lint/a11y/useSemanticElements: Leiste mit Knöpfen, kein Formular
+            <div class="tbulk" role="group" aria-label={t('tasksSelected', chosen.length)}>
+              <b class="cnt">{t('tasksSelected', chosen.length)}</b>
+              <button
+                type="button"
+                class="btn sm"
+                data-act="bulk-done"
+                disabled={chosen.every((task) => task.isCompleted)}
+                onClick={() => void setDone(true)}
+              >
+                <Icon name="check" />
+                {t('taskDone')}
+              </button>
+              <button
+                type="button"
+                class="btn sm"
+                data-act="bulk-reopen"
+                disabled={chosen.every((task) => !task.isCompleted)}
+                onClick={() => void setDone(false)}
+              >
+                {t('taskReopen')}
+              </button>
+              <button
+                type="button"
+                class="btn sm"
+                data-act="bulk-clear"
+                onClick={() => setSelected([])}
+              >
+                {t('tasksBulkClear')}
+              </button>
+            </div>
+          )}
+          <div class="tfoot">
+            <span class="cnt">
+              {table.count === 1 ? t('tasksCountOne') : t('tasksCountMany', table.count)}
+            </span>
+            {table.lateCount > 0 && <span class="bad">{t('tasksLateCount', table.lateCount)}</span>}
+            <span class="sp" />
+            {opened && dueOf(opened) !== null && (
+              <button
+                type="button"
+                class="tlink"
+                data-act="show-in-calendar"
+                title={t('tasksShowInCalendarHint')}
+                onClick={() => showInCalendar(opened)}
+              >
+                {t('tasksShowInCalendar')}
+              </button>
+            )}
+            <span>{t('tasksFootHint')}</span>
+          </div>
+        </div>
+        <ItemPanel filter={panelFilter} />
+      </div>
+      {menuAt && (
+        <TableMenu
+          title={t('tasksTableMenu')}
+          groups={menuGroups}
+          x={menuAt.x}
+          y={menuAt.y}
+          onClose={(keepsFocus) => {
+            setMenuAt(null)
+            if (keepsFocus) gear.current?.focus()
+          }}
+        />
+      )}
+      {isRangeShown && (
+        <RangePicker
+          range={view.side}
+          tasks={all}
+          nowMs={nowMs}
+          onChange={({ from, to }) => onView({ ...view, side: { ...view.side, from, to } })}
+          onClose={() => setRangeShown(false)}
+        />
+      )}
+      {isColumnsShown && (
+        <ColumnsDialog view={view} onView={onView} onClose={() => setColumnsShown(false)} />
+      )}
+      {isSettingsShown && <SettingsDialog onClose={() => setSettingsShown(false)} />}
+      {itemMenu}
+    </>
+  )
+}

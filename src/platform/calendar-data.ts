@@ -41,6 +41,7 @@ interface CalendarDataApi {
   getItems(startMs: number, endMs: number, calendarIds?: string[]): Promise<StoredItems[]>
   getTasks(filter: TaskFilter): Promise<StoredItems[]>
   getDoneTasks(sinceMs: number): Promise<StoredItems[]>
+  getTaskRows(): Promise<StoredItems[]>
   addItem(draft: StoredDraft, notify: boolean): Promise<StoredItem>
   modifyItem(
     ref: ItemRef,
@@ -108,6 +109,12 @@ export const getTasks = (filter: TaskFilter): Promise<CalendarItems[]> =>
 /** Seit `sinceMs` abgehakte Aufgaben, gleich wann sie fällig waren (Bereich Heute) */
 export const getDoneTasks = (sinceMs: number): Promise<CalendarItems[]> =>
   api().getDoneTasks(sinceMs).then(toItems)
+
+/**
+ * Alle Aufgaben, offene und erledigte, für den Tab «Linus-Aufgaben»; eine Serie als eine Zeile
+ * mit ihrem nächsten offenen Vorkommen
+ */
+export const getTaskRows = (): Promise<CalendarItems[]> => api().getTaskRows().then(toItems)
 
 /** Die Kennwörter, mit denen das Experiment einen Fehler beim Schreiben meldet */
 const ERROR_MESSAGES = {

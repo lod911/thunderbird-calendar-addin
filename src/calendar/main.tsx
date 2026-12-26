@@ -8,6 +8,7 @@ import { parseMailRequest, parseNoticeRequest, type ShowRequest } from '../core/
 import { isReminderRequest } from '../core/reminder/reminder'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
+import { startView, type TaskView } from '../core/tasks/task-view'
 import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
@@ -37,10 +38,12 @@ import {
   loadRecents,
   loadSettings,
   loadStartSnapshot,
+  loadTaskView,
   onSettingsChange,
   rememberRecent,
   saveSettings,
   saveStartSnapshot,
+  saveTaskView,
 } from '../platform/storage'
 import type {
   AboutServices,
@@ -52,7 +55,10 @@ import type {
 import { CalendarApp } from './CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from './mail/MailWindow'
 import { ReminderWindow } from './reminder/ReminderWindow'
+import { TasksApp } from './tasks/TasksApp'
 
+/** So lange wartet der Tab der Aufgaben, bevor er die geänderte Ansicht merkt: nicht je Tastendruck */
+const VIEW_SAVE_MS = 300
 /** So breit wird das Fenster bei der Mail, solange das Overlay «Wann?» offen ist */
 const WIDE_WINDOW = 1120
 /** So lange gelten die gelesenen Orte für das Feld «Ort» (K10.4) */
@@ -239,6 +245,34 @@ if (root) {
     draw = () => render(<ReminderWindow {...shared()} window={reminders} list={list} />, root)
     draw()
     markShown()
+  } else if (root.dataset.page === 'tasks') {
+    // Der Tab «Linus-Aufgaben»: beginnt mit der Ansicht vom letzten Mal und merkt jede Änderung
+    document.title = getMessage('tasksName')
+    const view = await loadTaskView().catch(() => startView())
+    let saving: ReturnType<typeof setTimeout> | undefined
+    const remember = (next: TaskView) => {
+      clearTimeout(saving)
+      saving = setTimeout(
+        () => void saveTaskView(next).catch(failed('Ansicht nicht gespeichert')),
+        VIEW_SAVE_MS,
+      )
+    }
+    draw = () =>
+      render(
+        <TasksApp
+          {...shared()}
+          setUp={openSetup}
+          view={view}
+          onViewChange={remember}
+          showInCalendar={(item) =>
+            void showInCalendar(item).catch(failed('Kalender-Tab nicht geöffnet'))
+          }
+        />,
+        root,
+      )
+    draw()
+    markShown()
+    store.start().catch(failed('Kalender nicht lesbar'))
   } else {
     let shown: ShowRequest | null = null
     let findRequest: FindRequest | null = null

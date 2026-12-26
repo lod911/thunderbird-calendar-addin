@@ -142,6 +142,19 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
         (i) => i.type === 'task' && (filter === 'all' || !i.isCompleted),
       )
     },
+    getTaskRows: async () => {
+      record('getTaskRows', [])
+      await gate
+      // Wie das Experiment: je Serie eine Zeile, ihr nächstes offenes Vorkommen, sonst das letzte
+      return perCalendar(undefined, (i) => i.type === 'task').map((read) => {
+        const rows = new Map<string, Item>()
+        for (const task of read.items) {
+          const shown = rows.get(task.id)
+          if (!shown || shown.isCompleted) rows.set(task.id, task)
+        }
+        return { ...read, items: [...rows.values()] }
+      })
+    },
     addItem: async (draft: ItemDraft, options: WriteOptions = {}) => {
       record('addItem', [draft, options])
       write()

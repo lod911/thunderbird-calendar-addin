@@ -1,8 +1,10 @@
 import { parseRecents, type RecentQuick, withRecent } from '../core/quick/quick'
 import { parseSettings, type Settings } from '../core/settings/settings'
 import type { StartSnapshot } from '../core/store/calendar-store'
+import { parseTaskView, type TaskView } from '../core/tasks/task-view'
 
 const SETTINGS_KEY = 'settings'
+const TASK_VIEW_KEY = 'taskView'
 const START_SNAPSHOT_KEY = 'startSnapshot'
 const RECENT_QUICK_KEY = 'recentQuick'
 
@@ -43,6 +45,16 @@ export async function loadStartSnapshot(): Promise<unknown> {
 
 export async function saveStartSnapshot(snapshot: StartSnapshot): Promise<void> {
   await messenger.storage.local.set({ [START_SNAPSHOT_KEY]: snapshot })
+}
+
+/** Die Ansicht des Tabs «Linus-Aufgaben», wie sie zuletzt stand; sonst die Ansicht des Starts */
+export async function loadTaskView(): Promise<TaskView> {
+  const stored = await messenger.storage.local.get(TASK_VIEW_KEY)
+  return parseTaskView(stored[TASK_VIEW_KEY])
+}
+
+export async function saveTaskView(view: TaskView): Promise<void> {
+  await messenger.storage.local.set({ [TASK_VIEW_KEY]: view })
 }
 
 /** «Zuletzt verwendet» der Schnellaktionen (V165), das Jüngste zuoberst */

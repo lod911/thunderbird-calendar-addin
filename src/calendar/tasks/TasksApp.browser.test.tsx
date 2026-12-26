@@ -1,0 +1,833 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { calendar, item } from '../../../tests/support/items'
+import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+import { rule } from '../../core/calendar/repeat-rule'
+import type { Item } from '../../core/calendar/types'
+import { startView, type TaskView } from '../../core/tasks/task-view'
+
+let app: RenderedApp
+afterEach(() => app?.unmount())
+
+const task = (title: string, fields: Partial<Item> = {}): Item =>
+  item({ type: 'task', title, startMs: null, endMs: null, ...fields })
+const due = (day: number, hour: number | null = null): Partial<Item> =>
+  hour === null
+    ? { startMs: at(day), endMs: at(day), isAllDay: true }
+    : { startMs: at(day, hour), endMs: at(day, hour) }
+
+/** Heute ist Dienstag, der 12. Januar 2027 */
+const tasks = (): Item[] => [
+  task('Offerte Beispiel AG senden', { id: 'offerte', ...due(12, 17) }),
+  task('Belege sortieren', { id: 'belege', ...due(11) }),
+  task('Muster bestellen', {
+    id: 'muster',
+    calendarId: 'home',
+    ...due(14),
+    percentComplete: 40,
+    mail: { messageId: 'muster@example.com', excerpt: null },
+  }),
+  task('Bericht lesen', { id: 'bericht' }),
+  task('Rückruf Muster', {
+    id: 'rueckruf',
+    ...due(10),
+    isCompleted: true,
+    completedMs: at(11, 10),
+  }),
+  ...[8, 15, 22].map((day) =>
+    task('Wochenbericht', {
+      id: 'serie',
+      ...due(day),
+      recurrenceId: `2027-01-${String(day).padStart(2, '0')}`,
+      isSeries: true,
+      repeat: 'weekly',
+      repeatRule: rule(),
+      isCompleted: day === 8,
+      completedMs: day === 8 ? at(8, 16) : null,
+    }),
+  ),
+]
+const calendars = () => [calendar(), calendar({ id: 'home', name: 'Privat', color: '#bf3989' })]
+
+const open = async (options: AppOptions = {}) => {
+  app = await renderApp({ items: tasks(), calendars: calendars(), tasksTab: {}, ...options })
+  return app
+}
+const withView = (changes: Partial<TaskView>): AppOptions => ({
+  tasksTab: { view: { ...startView(), ...changes } },
+})
+/** Ohne Gruppen: alle Aufgaben, wie sie kommen */
+const flat = (changes: Partial<TaskView> = {}): AppOptions =>
+  withView({ group: [], sort: [], side: { ...startView().side, view: 'all' }, ...changes })
+
+const titles = () => app.$$('.ttable tr.trow td[data-col="title"]').map((cell) => cell.textContent)
+const groups = () => app.$$('.ttable tr.tgrp .k').map((cell) => cell.textContent)
+const row = (id: string) => app.$<HTMLElement>(`.ttable tr.trow[data-id="${id}"]`)
+const cell = (id: string, column: string) =>
+  row(id)?.querySelector<HTMLElement>(`td[data-col="${column}"]`)?.textContent ?? null
+async function type(selector: string, text: string): Promise<void> {
+  const input = app.$<HTMLInputElement>(selector)
+  if (!input) throw new Error(`Nicht gefunden: ${selector}`)
+  input.value = text
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  await app.settled()
+}
+async function press(key: string, target: Element | null = document.activeElement): Promise<void> {
+  target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  await app.settled()
+}
+const menu = () => app.$$('.tmenu [role^="menuitem"]').map((line) => line.textContent)
+
+describe('Tab «Linus-Aufgaben»: Gerüst', () => {
+  it('zeigt Kopfzeile, Seitenleiste, Tabelle und Fusszeile', async () => {
+    await open()
+
+    expect(app.$('main')?.dataset.area).toBe('tasks')
+    expect(app.text('.tb .ttl')).toBe('Linus-Aufgaben')
+    expect(app.text('.tb .vw')).toBe('Offen')
+    expect(app.text('.tb [data-act="new-task"]')).toBe('Neue Aufgabe')
+    expect(app.$('.tsearch')?.getAttribute('aria-label')).toBe('Suchen')
+    expect(app.$$('.tside h2').map((head) => head.textContent)).toEqual([
+      'Ansichten',
+      'Kalender',
+      'Fällig im Zeitraum',
+      'Merkmale',
+    ])
+    expect(app.$$('.ttable thead tr:first-child th[data-col]').map((th) => th.dataset.col)).toEqual(
+      ['title', 'due', 'calendar', 'status', 'percent', 'repeat', 'waiting', 'modified'],
+    )
+    expect(app.text('.tfoot .cnt')).toBe('5 Aufgaben')
+    expect(app.text('.tfoot .bad')).toBe('1 überfällig')
+  })
+
+  it('zeigt am Start die offenen Aufgaben, nach Fälligkeit gruppiert und sortiert', async () => {
+    await open()
+
+    expect(groups()).toEqual([
+      'Fällig: Überfällig',
+      'Fällig: Heute',
+      'Fällig: Diese Woche',
+      'Fällig: Ohne Fälligkeit',
+    ])
+    expect(titles()).toEqual([
+      'Belege sortieren',
+      'Offerte Beispiel AG senden',
+      'Muster bestellen',
+      'Wochenbericht',
+      'Bericht lesen',
+    ])
+    expect(app.$('.ttable tr.tgrp.bad .k')?.textContent).toBe('Fällig: Überfällig')
+  })
+
+  it('zeigt die Werte der Aufgabe in den Spalten', async () => {
+    await open()
+
+    expect(cell('muster', 'due')).toBe('Do. 14.01.2027')
+    expect(cell('offerte', 'due')).toBe('Di. 12.01.2027, 17:00')
+    expect(cell('muster', 'calendar')).toBe('Privat')
+    expect(cell('muster', 'status')).toBe('Angefangen')
+    expect(cell('muster', 'percent')).toBe('40 %')
+    expect(cell('serie', 'repeat')).toBe('Wöchentlich')
+    expect(row('belege')?.querySelector('td[data-col="due"]')?.classList.contains('late')).toBe(
+      true,
+    )
+  })
+
+  it('zeigt eine Serie als eine Zeile mit ihrer nächsten Fälligkeit', async () => {
+    await open(flat())
+
+    expect(titles().filter((title) => title === 'Wochenbericht')).toHaveLength(1)
+    expect(cell('serie', 'due')).toBe('Fr. 15.01.2027')
+    expect(row('serie')?.querySelector('.rep')?.getAttribute('title')).toBe(
+      'Serie: gezeigt wird die nächste Fälligkeit',
+    )
+  })
+
+  it('sagt, wenn nichts passt', async () => {
+    await open({ items: [] })
+
+    expect(app.$('.ttable')).toBeNull()
+    expect(app.text('.tempty')).toBe('Keine Aufgabe passt zu Ansicht, Suche und Filtern.')
+    expect(app.text('.tfoot .cnt')).toBe('0 Aufgaben')
+  })
+
+  it('klappt die Seitenleiste ein und aus', async () => {
+    await open()
+
+    await app.click('.tb [data-act="side"]')
+    expect(app.$('.tside')).toBeNull()
+    expect(app.taskView().sideOpen).toBe(false)
+
+    await app.click('.tb [data-act="side"]')
+    expect(app.$('.tside')).not.toBeNull()
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: Seitenleiste', () => {
+  it('zählt je Ansicht und wechselt sie mit einem Klick', async () => {
+    await open()
+
+    const counts = Object.fromEntries(
+      app
+        .$$('.tside .tview')
+        .map((view) => [view.dataset.view, view.querySelector('.n')?.textContent]),
+    )
+    expect(counts).toEqual({
+      all: '6',
+      open: '5',
+      today: '1',
+      week: '3',
+      late: '1',
+      nodate: '1',
+      wait: '0',
+      done: '1',
+    })
+    expect(app.$('.tside .tview[data-view="late"] .n')?.classList.contains('bad')).toBe(true)
+
+    await app.click('.tside .tview[data-view="done"]')
+
+    expect(titles()).toEqual(['Rückruf Muster'])
+    expect(app.text('.tb .vw')).toBe('Erledigt')
+    expect(app.$('.tside .tview[data-view="done"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(app.taskView().side.view).toBe('done')
+  })
+
+  it('filtert nach Kalender', async () => {
+    await open()
+
+    expect(app.$$('.tside .tchk[data-calendar]').map((line) => line.textContent)).toEqual([
+      'Arbeit',
+      'Privat',
+    ])
+    await app.click('.tside .tchk[data-calendar="work"] input')
+
+    expect(titles()).toEqual(['Muster bestellen'])
+    expect(app.text('.tbar.flt .txt')).toBe('Gefiltert: 1 von 5 Zeilen · Kalender: Privat')
+    expect(app.taskView().side.hiddenCalendarIds).toEqual(['work'])
+  })
+
+  it('filtert nach Merkmalen', async () => {
+    await open()
+
+    await app.click('.tside .tchk[data-flag="repeat"] input')
+    expect(titles()).toEqual(['Wochenbericht'])
+
+    await app.click('.tside .tchk[data-flag="mail"] input')
+    expect(titles()).toEqual([])
+    expect(app.text('.tbar.flt .txt')).toBe(
+      'Gefiltert: 0 von 5 Zeilen · Merkmale: aus einer Mail, wiederholt sich',
+    )
+  })
+
+  it('setzt mit «Filter zurücksetzen» alles ausser der Ansicht zurück', async () => {
+    await open()
+    await app.click('.tside .tview[data-view="all"]')
+    await app.click('.tside .tchk[data-flag="repeat"] input')
+    await type('.tsearch', 'woche')
+
+    await app.click('.tbar.flt [data-act="clear-filters"]')
+
+    expect(app.$('.tbar.flt')).toBeNull()
+    expect(titles()).toHaveLength(6)
+    expect(app.$<HTMLInputElement>('.tsearch')?.value).toBe('')
+    expect(app.text('.tb .vw')).toBe('Alle Aufgaben')
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: Fällig im Zeitraum', () => {
+  const days = (mark: string) => app.$$(`.trp .hc.${mark}`).map((day) => day.dataset.date)
+  const say = () => app.text('.trp .pkf .say')
+
+  it('zeigt statt Datumsfeldern zwei Knöpfe, die das Overlay mit mehreren Monaten öffnen', async () => {
+    await open()
+
+    expect(app.$('.tside input[type="date"]')).toBeNull()
+    expect(app.text('.trng .day[data-range="from"]')).toBe('beliebig')
+    expect(app.text('.trng .day[data-range="to"]')).toBe('beliebig')
+
+    await app.click('.trng .day[data-range="from"]')
+
+    expect(app.$('.pick.trp')?.getAttribute('role')).toBe('dialog')
+    expect(app.$('.pick.trp')?.getAttribute('aria-label')).toBe('Fällig im Zeitraum')
+    expect(app.$$('.trp .hmo h4').map((head) => head.textContent)).toEqual([
+      'Januar 2027',
+      'Februar 2027',
+      'März 2027',
+    ])
+    expect(app.$('.trp .hc.t')?.dataset.date).toBe('2027-01-12')
+    expect(say()).toBe('Ersten Tag wählen')
+  })
+
+  it('setzt mit dem ersten Klick den Anfang, mit dem zweiten das Ende und schliesst', async () => {
+    await open()
+    await app.click('.trng .day[data-range="to"]')
+
+    await app.click('.trp .hc[data-date="2027-01-13"]')
+
+    expect(days('single')).toEqual(['2027-01-13'])
+    expect(say()).toBe('Letzten Tag wählen (Esc: nur ab 13.01.2027)')
+    expect(app.$('.pick.trp')).not.toBeNull()
+
+    await app.click('.trp .hc[data-date="2027-02-02"]')
+
+    expect(app.$('.pick.trp')).toBeNull()
+    expect(app.text('.trng .day[data-range="from"]')).toBe('13.01.2027')
+    expect(app.text('.trng .day[data-range="to"]')).toBe('02.02.2027')
+    expect(titles()).toEqual(['Muster bestellen', 'Wochenbericht'])
+    expect(app.text('.tbar.flt .txt')).toBe(
+      'Gefiltert: 2 von 5 Zeilen · Fällig ab 13.01.2027 bis 02.02.2027',
+    )
+    expect(app.taskView().side).toMatchObject({ from: '2027-01-13', to: '2027-02-02' })
+  })
+
+  it('färbt den Zeitraum unter dem Zeiger als Vorschau ein', async () => {
+    await open()
+    await app.click('.trng .day[data-range="from"]')
+    await app.click('.trp .hc[data-date="2027-01-13"]')
+
+    app
+      .$('.trp .hc[data-date="2027-01-16"]')
+      ?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+    await app.settled()
+
+    expect(days('start')).toEqual(['2027-01-13'])
+    expect(days('in')).toEqual(['2027-01-14', '2027-01-15'])
+    expect(days('end')).toEqual(['2027-01-16'])
+  })
+
+  it('beginnt neu, wenn der zweite Klick vor dem Anfang liegt', async () => {
+    await open()
+    await app.click('.trng .day[data-range="from"]')
+    await app.click('.trp .hc[data-date="2027-01-20"]')
+
+    await app.click('.trp .hc[data-date="2027-01-14"]')
+
+    expect(app.$('.pick.trp')).not.toBeNull()
+    expect(days('single')).toEqual(['2027-01-14'])
+  })
+
+  it('zeigt den gewählten Zeitraum beim erneuten Öffnen und beginnt mit dem nächsten Klick neu', async () => {
+    await open(withView({ side: { ...startView().side, from: '2027-01-13', to: '2027-01-15' } }))
+
+    await app.click('.trng .day[data-range="from"]')
+
+    expect(days('start')).toEqual(['2027-01-13'])
+    expect(days('in')).toEqual(['2027-01-14'])
+    expect(days('end')).toEqual(['2027-01-15'])
+    expect(say()).toBe('13.01.2027 bis 15.01.2027')
+
+    await app.click('.trp .hc[data-date="2027-01-21"]')
+
+    expect(days('single')).toEqual(['2027-01-21'])
+    expect(app.$('.pick.trp')).not.toBeNull()
+  })
+
+  it('gilt nach nur einem Klick und Esc als «ab …»', async () => {
+    await open()
+    await app.click('.trng .day[data-range="from"]')
+    await app.click('.trp .hc[data-date="2027-01-13"]')
+
+    await press('Escape', app.$('.pick.trp'))
+
+    expect(app.$('.pick.trp')).toBeNull()
+    expect(app.text('.trng .day[data-range="from"]')).toBe('13.01.2027')
+    expect(app.text('.trng .day[data-range="to"]')).toBe('beliebig')
+    expect(titles()).toEqual(['Muster bestellen', 'Wochenbericht'])
+  })
+
+  it('leert den Zeitraum mit «Zurücksetzen» und bleibt offen', async () => {
+    await open(withView({ side: { ...startView().side, from: '2027-01-13', to: '2027-01-15' } }))
+    await app.click('.trng .day[data-range="from"]')
+
+    await app.click('.trp [data-pick="reset"]')
+
+    expect(app.$('.pick.trp')).not.toBeNull()
+    expect(app.$$('.trp .hc:is(.start, .in, .end, .single)')).toEqual([])
+    expect(app.taskView().side).toMatchObject({ from: '', to: '' })
+    expect(titles()).toHaveLength(5)
+  })
+
+  it('blättert mit den Pfeilen und springt zu heute', async () => {
+    await open()
+    await app.click('.trng .day[data-range="from"]')
+    const first = () => app.text('.trp .hmo h4')
+
+    await app.click('.trp [data-nav="forward"]')
+    expect(first()).toBe('Februar 2027')
+    await app.click('.trp [data-nav="back"]')
+    await app.click('.trp [data-nav="back"]')
+    expect(first()).toBe('Dezember 2026')
+    await app.click('.trp .nav-today')
+    expect(first()).toBe('Januar 2027')
+  })
+
+  it('zeigt im Overlay, an welchen Tagen offene Aufgaben fällig sind', async () => {
+    await open()
+    await app.click('.trng .day[data-range="from"]')
+
+    expect(app.text('.trp .hc[data-date="2027-01-12"] span')).toBe('1')
+    expect(app.$('.trp .hc[data-date="2027-01-12"]')?.getAttribute('title')).toBe(
+      '1 Aufgabe fällig',
+    )
+    expect(app.text('.trp .hc[data-date="2027-01-13"] span')).toBe('')
+  })
+
+  it('leert Anfang oder Ende einzeln', async () => {
+    await open(withView({ side: { ...startView().side, from: '2027-01-13', to: '2027-01-15' } }))
+
+    await app.click('.trng [data-clear="from"]')
+
+    expect(app.text('.trng .day[data-range="from"]')).toBe('beliebig')
+    expect(app.taskView().side).toMatchObject({ from: '', to: '2027-01-15' })
+    expect(app.$('.trng [data-clear="from"]')).toBeNull()
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: Suchen, Filtern, Sortieren, Gruppieren', () => {
+  it('sucht unscharf über die sichtbaren Spalten und hebt die Treffer hervor', async () => {
+    await open(flat())
+
+    await type('.tsearch', 'mustr')
+
+    expect(titles()).toEqual(['Muster bestellen', 'Rückruf Muster'])
+    expect(row('muster')?.querySelector('td[data-col="title"] mark')?.textContent).toBe('Must')
+    expect(app.text('.tbar.flt .txt')).toBe('Gefiltert: 2 von 6 Zeilen · Suche «mustr»')
+    expect(app.taskView().search).toBe('mustr')
+  })
+
+  it('filtert je Spalte in der Filterzeile', async () => {
+    await open(flat())
+
+    await type('.tfl input[data-filter="calendar"]', 'priv')
+
+    expect(titles()).toEqual(['Muster bestellen'])
+    expect(app.$('.tfl input[data-filter="calendar"]')?.getAttribute('aria-label')).toBe(
+      'Filter Kalender',
+    )
+    expect(app.text('.tbar.flt .txt')).toBe('Gefiltert: 1 von 6 Zeilen · Kalender «priv»')
+  })
+
+  it('sortiert mit einem Klick auf den Spaltenkopf: auf, ab, aus', async () => {
+    await open(flat())
+    const head = () => app.$<HTMLElement>('th[data-col="title"]')
+
+    await app.click('th[data-col="title"] .st')
+    expect(titles()[0]).toBe('Belege sortieren')
+    expect(head()?.getAttribute('aria-sort')).toBe('ascending')
+
+    await app.click('th[data-col="title"] .st')
+    expect(titles()[0]).toBe('Wochenbericht')
+    expect(head()?.getAttribute('aria-sort')).toBe('descending')
+
+    await app.click('th[data-col="title"] .st')
+    expect(head()?.getAttribute('aria-sort')).toBeNull()
+    expect(app.taskView().sort).toEqual([])
+  })
+
+  it('nimmt mit Umschalt eine weitere Spalte zur Sortierung', async () => {
+    await open(flat())
+
+    await app.click('th[data-col="calendar"] .st')
+    app
+      .$('th[data-col="title"] .st')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await app.settled()
+
+    expect(app.taskView().sort).toEqual([
+      { id: 'calendar', desc: false },
+      { id: 'title', desc: false },
+    ])
+    expect(app.text('th[data-col="title"] .ar')).toBe('▲2')
+    expect(titles().at(-1)).toBe('Muster bestellen')
+  })
+
+  it('gruppiert über das Spaltenmenü und zeigt die Gruppierung als Marke', async () => {
+    await open(flat())
+
+    await app.click('th[data-col="calendar"] .cm')
+    expect(menu()).toEqual([
+      'Aufsteigend sortieren',
+      'Absteigend sortieren',
+      'Gruppieren nach Kalender',
+      'Spalte ausblenden',
+      'Standardbreite',
+      'Spalten Anzeige anpassen …',
+    ])
+    await app.click('.tmenu [data-cmd="group"]')
+
+    expect(groups()).toEqual(['Kalender: Arbeit', 'Kalender: Privat'])
+    expect(app.$$('.tbar.grp .tchip').map((chip) => chip.textContent)).toEqual(['Kalender'])
+    expect(app.text('.ttable tr.tgrp .n')).toBe('5')
+
+    await app.click('.tbar.grp .tchip button')
+
+    expect(groups()).toEqual([])
+    expect(app.$('.tbar.grp')).toBeNull()
+  })
+
+  it('klappt eine Gruppe zu und alle auf einmal', async () => {
+    await open()
+
+    await app.click('.ttable tr.tgrp[data-path="due:today"] button')
+    expect(titles()).not.toContain('Offerte Beispiel AG senden')
+    expect(
+      app.$('.ttable tr.tgrp[data-path="due:today"] button')?.getAttribute('aria-expanded'),
+    ).toBe('false')
+
+    await app.click('.tbar.grp [data-act="collapse-all"]')
+    expect(titles()).toEqual([])
+    expect(groups()).toHaveLength(4)
+
+    await app.click('.tbar.grp [data-act="expand-all"]')
+    expect(titles()).toHaveLength(5)
+  })
+
+  it('blendet eine Spalte über ihr Menü aus', async () => {
+    await open()
+
+    await app.click('th[data-col="percent"] .cm')
+    await app.click('.tmenu [data-cmd="hide"]')
+
+    expect(app.$('th[data-col="percent"]')).toBeNull()
+    expect(app.taskView().columns.find((column) => column.id === 'percent')?.visible).toBe(false)
+  })
+
+  it('schliesst das Menü mit Escape und gibt den Fokus zurück', async () => {
+    await open()
+    await app.click('th[data-col="due"] .cm')
+
+    await press('Escape')
+
+    expect(app.$('.tmenu')).toBeNull()
+    expect(document.activeElement).toBe(app.$('th[data-col="due"] .cm'))
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: Tabellen-Menü und Spalten', () => {
+  it('bietet im Zahnrad Ansicht, Spalten, Zurücksetzen und Aktualisieren', async () => {
+    await open()
+
+    await app.click('.tb [data-act="table-menu"]')
+
+    expect(menu()).toEqual([
+      'Einfache Ansicht',
+      'Volle Ansicht',
+      'Spalten Anzeige anpassen …',
+      'Ansicht zurücksetzen',
+      'Nur Filter zurücksetzen',
+      'Nur Gruppierung und Sortierung zurücksetzen',
+      'Aktualisieren',
+      'Einstellungen …',
+    ])
+    expect(app.$('.tmenu [data-cmd="full"]')?.getAttribute('aria-checked')).toBe('true')
+    expect(app.$<HTMLButtonElement>('.tmenu [data-cmd="reset-filters"]')?.disabled).toBe(true)
+    expect(app.$<HTMLButtonElement>('.tmenu [data-cmd="reset-order"]')?.disabled).toBe(false)
+  })
+
+  it('zeigt in der einfachen Ansicht weder Filterzeile noch Gruppen', async () => {
+    await open()
+
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="simple"]')
+
+    expect(app.$('.ttable tr.tfl')).toBeNull()
+    expect(groups()).toEqual([])
+    expect(app.$('.tbar.grp')).toBeNull()
+    expect(titles()).toHaveLength(5)
+    expect(app.taskView().mode).toBe('simple')
+  })
+
+  it('setzt Gruppierung und Sortierung zurück', async () => {
+    await open()
+
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="reset-order"]')
+
+    expect(groups()).toEqual([])
+    expect(app.taskView()).toMatchObject({ sort: [], group: [] })
+  })
+
+  it('liest die Aufgaben mit «Aktualisieren» neu', async () => {
+    await open()
+    const before = app.source.callsOf('getTaskRows').length
+
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="refresh"]')
+
+    expect(app.source.callsOf('getTaskRows').length).toBe(before + 1)
+    expect(app.text('.toast .msg')).toBe('Aufgaben neu gelesen.')
+  })
+
+  it('öffnet über «Einstellungen …» den Dialog der Einstellungen', async () => {
+    await open()
+
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="settings"]')
+
+    expect(app.$('.dlg.setd')).not.toBeNull()
+  })
+
+  it('blendet im Dialog «Spalten Anzeige anpassen» Spalten ein und verschiebt sie', async () => {
+    await open()
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="columns"]')
+    const shown = () =>
+      app.$$('.ttable thead tr:first-child th[data-col]').map((th) => th.dataset.col)
+
+    expect(app.text('.dlg.tcols h2')).toBe('Spalten Anzeige anpassen')
+    expect(app.$$('.dlg.tcols li label').map((line) => line.textContent)).toEqual([
+      'Aufgabe',
+      'Fällig',
+      'Kalender',
+      'Status',
+      '% erledigt',
+      'Wiederholung',
+      'Wartet auf',
+      'Aus Mail',
+      'Erinnerung',
+      'Erledigt am',
+      'Geändert',
+    ])
+
+    await app.click('.dlg.tcols li[data-col="mail"] input')
+    expect(shown()).toContain('mail')
+
+    await app.click('.dlg.tcols li[data-col="due"] [data-move="up"]')
+    expect(shown().slice(0, 2)).toEqual(['due', 'title'])
+    expect(
+      app.$<HTMLButtonElement>('.dlg.tcols li[data-col="due"] [data-move="up"]')?.disabled,
+    ).toBe(true)
+
+    await app.click('.dlg.tcols [data-act="close"]')
+    expect(app.$('.dlg.tcols')).toBeNull()
+    expect(
+      app
+        .taskView()
+        .columns.slice(0, 2)
+        .map((column) => column.id),
+    ).toEqual(['due', 'title'])
+  })
+
+  it('stellt mit Doppelklick auf den Griff die Standardbreite wieder her', async () => {
+    const start = startView()
+    await open(
+      withView({
+        columns: start.columns.map((column) =>
+          column.id === 'title' ? { ...column, width: 400 } : column,
+        ),
+      }),
+    )
+    const width = () => app.$<HTMLElement>('.ttable col[data-col="title"]')?.style.width
+
+    expect(width()).toBe('400px')
+    app.$('th[data-col="title"] .trz')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await app.settled()
+
+    expect(width()).toBe('234px')
+    expect(app.taskView().columns[0]?.width).toBeNull()
+  })
+
+  it('ändert die Breite beim Ziehen am Griff', async () => {
+    await open()
+    const grip = app.$<HTMLElement>('th[data-col="due"] .trz') as HTMLElement
+    const point = (kind: string, x: number) =>
+      grip.dispatchEvent(
+        new PointerEvent(kind, { bubbles: true, clientX: x, pointerId: 1, button: 0 }),
+      )
+
+    point('pointerdown', 500)
+    point('pointermove', 560)
+    point('pointerup', 560)
+    await app.settled()
+
+    expect(app.$<HTMLElement>('.ttable col[data-col="due"]')?.style.width).toBe('219px')
+    expect(app.taskView().columns.find((column) => column.id === 'due')?.width).toBe(219)
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: mit Aufgaben arbeiten', () => {
+  it('hakt eine Aufgabe über den runden Haken ab und bietet «Rückgängig»', async () => {
+    await open()
+
+    await app.click('.ttable tr.trow[data-id="belege"] .tbox')
+
+    expect(app.source.callsOf('modifyItem').at(-1)?.[1]).toMatchObject({ isCompleted: true })
+    expect(titles()).not.toContain('Belege sortieren')
+    expect(app.text('.toast .msg')).toBe('Erledigt: Belege sortieren')
+    expect(app.text('.tside .tview[data-view="done"] .n')).toBe('2')
+  })
+
+  it('öffnet eine erledigte Aufgabe wieder', async () => {
+    await open()
+    await app.click('.tside .tview[data-view="done"]')
+
+    expect(app.$('.ttable tr.trow.done .tbox')?.getAttribute('aria-checked')).toBe('true')
+    await app.click('.ttable tr.trow[data-id="rueckruf"] .tbox')
+
+    expect(app.source.callsOf('modifyItem').at(-1)?.[1]).toMatchObject({ isCompleted: false })
+    expect(titles()).toEqual([])
+  })
+
+  it('rückt eine Serie nach dem Abhaken auf die nächste Fälligkeit und meldet es', async () => {
+    await open(flat())
+
+    await app.click('.ttable tr.trow[data-id="serie"] .tbox')
+    await app.settled()
+
+    const [ref, changes, options] = app.source.callsOf('modifyItem').at(-1) ?? []
+    expect(ref).toMatchObject({ id: 'serie', recurrenceId: '2027-01-15' })
+    expect(changes).toMatchObject({ isCompleted: true })
+    expect(options).toMatchObject({ scope: 'this' })
+    expect(cell('serie', 'due')).toBe('Fr. 22.01.2027')
+    expect(app.text('.toast .msg')).toBe(
+      '«Wochenbericht» erledigt · nächste Fälligkeit Fr. 22.01.2027',
+    )
+
+    await app.click('.toast [data-act="undo"]')
+    await app.settled()
+
+    expect(cell('serie', 'due')).toBe('Fr. 15.01.2027')
+  })
+
+  it('öffnet die Aufgabe mit einem Klick im seitlichen Feld', async () => {
+    await open()
+
+    await app.click('.ttable tr.trow[data-id="muster"] td[data-col="title"]')
+
+    expect(app.$<HTMLInputElement>('.panel input.ttl')?.value).toBe('Muster bestellen')
+    expect(row('muster')?.classList.contains('open')).toBe(true)
+  })
+
+  it('öffnet mit «Neue Aufgabe» das Feld für eine neue Aufgabe', async () => {
+    await open()
+
+    await app.click('.tb [data-act="new-task"]')
+    await type('.panel input.ttl', 'Probe anlegen')
+    await app.click('.panel [data-act="save"]')
+
+    expect(app.source.callsOf('addItem').at(-1)?.[0]).toMatchObject({
+      type: 'task',
+      title: 'Probe anlegen',
+    })
+    expect(titles()).toContain('Probe anlegen')
+  })
+
+  it('wählt mit Strg+Klick mehrere Aufgaben und erledigt sie zusammen', async () => {
+    await open()
+    const pick = async (id: string) => {
+      row(id)
+        ?.querySelector('td[data-col="title"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+      await app.settled()
+    }
+
+    await pick('belege')
+    await pick('bericht')
+
+    expect(app.$('.panel')).toBeNull()
+    expect(app.$$('.ttable tr.trow.sel').map((line) => line.dataset.id)).toEqual([
+      'belege',
+      'bericht',
+    ])
+    expect(app.text('.tbulk .cnt')).toBe('2 ausgewählt')
+
+    await app.click('.tbulk [data-act="bulk-done"]')
+
+    expect(titles()).not.toContain('Belege sortieren')
+    expect(titles()).not.toContain('Bericht lesen')
+    expect(app.text('.toast .msg')).toBe('2 Aufgaben erledigt.')
+    expect(app.$('.tbulk')).toBeNull()
+
+    await app.click('.toast [data-act="undo"]')
+    await app.settled()
+
+    expect(titles()).toContain('Belege sortieren')
+    expect(titles()).toContain('Bericht lesen')
+  })
+
+  it('hebt die Auswahl wieder auf', async () => {
+    await open()
+    row('belege')
+      ?.querySelector('td[data-col="title"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+    await app.settled()
+
+    await app.click('.tbulk [data-act="bulk-clear"]')
+
+    expect(app.$('.tbulk')).toBeNull()
+    expect(app.$$('.ttable tr.trow.sel')).toEqual([])
+  })
+
+  it('zeigt die offene Aufgabe auf Wunsch im Kalender', async () => {
+    await open()
+    expect(app.$('.tfoot [data-act="show-in-calendar"]')).toBeNull()
+
+    await app.click('.ttable tr.trow[data-id="muster"] td[data-col="title"]')
+    await app.click('.tfoot [data-act="show-in-calendar"]')
+
+    expect(app.calendarShown.map((shown) => shown.id)).toEqual(['muster'])
+  })
+
+  it('öffnet mit einem Rechtsklick das Menü des Eintrags', async () => {
+    await open()
+
+    row('belege')
+      ?.querySelector('td[data-col="title"]')
+      ?.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 300,
+          clientY: 200,
+        }),
+      )
+    await app.settled()
+
+    expect(app.$('.ctx[role="menu"] [data-cmd="toggle"]')).not.toBeNull()
+  })
+})
+
+describe('Tab «Linus-Aufgaben»: gemerkte Ansicht und Störungen', () => {
+  it('beginnt mit der gemerkten Ansicht', async () => {
+    const start = startView()
+    await open(
+      withView({
+        mode: 'simple',
+        search: 'bericht',
+        sort: [{ id: 'title', desc: true }],
+        side: { ...start.side, view: 'all' },
+        sideOpen: false,
+      }),
+    )
+
+    expect(app.$('.tside')).toBeNull()
+    expect(app.$<HTMLInputElement>('.tsearch')?.value).toBe('bericht')
+    expect(titles()).toEqual(['Wochenbericht', 'Bericht lesen'])
+    expect(app.text('.tb .vw')).toBe('Alle Aufgaben')
+  })
+
+  it('zeigt Aufgaben abgeschalteter Kalender nicht zur Wahl', async () => {
+    await open({
+      calendars: [calendar(), calendar({ id: 'home', name: 'Privat', supportsTasks: false })],
+    })
+
+    expect(app.$$('.tside .tchk[data-calendar]').map((line) => line.textContent)).toEqual([
+      'Arbeit',
+    ])
+  })
+
+  it('sagt, wenn sich die Aufgaben eines Kalenders nicht lesen liessen', async () => {
+    await open()
+    const read = app.source.getTaskRows
+    app.source.getTaskRows = async () =>
+      (await read()).map((entry) =>
+        entry.calendarId === 'home'
+          ? { ...entry, items: [], error: 'Server nicht erreichbar' }
+          : entry,
+      )
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="refresh"]')
+
+    expect(app.text('.tbar.err')).toBe('Die Aufgaben liessen sich nicht lesen. (Privat)')
+    expect(titles()).not.toContain('Muster bestellen')
+  })
+})

@@ -1,0 +1,740 @@
+/* Aussehen des Tabs «Linus-Aufgaben». Farben und Knöpfe kommen aus calendar.css; alles hier
+   gilt nur unter .tka, damit sich die kurzen Namen nicht mit dem Kalender-Tab beissen. */
+.tka .tb .ttl {
+  margin: 0 0 0 4px;
+  font-size: 15px;
+}
+
+.tka .tb .vw {
+  color: var(--muted);
+  margin-right: 8px;
+}
+
+.tka .tsearch {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 9px;
+  width: 230px;
+  font: inherit;
+}
+
+.tka .tsearch:focus,
+.tka .tfl input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tka .ib[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* Seitenleiste: Ansichten und Filter */
+.tside {
+  width: 236px;
+  flex: none;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 10px 6px 16px;
+}
+
+.tside h2 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 8px 4px;
+  font-weight: 600;
+}
+
+.tside h2:first-child {
+  margin-top: 2px;
+}
+
+.tview {
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  gap: 7px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.tview:hover {
+  background: var(--hover);
+}
+
+.tview[aria-pressed="true"] {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.tview .n {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tview .n.bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.tview[aria-pressed="true"] .n.bad {
+  color: var(--danger-on-soft);
+}
+
+.tview svg.i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+
+.tchk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tchk:hover {
+  background: var(--hover);
+}
+
+.tchk input {
+  margin: 0;
+  flex: none;
+}
+
+.tchk span.nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tdot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* «Fällig im Zeitraum»: zwei Knöpfe, die das Overlay öffnen */
+.trng {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 8px;
+  padding: 2px 8px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.trng .day {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  border-radius: 6px;
+  padding: 3px 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.trng .day:hover {
+  border-color: var(--accent);
+}
+
+.trng .day.none {
+  color: var(--muted);
+}
+
+.trng .day svg.i {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.trng .ib {
+  padding: 2px;
+}
+
+.trng .ib svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+/* Tabelle mit ihren Leisten */
+.tcontent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--line-soft);
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.tbar.flt {
+  background: var(--ok-soft);
+}
+
+.tbar.err {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  border-bottom-color: var(--warn-line);
+}
+
+.tbar .ib {
+  margin-left: auto;
+  padding: 2px;
+}
+
+.tbar .ib svg.i,
+.tchip svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.tchip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 4px 2px 10px;
+}
+
+.tchip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  display: inline-flex;
+}
+
+.tchip button:hover {
+  background: var(--hover);
+}
+
+.tlink {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.tlink:hover {
+  text-decoration: underline;
+}
+
+.tscroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+
+.ttable {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  min-width: 100%;
+}
+
+.ttable thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+
+.ttable thead th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 0;
+  white-space: nowrap;
+  position: relative;
+  background: var(--surface);
+}
+
+.ttable thead tr:last-child th {
+  border-bottom: 1px solid var(--line);
+}
+
+.ttable .th {
+  display: flex;
+  align-items: center;
+}
+
+.ttable .th .st {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  padding: 6px 2px 6px 10px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--muted);
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+}
+
+.ttable .th .st .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ttable .th .st:hover,
+.ttable th[aria-sort] .st {
+  color: var(--text);
+}
+
+.ttable .th .ar {
+  color: var(--accent);
+  font-size: 11px;
+  flex: none;
+}
+
+.ttable .th .cm {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 3px;
+  border-radius: 4px;
+  color: var(--muted);
+  flex: none;
+  margin-right: 6px;
+  font: inherit;
+  line-height: 1;
+}
+
+.ttable .th .cm:hover,
+.ttable .th .cm[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ttable th.num .th .st {
+  justify-content: flex-end;
+}
+
+.ttable .trz {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -3px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 1;
+  touch-action: none;
+}
+
+.ttable .trz::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--line);
+}
+
+.ttable .trz:hover::after,
+.ttable .trz.on::after {
+  width: 3px;
+  left: 2px;
+  background: var(--accent);
+}
+
+.ttable .tfl th {
+  padding: 0 4px 5px 6px;
+}
+
+.ttable .tfl input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.ttable tbody td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* Füllspalte: Ihr Innenabstand soll kein Querrollen auslösen */
+.ttable tbody tr.trow td:last-child,
+.ttable thead td {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.ttable tbody tr.trow {
+  cursor: pointer;
+}
+
+.ttable tbody tr.trow:hover td {
+  background: var(--panel);
+}
+
+.ttable tbody tr.trow.sel td {
+  background: var(--accent-soft);
+}
+
+.ttable tbody tr.trow.open td {
+  box-shadow:
+    inset 0 1px 0 var(--accent),
+    inset 0 -1px 0 var(--accent);
+}
+
+.ttable td.c0,
+.ttable th.c0 {
+  padding: 0 0 0 10px;
+  text-overflow: clip;
+}
+
+.ttable td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ttable td .tdot {
+  margin-right: 7px;
+}
+
+.tbox {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: transparent;
+}
+
+.tbox svg.i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.tbox:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tbox[aria-checked="true"] {
+  background: var(--success);
+  border-color: var(--success);
+  color: var(--surface);
+}
+
+.tbox:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ttable tr.done .title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.ttable td.late {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.ttable tr.sel td.late {
+  color: var(--danger-on-soft);
+}
+
+.tpc {
+  display: inline-block;
+  width: 44px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-soft);
+  margin-right: 8px;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.tpc i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.ttable .rep {
+  color: var(--muted);
+  margin-right: 5px;
+  display: inline-flex;
+  vertical-align: -2px;
+}
+
+.ttable .rep svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.tka mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ttable tr.tgrp td {
+  background: var(--panel);
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line);
+}
+
+.ttable tr.tgrp td button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ttable tr.tgrp .tw {
+  display: inline-block;
+  width: 16px;
+  color: var(--muted);
+}
+
+.ttable tr.tgrp .n {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.ttable tr.tgrp.bad .k {
+  color: var(--danger);
+}
+
+.tempty {
+  padding: 40px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.tfoot {
+  display: flex;
+  gap: 14px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+  flex: none;
+}
+
+.tfoot .bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.tbulk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--accent-soft);
+  flex: none;
+}
+
+/* Tabellen- und Spaltenmenü: Zeilen mit Häkchen, auch gesperrte */
+.tmenu {
+  min-width: 210px;
+}
+
+.tmenu button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+  background: transparent;
+}
+
+.tmenu .ck {
+  width: 16px;
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+  display: inline-flex;
+}
+
+.tmenu .ck svg.i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+
+/* Dialog «Spalten Anzeige anpassen» */
+.dlg.tcols {
+  width: min(400px, 94vw);
+}
+
+.dlg.tcols ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.dlg.tcols li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.dlg.tcols li.drag {
+  box-shadow: var(--shadow);
+  position: relative;
+  z-index: 1;
+}
+
+.dlg.tcols li label {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  padding: 3px 0;
+}
+
+.dlg.tcols .grip {
+  cursor: grab;
+  color: var(--muted);
+  padding: 2px 4px;
+  touch-action: none;
+  user-select: none;
+}
+
+.dlg.tcols .ib:disabled {
+  opacity: 0.3;
+}
+
+/* Overlay «Fällig im Zeitraum»: Monate wie im Overlay «Wann?», der Zeitraum eingefärbt */
+.pick.trp {
+  height: auto;
+  max-height: 90vh;
+}
+
+.pick.trp .pkb {
+  overflow: auto;
+}
+
+.trp .hc.in {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  border-radius: 0;
+}
+
+.trp .hc.start,
+.trp .hc.end,
+.trp .hc.single {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.trp .hc.start {
+  border-radius: 6px 0 0 6px;
+}
+
+.trp .hc.end {
+  border-radius: 0 6px 6px 0;
+}
+
+.trp .hc.t:is(.start, .end, .single) b {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+.trp .pkf .say {
+  color: var(--muted);
+}
+
+/* Unter 1180 Pixeln legt sich das seitliche Feld über die Tabelle (wie im Kalender-Tab); unter
+   900 auch die Seitenleiste */
+@media (max-width: 899px) {
+  .tside {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    box-shadow: var(--shadow);
+  }
+
+  .tka .tsearch {
+    width: 150px;
+  }
+}

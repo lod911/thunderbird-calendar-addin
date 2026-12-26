@@ -59,6 +59,15 @@
         "events": ["startup"],
         "paths": [["mailTools"]]
       }
+    },
+    "spaceButtons": {
+      "schema": "experiment/space-buttons.json",
+      "parent": {
+        "scopes": ["addon_parent"],
+        "script": "experiment/space-buttons.js",
+        "events": ["startup"],
+        "paths": [["spaceButtons"]]
+      }
     }
   },
   "content_security_policy": {

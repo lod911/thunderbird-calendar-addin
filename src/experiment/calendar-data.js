@@ -281,6 +281,37 @@ async function readItems(calendar, filter, start, end, keep = null) {
   return items.map(describeItem)
 }
 
+/** So viele abgehakte Vorkommen hintereinander werden höchstens übersprungen */
+const SERIES_STEPS = 500
+
+/**
+ * Die Zeile einer Serie von Aufgaben im Tab «Linus-Aufgaben»: das Vorkommen nach dem zuletzt
+ * abgehakten, ohne Abgehaktes das erste. Gibt es danach keines mehr, das zuletzt abgehakte.
+ * Eine einzelne Aufgabe ist ihre eigene Zeile.
+ */
+function seriesRow(parent) {
+  const info = parent.recurrenceInfo
+  if (!info || parent.isCompleted) return parent
+  let lastDone = null
+  for (const id of info.getExceptionIds()) {
+    const exception = info.getExceptionFor(id)
+    if (!exception?.isCompleted) continue
+    if (!lastDone || id.compare(lastDone.recurrenceId) > 0) lastDone = exception
+  }
+  let from = lastDone?.recurrenceId
+  if (!from) {
+    // Knapp vor dem Beginn: Das erste Vorkommen ist das nächste danach
+    from = parent.recurrenceStartDate.clone()
+    if (from.isDate) from.day -= 1
+    else from.second -= 1
+  }
+  let next = info.getNextOccurrence(from)
+  for (let step = 0; next?.isCompleted && step < SERIES_STEPS; step += 1) {
+    next = info.getNextOccurrence(next.recurrenceId)
+  }
+  return next ?? lastDone ?? parent
+}
+
 /**
  * Fehler beim Schreiben. Die Meldung beginnt mit einem festen Kennwort, aus dem
  * src/platform/calendar-data.ts den Text für den User macht.
@@ -1328,6 +1359,24 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
           Boolean(task.completedDate) &&
           cal.dtz.dateTimeToJsDate(task.completedDate).getTime() >= sinceMs
         return readAllCalendars((calendar) => readItems(calendar, filter, null, null, isDoneSince))
+      },
+
+      /**
+       * Alle Aufgaben, offene und erledigte, gleich wann sie fällig sind; eine Serie als eine
+       * Zeile mit ihrem nächsten offenen Vorkommen (Tab «Linus-Aufgaben»)
+       */
+      getTaskRows: () => {
+        const filter =
+          Ci.calICalendar.ITEM_FILTER_TYPE_TODO | Ci.calICalendar.ITEM_FILTER_COMPLETED_ALL
+        return readAllCalendars(async (calendar) => {
+          const rows = []
+          for await (const chunk of cal.iterate.streamValues(
+            calendar.getItems(filter, 0, null, null),
+          )) {
+            rows.push(...chunk.map((task) => describeItem(seriesRow(task))))
+          }
+          return rows
+        })
       },
 
       addItem,

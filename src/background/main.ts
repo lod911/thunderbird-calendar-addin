@@ -24,7 +24,7 @@ import {
 import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
-import { ensureCalendarSpace, type SpacesApi } from './calendar-space'
+import { ensureCalendarSpace, ensureTasksSpace, type SpacesApi } from './calendar-space'
 import {
   type CommandsApi,
   type CommandTab,
@@ -69,6 +69,8 @@ interface MenuEvent<Info> {
 /** Was die Typen des Pakets noch nicht oder anders kennen */
 interface BackgroundApi {
   spaces: SpacesApi
+  /** Experiment: die eigenen Knöpfe der Bereichsleiste direkt unter «Mail» */
+  spaceButtons: { arrange(): Promise<void> }
   menus: MenusApi &
     QuickMenuApi['menus'] & {
       onClicked: MenuEvent<MenuInfo & { menuItemId: string | number }>
@@ -101,12 +103,35 @@ interface BackgroundApi {
     }
   }
 }
-const { spaces, menus, messageDisplay, mailTabs, commands, messages, scripting, storage, compose } =
-  messenger as unknown as BackgroundApi
+const {
+  spaces,
+  spaceButtons,
+  menus,
+  messageDisplay,
+  mailTabs,
+  commands,
+  messages,
+  scripting,
+  storage,
+  compose,
+} = messenger as unknown as BackgroundApi
 
 let calendarSpace: Promise<number> | undefined
+let tasksSpace: Promise<number> | undefined
+/** Beide Knöpfe der Bereichsleiste; die Antwort ist die Nummer des Kalender-Bereichs */
 const ensureSpace = () => {
+  // Der Reihe nach: So setzt Thunderbird «Linus-Kalender» vor «Linus-Aufgaben» ein
   calendarSpace ??= ensureCalendarSpace(spaces, getMessage('extensionName'))
+  tasksSpace ??= calendarSpace
+    .then(() => ensureTasksSpace(spaces, getMessage('tasksName')))
+    .then(async (id) => {
+      // Direkt unter «Mail»; das Experiment ordnet auch von selbst, sobald ein Knopf erscheint
+      await spaceButtons.arrange()
+      return id
+    })
+  tasksSpace.catch((error: unknown) => {
+    console.error('[Linus-Kalender] Knopf «Linus-Aufgaben» nicht eingerichtet', error)
+  })
   return calendarSpace
 }
 

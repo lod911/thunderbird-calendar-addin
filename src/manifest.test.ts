@@ -69,7 +69,7 @@ describe('manifest.json', () => {
     })
   })
 
-  it('bringt drei Experimente mit: Zugriff auf den Kalender, Übernahme des alten, Befehle an der Mail', () => {
+  it('bringt vier Experimente mit: Kalender, Übernahme des alten, Befehle an der Mail, Bereichsleiste', () => {
     expect(manifest.experiment_apis).toEqual({
       calendarData: {
         schema: 'experiment/calendar-data.json',
@@ -95,6 +95,16 @@ describe('manifest.json', () => {
           // Setzt die Menüs zuoberst ins Rechtsklick-Menü, noch vor dem Hintergrundskript (K8.7)
           events: ['startup'],
           paths: [['mailTools']],
+        },
+      },
+      spaceButtons: {
+        schema: 'experiment/space-buttons.json',
+        parent: {
+          scopes: ['addon_parent'],
+          script: 'experiment/space-buttons.js',
+          // Die eigenen Knöpfe stehen direkt unter «Mail», sobald Thunderbird sie einsetzt
+          events: ['startup'],
+          paths: [['spaceButtons']],
         },
       },
     })

@@ -1,0 +1,7 @@
+[
+  {
+    "namespace": "spaceButtons",
+    "description": "Die eigenen Knöpfe in Thunderbirds Bereichsleiste direkt unter «Mail»",
+    "functions": [{ "name": "arrange", "type": "function", "async": true, "parameters": [] }]
+  }
+]

@@ -10,6 +10,8 @@ export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 
 const SPACE_BUTTON = 'calendar-addin_lod911-spacesButton-linus_kalender'
 const CALENDAR_PAGE = '/calendar/calendar.html'
+const TASKS_BUTTON = 'calendar-addin_lod911-spacesButton-linus_aufgaben'
+const TASKS_PAGE = '/calendar/tasks.html'
 
 // Hilfen, die den Skripten im Innern von Thunderbird vorangestellt werden
 const PRELUDE = `
@@ -18,6 +20,7 @@ const PRELUDE = `
   const tabmail = () => mainWindow().document.getElementById('tabmail');
   const spaceButton = () => mainWindow().document.getElementById(${JSON.stringify(SPACE_BUTTON)});
   const isCalendarTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(CALENDAR_PAGE)}));
+  const isTasksTab = (tab) => Boolean(tab.browser?.currentURI?.spec.endsWith(${JSON.stringify(TASKS_PAGE)}));
   const popupWindow = (query) => [...Services.wm.getEnumerator('mail:extensionPopup')].find((win) =>
     win.document.querySelector('browser')?.currentURI?.spec.includes(${JSON.stringify(CALENDAR_PAGE)} + query));
   const mailWindow = () => popupWindow('?mail=');
@@ -295,6 +298,64 @@ export class CalendarClient {
   async closeCalendarTab(): Promise<void> {
     await this.chrome(
       `${PRELUDE} for (const tab of tabmail().tabInfo.filter(isCalendarTab)) tabmail().closeTab(tab);`,
+    )
+  }
+
+  /**
+   * Die Knöpfe der Bereichsleiste von «Mail» an abwärts und die Zeilen ihres Aufklappmenüs, in
+   * ihrer Reihenfolge; die eigenen gekürzt auf den Namen des Bereichs.
+   */
+  spaceOrder(which: 'first' | 'second' = 'first'): Promise<{ buttons: string[]; menu: string[] }> {
+    return this.chrome(
+      `${this.mainWindowScript(which)}
+       const doc = win.document;
+       const short = (id) => id.replace(/^calendar-addin_lod911-spacesButton-/, '').replace(/-menuitem$/, '');
+       const shown = (selector) => [...doc.querySelectorAll(selector)].map((element) => short(element.id));
+       return {
+         buttons: shown('#spacesToolbar .spaces-toolbar-button:not(#spacesToolbarAddonsOverflowButton)'),
+         menu: shown('#spacesButtonMenuPopup > menuitem'),
+       };`,
+    )
+  }
+
+  /** Klickt «Linus-Aufgaben» in der Bereichsleiste und wartet, bis die Seite des Tabs steht */
+  async openTasksTab(): Promise<void> {
+    await this.waitFor('Knopf «Linus-Aufgaben» in der Bereichsleiste', () =>
+      this.chrome<boolean>(
+        `${PRELUDE} const button = mainWindow().document.getElementById(${JSON.stringify(TASKS_BUTTON)});
+         button?.click(); return Boolean(button);`,
+      ),
+    )
+    await this.waitFor('Tab der Aufgaben geladen', async () =>
+      (await this.isTasksTabShown())
+        ? this.page<boolean>(
+            'return content.document.querySelector("main[data-area=tasks]") !== null',
+          )
+        : false,
+    )
+  }
+
+  isTasksTabShown(): Promise<boolean> {
+    return this.chrome(`${PRELUDE} return isTasksTab(tabmail().currentTabInfo);`)
+  }
+
+  /** Titel und Symbol in der Lasche des Tabs der Aufgaben; das Symbol als SVG-Text */
+  tasksTabLabel(): Promise<{ title: string; icon: string | null }> {
+    return this.waitFor('Lasche des Tabs der Aufgaben', () =>
+      this.chrome<{ title: string; icon: string | null } | null>(
+        `${PRELUDE} const tab = tabmail().tabInfo.find(isTasksTab);
+        const src = tab?.tabNode.querySelector('.tab-icon-image')?.src ?? '';
+        const start = 'data:image/svg+xml;base64,';
+        return src.startsWith(start)
+          ? { title: tab.title, icon: mainWindow().atob(src.slice(start.length)) }
+          : null;`,
+      ),
+    )
+  }
+
+  async closeTasksTab(): Promise<void> {
+    await this.chrome(
+      `${PRELUDE} for (const tab of tabmail().tabInfo.filter(isTasksTab)) tabmail().closeTab(tab);`,
     )
   }
 

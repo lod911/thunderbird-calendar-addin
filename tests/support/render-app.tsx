@@ -11,6 +11,7 @@ import type {
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
+import { TasksApp } from '../../src/calendar/tasks/TasksApp'
 import type { AssignRequest } from '../../src/core/assign/assign'
 import type { SetupCommand } from '../../src/core/calendar/setup-menu'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
@@ -28,6 +29,7 @@ import type { MailSettingSection } from '../../src/core/settings/mail-settings'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import type { TakeoverState } from '../../src/core/takeover/state'
+import { startView, type TaskView } from '../../src/core/tasks/task-view'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
 import { calendar } from './items'
@@ -57,6 +59,10 @@ export interface RenderedApp {
   setTakeover(state: TakeoverState | null): Promise<void>
   /** Was die Seite in Thunderbirds eigenen Fenstern einrichten wollte */
   setUps: SetupCommand[]
+  /** Im Tab der Aufgaben: die Ansicht, wie sie zuletzt gemerkt wurde */
+  taskView(): TaskView
+  /** Im Tab der Aufgaben: was «Im Kalender zeigen» dem Kalender-Tab geschickt hätte */
+  calendarShown: Item[]
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -85,6 +91,8 @@ export interface AppOptions {
   reminders?: Item[]
   /** Statt des Kalender-Tabs das niedrige Fenster mit einer Meldung des Hintergrunds */
   notice?: NoticeRequest
+  /** Statt des Kalender-Tabs der Tab der Aufgaben, mit der gemerkten Ansicht */
+  tasksTab?: { view?: TaskView }
   /** Ob die Übernahme gilt; `null`: Der Hintergrund hat noch nicht entschieden */
   takeover?: TakeoverState | null
   /** `false`: Die Seite kann Thunderbirds Fenster zum Einrichten nicht öffnen */
@@ -169,6 +177,7 @@ export async function renderApp({
   commandsFor,
   reminders: due,
   notice,
+  tasksTab,
   takeover = null,
   setUp: canSetUp = true,
   setUpError,
@@ -323,6 +332,8 @@ export async function renderApp({
   let findRequest: FindRequest | null = null
   let command: TabCommand | null = null
   let takeoverState = takeover
+  let taskView = tasksTab?.view ?? startView()
+  const calendarShown: Item[] = []
   function draw() {
     const shared = {
       store,
@@ -358,6 +369,15 @@ export async function renderApp({
           source={commandsFor.source}
           recents={commandsFor.recents ?? []}
         />
+      ) : tasksTab ? (
+        <TasksApp
+          {...shared}
+          view={tasksTab.view ?? startView()}
+          onViewChange={(next) => {
+            taskView = next
+          }}
+          showInCalendar={(entry) => void calendarShown.push(entry)}
+        />
       ) : (
         <CalendarApp {...shared} shown={shown} findRequest={findRequest} command={command} />
       ),
@@ -388,6 +408,8 @@ export async function renderApp({
     reminders,
     placeQueries,
     setUps,
+    taskView: () => taskView,
+    calendarShown,
     show: async (item, area = 'plan', isOpen = false) => {
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area, ...(isOpen && { isOpen }) }
       draw()
