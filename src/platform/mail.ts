@@ -8,7 +8,12 @@ import {
   assignText,
 } from '../core/assign/assign'
 import type { Item, ItemRef } from '../core/calendar/types'
-import { parseTabCommand, type TabCommand } from '../core/commands/request'
+import {
+  type MenuRequest,
+  parseMenuRequest,
+  parseTabCommand,
+  type TabCommand,
+} from '../core/commands/request'
 import { type FindRequest, parseFindRequest } from '../core/find-time/request'
 import { type ComposeBody, type MailTable, withTable } from '../core/find-time/table'
 import type { Translate } from '../core/format/format'
@@ -301,6 +306,18 @@ export const requestTabCommand = (
 /** Im Kalender-Tab: meldet jeden Befehl, den ein anderer Ort ausführen lässt */
 export const onTabCommand = (listener: (command: TabCommand) => void): (() => void) =>
   onRequest(COMMAND_KEY, parseTabCommand, listener)
+
+const TASKS_MENU_KEY = 'tasksMenu'
+
+/** Das Kürzel traf nicht die Seite: Der Tab «Linus-Aufgaben» soll sein Befehlsmenü öffnen */
+export async function requestTasksMenu(request: MenuRequest): Promise<void> {
+  await messenger.storage.local.set({ [TASKS_MENU_KEY]: request })
+  await openTasksTab()
+}
+
+/** Im Tab «Linus-Aufgaben»: meldet jeden Wunsch nach dem Befehlsmenü */
+export const onTasksMenu = (listener: (request: MenuRequest) => void): (() => void) =>
+  onRequest(TASKS_MENU_KEY, parseMenuRequest, listener)
 
 /** Aus dem Fenster bei der Mail: den Kalender-Tab nach vorn holen und den Eintrag zeigen */
 export function showInCalendar(item: Item, area: ShowArea = 'plan'): Promise<void> {

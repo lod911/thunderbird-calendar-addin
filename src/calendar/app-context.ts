@@ -5,7 +5,7 @@ import type { AssignRequest } from '../core/assign/assign'
 import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
-import type { MailAction } from '../core/commands/commands'
+import type { LinusTab, MailAction } from '../core/commands/commands'
 import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
@@ -122,6 +122,8 @@ export interface AppServices {
   takeover: TakeoverState | null
   /** Öffnet Thunderbirds eigenes Fenster zum Einrichten (V177); `null`: hier nicht möglich */
   setUp: ((command: SetupCommand) => Promise<number | null>) | null
+  /** Holt den Kalender-Tab oder den Tab «Linus-Aufgaben» nach vorn; `null`: hier nicht möglich */
+  openTab: ((tab: LinusTab) => void) | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

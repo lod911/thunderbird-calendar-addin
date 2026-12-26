@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import {
   type Command,
+  type CommandPlace,
   type CommandRun,
   type CommandTarget,
   commandList,
@@ -14,6 +15,8 @@ import { useDialog } from '../feedback/use-dialog'
 import { useDraftContext } from '../panel/panel-context'
 
 interface Props {
+  /** Wo das Befehlsmenü steht; ohne Angabe im Kalender-Tab oder im Fenster bei der Mail */
+  place?: CommandPlace
   target: CommandTarget
   /** Der gewählte Befehl; ob das Befehlsmenü danach schliesst, entscheidet, wer es zeigt */
   onRun(run: CommandRun): void
@@ -24,14 +27,14 @@ interface Props {
 const LIST_ID = 'lk-commands'
 const optionId = (index: number) => `lk-command-${index}`
 
-export function CommandMenu({ target, onRun, onClose }: Props) {
+export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Props) {
   const context = useDraftContext()
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const onDialogKey = useDialog(root, onClose, input)
-  const list = matchingCommands(commandList(target, context, t), query)
+  const list = matchingCommands(commandList(target, context, t, place), query)
   const chosen = Math.min(index, list.length - 1)
 
   useEffect(() => {

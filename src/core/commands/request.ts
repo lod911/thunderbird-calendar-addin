@@ -49,6 +49,18 @@ function parseRun(value: unknown): TabCommandRun | null {
   return null
 }
 
+/** Der Tab «Linus-Aufgaben» soll sein Befehlsmenü öffnen: Das Kürzel traf nicht die Seite */
+export interface MenuRequest {
+  /** Wann verlangt; unterscheidet zwei gleiche Wünsche nacheinander */
+  at: number
+}
+
+export function parseMenuRequest(value: unknown, nowMs: number): MenuRequest | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { at } = value as Record<string, unknown>
+  return typeof at !== 'number' || nowMs - at > FRESH_MS ? null : { at }
+}
+
 export function parseTabCommand(value: unknown, nowMs: number): TabCommand | null {
   if (typeof value !== 'object' || value === null) return null
   const { run, at } = value as Record<string, unknown>

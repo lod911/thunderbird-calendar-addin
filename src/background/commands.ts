@@ -1,6 +1,6 @@
 // Das Befehlsmenü ausserhalb des Kalender-Tabs (V166): Im Mail-Tab öffnet es sich im kleinen
 // Fenster bei der Mail, über das Kürzel oder die Zeile «Befehle …» im Menü des Knopfs.
-import { commandsRequestQuery, type TabCommand } from '../core/commands/request'
+import { commandsRequestQuery, type MenuRequest, type TabCommand } from '../core/commands/request'
 import { COMMANDS_MENU_ID, type MailActionApi, replaceWindow } from './mail-action'
 
 /** Grösse des Fensters, solange das Befehlsmenü darin steht: Platz für elf Zeilen ohne Rollen */
@@ -12,6 +12,9 @@ export interface CommandsApi extends Omit<MailActionApi, 'displayedMessage'> {
   /** Die Nummer des Bereichs, in dem der Kalender-Tab liegt */
   calendarSpace(): Promise<number>
   askCalendarTab(command: TabCommand): Promise<void>
+  /** Die Nummer des Bereichs, in dem der Tab «Linus-Aufgaben» liegt */
+  tasksSpace(): Promise<number>
+  askTasksTab(request: MenuRequest): Promise<void>
   now(): number
 }
 
@@ -31,15 +34,18 @@ export const openCommandsWindow = (api: CommandsApi, messageId: number | null): 
 const MAIL_TAB_TYPES = ['mail', 'messageDisplay']
 
 /**
- * Ctrl+Shift+P: im Mail-Tab das Fenster mit dem Befehlsmenü, im Kalender-Tab dessen eigenes
- * Befehlsmenü. In anderen Tabs geschieht nichts.
+ * Ctrl+Shift+P: im Mail-Tab das Fenster mit dem Befehlsmenü, im Kalender-Tab und im Tab
+ * «Linus-Aufgaben» deren eigenes Befehlsmenü. In anderen Tabs geschieht nichts.
  */
 export async function runShortcut(api: CommandsApi, tab: CommandTab | undefined): Promise<void> {
   if (tab?.id === undefined) return
   if (MAIL_TAB_TYPES.includes(tab.type ?? '')) {
     return openCommandsWindow(api, await api.targetMessage(tab.id))
   }
-  if (tab.spaceId !== undefined && tab.spaceId === (await api.calendarSpace())) {
+  if (tab.spaceId === undefined) return
+  if (tab.spaceId === (await api.calendarSpace())) {
     await api.askCalendarTab({ run: { kind: 'open' }, at: api.now() })
+  } else if (tab.spaceId === (await api.tasksSpace())) {
+    await api.askTasksTab({ at: api.now() })
   }
 }

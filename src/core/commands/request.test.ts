@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseMailRequest } from '../mail/request'
-import { commandsRequestQuery, parseCommandsRequest, parseTabCommand } from './request'
+import {
+  commandsRequestQuery,
+  parseCommandsRequest,
+  parseMenuRequest,
+  parseTabCommand,
+} from './request'
 
 describe('Wunsch «Befehlsmenü» ans Fenster bei der Mail (V166)', () => {
   it('trägt die Mail, auf die das Befehlsmenü wirkt', () => {
@@ -25,6 +30,21 @@ describe('Wunsch «Befehlsmenü» ans Fenster bei der Mail (V166)', () => {
 
   it('weist eine Mail zurück, die keine Nummer ist', () => {
     expect(parseCommandsRequest('?mail=abc&commands=1')).toBeNull()
+  })
+})
+
+describe('Wunsch «Befehlsmenü öffnen» an den Tab «Linus-Aufgaben» (K12.9)', () => {
+  const now = 1_000_000
+
+  it('nimmt einen frischen Wunsch an und reicht nur weiter, was dazugehört', () => {
+    expect(parseMenuRequest({ at: now - 500, more: 1 }, now)).toEqual({ at: now - 500 })
+  })
+
+  it('überhört einen Wunsch aus einer früheren Sitzung und alles Unbrauchbare', () => {
+    expect(parseMenuRequest({ at: now - 61_000 }, now)).toBeNull()
+    expect(parseMenuRequest({ at: 'eben' }, now)).toBeNull()
+    expect(parseMenuRequest({}, now)).toBeNull()
+    expect(parseMenuRequest(null, now)).toBeNull()
   })
 })
 

@@ -17,8 +17,8 @@ import type { AssignRequest } from '../../src/core/assign/assign'
 import type { SetupCommand } from '../../src/core/calendar/setup-menu'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
-import type { MailAction } from '../../src/core/commands/commands'
-import type { TabCommand, TabCommandRun } from '../../src/core/commands/request'
+import type { LinusTab, MailAction } from '../../src/core/commands/commands'
+import type { MenuRequest, TabCommand, TabCommandRun } from '../../src/core/commands/request'
 import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
@@ -70,6 +70,10 @@ export interface RenderedApp {
   taskView(): TaskView
   /** Im Tab der Aufgaben: was «Im Kalender zeigen» dem Kalender-Tab geschickt hätte */
   calendarShown: Item[]
+  /** Welche Tabs von Linus-Kalender ein Befehl nach vorn geholt hätte */
+  tabsOpened: LinusTab[]
+  /** Im Tab der Aufgaben: Das Kürzel für das Befehlsmenü wurde ausserhalb der Seite gedrückt */
+  openTasksMenu(): Promise<void>
   settings(): Settings
   /** Wartet, bis Lesen, Speichern und Neuzeichnen durch sind */
   settled(): Promise<void>
@@ -368,7 +372,9 @@ export async function renderApp({
   let command: TabCommand | null = null
   let takeoverState = takeover
   let taskView = tasksTab?.view ?? startView()
+  let menuRequest: MenuRequest | null = null
   const calendarShown: Item[] = []
+  const tabsOpened: LinusTab[] = []
   function draw() {
     const shared = {
       store,
@@ -378,6 +384,7 @@ export async function renderApp({
       mail,
       siblings,
       places,
+      openTab: (tab: LinusTab) => void tabsOpened.push(tab),
       takeover: takeoverState,
       ...(canSetUp && { setUp }),
       onSettingsChange: (next: Settings) => {
@@ -413,6 +420,7 @@ export async function renderApp({
             taskView = next
           }}
           showInCalendar={(entry) => void calendarShown.push(entry)}
+          menuRequest={menuRequest}
         />
       ) : (
         <CalendarApp {...shared} shown={shown} findRequest={findRequest} command={command} />
@@ -447,6 +455,12 @@ export async function renderApp({
     setUps,
     taskView: () => taskView,
     calendarShown,
+    tabsOpened,
+    openTasksMenu: async () => {
+      menuRequest = { at: Date.now() }
+      draw()
+      await settled()
+    },
     show: async (item, area = 'plan', isOpen = false) => {
       shown = { ref: item, startMs: item.startMs, at: Date.now(), area, ...(isOpen && { isOpen }) }
       draw()

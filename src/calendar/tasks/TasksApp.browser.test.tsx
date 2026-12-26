@@ -932,6 +932,238 @@ describe('Tab «Linus-Aufgaben»: mit Aufgaben arbeiten', () => {
   })
 })
 
+describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
+  const TABLE = [
+    'Neue Aufgabe …',
+    'Linus-Kalender öffnen',
+    'Spalten Anzeige anpassen …',
+    'Ansicht zurücksetzen',
+    'Nur Filter zurücksetzen',
+    'Nur Gruppierung und Sortierung zurücksetzen',
+    'Aktualisieren',
+    'Einstellungen …',
+  ]
+  const options = () => app.$$('.pal [role="option"]').map((line) => line.firstChild?.textContent)
+  /** Ein Tastendruck dort, wo der Fokus steht; liefert, ob die Seite ihn für sich genommen hat */
+  async function shortcut(): Promise<boolean> {
+    const event = new KeyboardEvent('keydown', {
+      key: 'P',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    ;(document.activeElement ?? document.body).dispatchEvent(event)
+    await app.settled()
+    return event.defaultPrevented
+  }
+  async function run(label: string): Promise<void> {
+    const line = app
+      .$$('.pal [role="option"]')
+      .find((candidate) => candidate.firstChild?.textContent === label)
+    if (!line) throw new Error(`Kein Befehl «${label}»`)
+    line.click()
+    await app.settled()
+  }
+  const openTask = (id: string) =>
+    app.click(`.ttable tr.trow[data-id="${id}"] td[data-col="title"]`)
+
+  it('öffnet sich mit Ctrl+Shift+P und bietet ohne Wahl, was die Tabelle betrifft', async () => {
+    await open()
+
+    expect(await shortcut()).toBe(true)
+
+    expect(app.$('.pal[role="dialog"]')?.getAttribute('aria-label')).toBe('Befehle')
+    expect(app.text('.pal .cx')).toBe('Nichts gewählt')
+    expect(options()).toEqual(TABLE)
+    expect(document.activeElement).toBe(app.$('.pal input'))
+  })
+
+  it('öffnet sich auch über den Knopf «Befehle» in der Kopfzeile', async () => {
+    await open()
+    const button = app.$<HTMLElement>('.tb [data-act="commands"]')
+    expect(button?.title).toBe('Befehle (Ctrl+Shift+P)')
+
+    await app.click('.tb [data-act="commands"]')
+
+    expect(options()).toEqual(TABLE)
+  })
+
+  it('öffnet sich, wenn das Kürzel ausserhalb der Seite gedrückt wurde', async () => {
+    await open()
+
+    await app.openTasksMenu()
+
+    expect(options()).toEqual(TABLE)
+  })
+
+  it('öffnet sich nicht über einem anderen Dialog', async () => {
+    await open()
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="settings"]')
+
+    await shortcut()
+
+    expect(app.$('.pal')).toBeNull()
+  })
+
+  it('schliesst mit Escape, ohne etwas zu tun', async () => {
+    await open()
+    await shortcut()
+
+    app
+      .$('.pal input')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await app.settled()
+
+    expect(app.$('.pal')).toBeNull()
+    expect(app.$('.panel')).toBeNull()
+  })
+
+  it('wirkt auf die Aufgabe im seitlichen Feld: «Im Kalender zeigen»', async () => {
+    await open()
+    await openTask('muster')
+
+    await shortcut()
+    expect(app.text('.pal .cx')).toBe('Aufgabe: Muster bestellen')
+    expect(options()).toContain('Im Kalender zeigen')
+    await run('Im Kalender zeigen')
+
+    expect(app.calendarShown.map((shown) => shown.id)).toEqual(['muster'])
+    expect(app.$('.pal')).toBeNull()
+  })
+
+  it('wirkt auf die eine gewählte Zeile, wenn kein Feld offen ist: «Erledigt»', async () => {
+    await open()
+    row('belege')
+      ?.querySelector('td[data-col="title"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+    await app.settled()
+
+    await shortcut()
+    expect(app.text('.pal .cx')).toBe('Aufgabe: Belege sortieren')
+    await run('Erledigt')
+
+    expect(app.source.callsOf('modifyItem')[0]?.slice(0, 2)).toEqual([
+      { calendarId: 'work', id: 'belege', recurrenceId: null },
+      { isCompleted: true },
+    ])
+  })
+
+  it('wirkt auf nichts, solange mehrere Zeilen gewählt sind', async () => {
+    await open()
+    for (const id of ['belege', 'offerte']) {
+      row(id)
+        ?.querySelector('td[data-col="title"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+    }
+    await app.settled()
+
+    await shortcut()
+
+    expect(app.text('.pal .cx')).toBe('Nichts gewählt')
+    expect(options()).toEqual(TABLE)
+  })
+
+  it('«Neue Aufgabe …» öffnet das seitliche Feld für eine neue Aufgabe', async () => {
+    await open()
+    await shortcut()
+
+    await run('Neue Aufgabe …')
+
+    expect(app.$('.pal')).toBeNull()
+    expect(app.text('.panel .ph .seg [aria-pressed="true"]')).toBe('Aufgabe')
+    expect(app.$<HTMLInputElement>('.panel input.ttl')?.value).toBe('')
+  })
+
+  it('«Einstellungen …» öffnet den Dialog der Einstellungen', async () => {
+    await open()
+    await shortcut()
+
+    await run('Einstellungen …')
+
+    expect(app.$('.dlg.setd')).not.toBeNull()
+  })
+
+  it('«Spalten Anzeige anpassen …» öffnet den Dialog der Spalten', async () => {
+    await open()
+    await shortcut()
+
+    await run('Spalten Anzeige anpassen …')
+
+    expect(app.$('.dlg.tcols')).not.toBeNull()
+  })
+
+  it('«Nur Filter zurücksetzen» leert Suche und Spaltenfilter, die Sortierung bleibt', async () => {
+    await open(
+      flat({ search: 'muster', filter: { calendar: 'priv' }, sort: [{ id: 'title', desc: true }] }),
+    )
+    expect(titles()).toEqual(['Muster bestellen'])
+    await shortcut()
+
+    await run('Nur Filter zurücksetzen')
+
+    expect(titles()).toHaveLength(6)
+    expect(app.taskView()).toMatchObject({
+      search: '',
+      filter: {},
+      sort: [{ id: 'title', desc: true }],
+    })
+  })
+
+  it('«Nur Gruppierung und Sortierung zurücksetzen» lässt die Filter stehen', async () => {
+    await open(flat({ search: 'muster', sort: [{ id: 'title', desc: true }], group: ['calendar'] }))
+    expect(groups()).toEqual(['Kalender: Arbeit', 'Kalender: Privat'])
+    await shortcut()
+
+    await run('Nur Gruppierung und Sortierung zurücksetzen')
+
+    expect(groups()).toEqual([])
+    expect(titles()).toEqual(['Muster bestellen', 'Rückruf Muster'])
+    expect(app.taskView()).toMatchObject({ search: 'muster', sort: [], group: [] })
+  })
+
+  it('«Ansicht zurücksetzen» stellt Spalten, Filter und Reihenfolge wie am Anfang', async () => {
+    const start = startView()
+    await open(
+      flat({
+        search: 'muster',
+        columns: start.columns.map((column) =>
+          column.id === 'title' ? { ...column, width: 400 } : column,
+        ),
+      }),
+    )
+    await shortcut()
+
+    await run('Ansicht zurücksetzen')
+
+    expect(app.taskView().search).toBe('')
+    expect(app.taskView().columns).toEqual(start.columns)
+    expect(app.taskView().group).toEqual(start.group)
+  })
+
+  it('«Aktualisieren» liest die Aufgaben neu und sagt es', async () => {
+    await open()
+    const before = app.source.callsOf('getTaskRows').length
+    await shortcut()
+
+    await run('Aktualisieren')
+
+    expect(app.source.callsOf('getTaskRows').length).toBeGreaterThan(before)
+    expect(app.text('.toast .msg')).toBe('Aufgaben neu gelesen.')
+  })
+
+  it('«Linus-Kalender öffnen» holt den Kalender-Tab nach vorn', async () => {
+    await open()
+    await shortcut()
+
+    await run('Linus-Kalender öffnen')
+
+    expect(app.tabsOpened).toEqual(['calendar'])
+    expect(app.$('.pal')).toBeNull()
+  })
+})
+
 describe('Tab «Linus-Aufgaben»: gemerkte Ansicht und Störungen', () => {
   it('beginnt mit der gemerkten Ansicht', async () => {
     const start = startView()

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Item } from '../core/calendar/types'
-import type { CommandRun, CommandTarget } from '../core/commands/commands'
+import type { CommandRun, CommandTarget, LinusTab } from '../core/commands/commands'
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
@@ -34,6 +34,7 @@ import {
   useStoreVersion,
 } from './app-context'
 import { CommandMenu } from './commands/CommandMenu'
+import { useCommandsShortcut } from './commands/shortcut'
 import { FindArea, type FindState } from './find/FindArea'
 import { Icon } from './icons'
 import { useItemCommand } from './menu/item-command'
@@ -67,6 +68,8 @@ export interface ShellProps {
   takeover?: TakeoverState | null
   /** Öffnet Thunderbirds eigenes Fenster zum Einrichten der Kalender (V177) */
   setUp?: (command: SetupCommand) => Promise<number | null>
+  /** Holt den Kalender-Tab oder den Tab «Linus-Aufgaben» nach vorn */
+  openTab?: (tab: LinusTab) => void
 }
 
 interface Props extends ShellProps {
@@ -89,10 +92,6 @@ export interface ToolbarProps {
   end?: ComponentChildren
 }
 
-/** Ctrl+Shift+P, auf dem Mac mit der Befehlstaste (V166) */
-const isCommandsKey = (event: KeyboardEvent) =>
-  (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && /^p$/i.test(event.key)
-
 export function Toolbar({ area, onArea, children, selected = null, end }: ToolbarProps) {
   const { settings, updateSettings, store } = useApp()
   const panel = usePanel()
@@ -102,16 +101,7 @@ export function Toolbar({ area, onArea, children, selected = null, end }: Toolba
   const itemCommands = useItemCommand((item) => panel.openItem(item))
   const setUp = useSetup()
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!isCommandsKey(event)) return
-      event.preventDefault()
-      // Über einer Frage oder einem anderen Dialog öffnet sich nichts Zweites
-      if (!document.querySelector('[aria-modal="true"]')) setCommandsShown(true)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useCommandsShortcut(() => setCommandsShown(true))
 
   // Der Eintrag im offenen Feld geht vor; gelesen wird er frisch aus dem Bestand
   const shown = panel.state?.draft.item ?? selected
@@ -246,6 +236,7 @@ export function AppShell({
   now = Date.now,
   takeover = null,
   setUp,
+  openTab,
   children,
 }: ShellProps & { mailWindow?: MailWindowServices | null; children: ComponentChildren }) {
   const services = useMemo<AppServices>(
@@ -261,6 +252,7 @@ export function AppShell({
       mailWindow,
       takeover,
       setUp: setUp ?? null,
+      openTab: openTab ?? null,
     }),
     [
       store,
@@ -274,6 +266,7 @@ export function AppShell({
       mailWindow,
       takeover,
       setUp,
+      openTab,
     ],
   )
   return (

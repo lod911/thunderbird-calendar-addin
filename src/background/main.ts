@@ -19,6 +19,7 @@ import {
   openTasksTab,
   requestFind,
   requestTabCommand,
+  requestTasksMenu,
 } from '../platform/mail'
 import {
   isTakenOver,
@@ -224,6 +225,11 @@ const commandMenu: CommandsApi = {
   },
   calendarSpace: ensureSpace,
   askCalendarTab: requestTabCommand,
+  tasksSpace: async () => {
+    await ensureSpace()
+    return tasksSpace as Promise<number>
+  },
+  askTasksTab: requestTasksMenu,
   now: () => Date.now(),
 }
 

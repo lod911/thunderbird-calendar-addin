@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../../core/assign/assign'
 import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
+import type { CommandRun, CommandTarget, TableAction } from '../../core/commands/commands'
+import type { MenuRequest } from '../../core/commands/request'
 import { formatDateNumeric } from '../../core/format/format'
 import { rowKey } from '../../core/store/calendar-store'
 import {
@@ -28,8 +30,11 @@ import { itemKey } from '../../core/view-cache/view-cache'
 import { impliedScope, undoChanges } from '../../core/write/question'
 import { useActions } from '../actions'
 import { t, useApp, useNow, useStoreVersion } from '../app-context'
+import { CommandMenu } from '../commands/CommandMenu'
+import { isDialogOpen, useCommandsShortcut } from '../commands/shortcut'
 import { Icon } from '../icons'
 import { useItemMenu } from '../menu/ItemMenu'
+import { useItemCommand } from '../menu/item-command'
 import { ItemPanel } from '../panel/ItemPanel'
 import { usePanel } from '../panel/panel-context'
 import { SettingsDialog } from '../settings/SettingsDialog'
@@ -45,13 +50,15 @@ interface Props {
   onView(view: TaskView): void
   /** Holt den Kalender-Tab nach vorn und zeigt dort den Tag der Aufgabe */
   showInCalendar(task: Item): void
+  /** Das Kürzel für das Befehlsmenü wurde ausserhalb der Seite gedrückt */
+  menuRequest: MenuRequest | null
 }
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-export function TasksArea({ view, onView, showInCalendar }: Props) {
-  const { store, now, settings } = useApp()
+export function TasksArea({ view, onView, showInCalendar, menuRequest }: Props) {
+  const { store, now, settings, openTab } = useApp()
   const actions = useActions()
   const panel = usePanel()
   const nowMs = useNow(now)
@@ -157,6 +164,38 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
     showInCalendar,
   })
 
+  // Das Befehlsmenü (Ctrl+Shift+P): Es wirkt auf die Aufgabe im seitlichen Feld, sonst auf die
+  // eine gewählte Zeile; gelesen wird sie frisch aus dem Bestand
+  const [isCommandsShown, setCommandsShown] = useState(false)
+  useCommandsShortcut(() => setCommandsShown(true))
+  useEffect(() => {
+    if (menuRequest && !isDialogOpen()) setCommandsShown(true)
+  }, [menuRequest])
+  const itemCommands = useItemCommand((task) => panel.openItem(task), showInCalendar)
+  const pointed = opened ?? (chosen.length === 1 ? chosen[0] : undefined)
+  const current = pointed
+    ? (all.find((task) => rowKey(task) === rowKey(pointed)) ?? store.find(pointed) ?? null)
+    : null
+  const target: CommandTarget = current ? { kind: 'item', item: current } : { kind: 'none' }
+  const refresh = () => void read().then(() => actions.toast(t('tasksRefreshed')))
+  const tableActions: Record<TableAction, () => void> = {
+    columns: () => setColumnsShown(true),
+    resetView: () => onView(resetView(view)),
+    resetFilters: () => onView(clearFilters(view)),
+    resetOrder: () => onView(resetOrder(view)),
+    refresh,
+  }
+  function runCommand(run: CommandRun): void {
+    // Erst schliessen: Der Fokus geht zurück, bevor der Befehl ihn etwa ins Feld setzt
+    setCommandsShown(false)
+    if (run.kind === 'new') panel.openNew(run.type)
+    else if (run.kind === 'settings') setSettingsShown(true)
+    else if (run.kind === 'table') tableActions[run.action]()
+    else if (run.kind === 'openTab') openTab?.(run.tab)
+    else if (current && run.kind === 'item') itemCommands.run(current, run.command)
+    else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
+  }
+
   const hidden = settings.hiddenCalendarIds
   const panelFilter = useCallback((list: Item[]) => visibleItems(list, hidden), [hidden])
 
@@ -175,28 +214,24 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
         run: () => onView({ ...view, mode: 'full' }),
       },
     ],
-    [{ id: 'columns', label: t('tasksColumnsOpen'), run: () => setColumnsShown(true) }],
+    [{ id: 'columns', label: t('tasksColumnsOpen'), run: tableActions.columns }],
     [
-      { id: 'reset-view', label: t('tasksResetView'), run: () => onView(resetView(view)) },
+      { id: 'reset-view', label: t('tasksResetView'), run: tableActions.resetView },
       {
         id: 'reset-filters',
         label: t('tasksResetFilters'),
         isDisabled: !hasFilter(view),
-        run: () => onView(clearFilters(view)),
+        run: tableActions.resetFilters,
       },
       {
         id: 'reset-order',
         label: t('tasksResetOrder'),
         isDisabled: !hasOrder(view),
-        run: () => onView(resetOrder(view)),
+        run: tableActions.resetOrder,
       },
     ],
     [
-      {
-        id: 'refresh',
-        label: t('tasksRefresh'),
-        run: () => void read().then(() => actions.toast(t('tasksRefreshed'))),
-      },
+      { id: 'refresh', label: t('tasksRefresh'), run: refresh },
       { id: 'settings', label: t('tasksSettingsOpen'), run: () => setSettingsShown(true) },
     ],
   ]
@@ -236,6 +271,18 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
           aria-label={t('tasksSearch')}
           onInput={(event) => onView({ ...view, search: event.currentTarget.value })}
         />
+        <button
+          type="button"
+          class="btn"
+          data-act="commands"
+          aria-label={t('commandsTitle')}
+          title={t('commandsHint')}
+          aria-haspopup="dialog"
+          onClick={() => setCommandsShown(true)}
+        >
+          <Icon name="cmd" />
+          <span class="lbl">{t('commandsTitle')}</span>
+        </button>
         <button
           type="button"
           class="ib"
@@ -418,6 +465,14 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
         <ColumnsDialog view={view} onView={onView} onClose={() => setColumnsShown(false)} />
       )}
       {isSettingsShown && <SettingsDialog onClose={() => setSettingsShown(false)} />}
+      {isCommandsShown && (
+        <CommandMenu
+          place="tasks"
+          target={target}
+          onRun={runCommand}
+          onClose={() => setCommandsShown(false)}
+        />
+      )}
       {itemMenu}
     </>
   )

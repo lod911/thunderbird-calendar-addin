@@ -9,6 +9,7 @@ import {
 } from './commands'
 
 const CALENDAR_SPACE_ID = 12
+const TASKS_SPACE_ID = 13
 
 function fakeApi({ target = 42 as number | null, remembered = null as number | null } = {}) {
   const log: unknown[][] = []
@@ -19,6 +20,8 @@ function fakeApi({ target = 42 as number | null, remembered = null as number | n
     },
     calendarSpace: async () => CALENDAR_SPACE_ID,
     askCalendarTab: async (command) => void log.push(['askCalendarTab', command]),
+    tasksSpace: async () => TASKS_SPACE_ID,
+    askTasksTab: async (request) => void log.push(['askTasksTab', request]),
     now: () => 5000,
     openWindow: async (options) => {
       log.push(['openWindow', options])
@@ -103,6 +106,14 @@ describe('Kürzel Ctrl+Shift+P im Hauptfenster (V166, V167)', () => {
     await runShortcut(api, { id: 8, type: 'content', spaceId: CALENDAR_SPACE_ID })
 
     expect(log).toEqual([['askCalendarTab', { run: { kind: 'open' }, at: 5000 }]])
+  })
+
+  it('bittet im Tab «Linus-Aufgaben» dessen Seite, ihr Befehlsmenü zu öffnen (K12.9)', async () => {
+    const { api, log } = fakeApi()
+
+    await runShortcut(api, { id: 9, type: 'content', spaceId: TASKS_SPACE_ID })
+
+    expect(log).toEqual([['askTasksTab', { at: 5000 }]])
   })
 
   it.each([

@@ -498,6 +498,7 @@
   "commandNewTask": { "message": "Neue Aufgabe …" },
   "commandGoto": { "message": "Gehe zu: $1" },
   "commandSettings": { "message": "Einstellungen …" },
+  "commandOpenTab": { "message": "$1 öffnen" },
   "commandsHintMail": { "message": "Mail" },
   "commandMailReply": { "message": "Antworten" },
   "commandMailReplyAll": { "message": "Allen antworten" },

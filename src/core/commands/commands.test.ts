@@ -184,6 +184,79 @@ describe('Befehle (V168)', () => {
   })
 })
 
+describe('Befehle im Tab «Linus-Aufgaben» (K12.9)', () => {
+  const TABLE = [
+    'Neue Aufgabe …',
+    'Linus-Kalender öffnen',
+    'Spalten Anzeige anpassen …',
+    'Ansicht zurücksetzen',
+    'Nur Filter zurücksetzen',
+    'Nur Gruppierung und Sortierung zurücksetzen',
+    'Aktualisieren',
+    'Einstellungen …',
+  ]
+  const inTasks = (target: CommandTarget) => commandList(target, context(), t, 'tasks')
+
+  it('bietet ohne Wahl, was die Tabelle betrifft, und nichts aus den Bereichen des Kalender-Tabs', () => {
+    expect(inTasks(NONE).map((command) => command.label)).toEqual(TABLE)
+  })
+
+  it('sagt mit jedem Befehl, was zu tun ist', () => {
+    expect(inTasks(NONE).map((command) => command.run)).toEqual([
+      { kind: 'new', type: 'task' },
+      { kind: 'openTab', tab: 'calendar' },
+      { kind: 'table', action: 'columns' },
+      { kind: 'table', action: 'resetView' },
+      { kind: 'table', action: 'resetFilters' },
+      { kind: 'table', action: 'resetOrder' },
+      { kind: 'table', action: 'refresh' },
+      { kind: 'settings' },
+    ])
+  })
+
+  it('bietet zur Aufgabe mit Termin «Im Kalender zeigen», nach «Duplizieren …»', () => {
+    const list = inTasks({ kind: 'item', item: task })
+    const labels = list.map((command) => command.label)
+
+    expect(
+      labels.slice(labels.indexOf('Bearbeiten …'), labels.indexOf('Bearbeiten …') + 3),
+    ).toEqual(['Bearbeiten …', 'Duplizieren …', 'Im Kalender zeigen'])
+    expect(list.find((command) => command.label === 'Im Kalender zeigen')?.run).toEqual({
+      kind: 'item',
+      command: { id: 'showInCalendar' },
+    })
+    expect(labels.slice(-TABLE.length)).toEqual(TABLE)
+  })
+
+  it('lässt «Im Kalender zeigen» weg, wenn die Aufgabe keinen Termin hat', () => {
+    const loose = { ...task, startMs: null, endMs: null }
+
+    expect(inTasks({ kind: 'item', item: loose }).map((command) => command.label)).not.toContain(
+      'Im Kalender zeigen',
+    )
+  })
+
+  it('bietet es auch zu einer Aufgabe, die sich nicht ändern lässt', () => {
+    const list = inTasks({ kind: 'item', item: { ...task, isReadOnly: true } })
+
+    expect(list.map((command) => command.label)).toEqual([
+      'Anzeigen …',
+      'Im Kalender zeigen',
+      ...TABLE,
+    ])
+  })
+
+  it('bietet es im Kalender-Tab nicht an', () => {
+    expect(labels({ kind: 'item', item: task })).not.toContain('Im Kalender zeigen')
+  })
+
+  it('gibt jedem Befehl eine eigene Kennung', () => {
+    const ids = inTasks({ kind: 'item', item: task }).map((command) => command.id)
+
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
 describe('Suche im Befehlsmenü (V169)', () => {
   const list = commandList({ kind: 'item', item: task }, context(), t)
   const found = (query: string) => matchingCommands(list, query).map((command) => command.label)

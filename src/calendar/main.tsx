@@ -2,7 +2,8 @@ import { render } from 'preact'
 import { MAIL_WINDOW, QUICK_WINDOW } from '../background/mail-action'
 import { inheritedHiddenIds } from '../core/calendar/choice'
 import type { Item } from '../core/calendar/types'
-import { parseCommandsRequest, type TabCommand } from '../core/commands/request'
+import type { LinusTab } from '../core/commands/commands'
+import { type MenuRequest, parseCommandsRequest, type TabCommand } from '../core/commands/request'
 import type { FindRequest } from '../core/find-time/request'
 import { parseMailRequest, parseNoticeRequest, type ShowRequest } from '../core/mail/request'
 import { isReminderRequest } from '../core/reminder/reminder'
@@ -20,7 +21,10 @@ import {
   onFindRequest,
   onShowRequest,
   onTabCommand,
+  onTasksMenu,
+  openCalendarTab,
   openMail,
+  openTasksTab,
   readMail,
   replyToMail,
   replyWithTable,
@@ -125,6 +129,8 @@ if (root) {
     },
     online: onlinePlaces,
   }
+  const openTab = (tab: LinusTab) =>
+    void (tab === 'tasks' ? openTasksTab() : openCalendarTab()).catch(failed('Tab nicht geöffnet'))
   const shared = () => ({
     store,
     settings,
@@ -134,6 +140,7 @@ if (root) {
     siblings,
     places,
     takeover,
+    openTab,
   })
 
   let draw: () => void = () => {}
@@ -253,6 +260,7 @@ if (root) {
     // Der Tab «Linus-Aufgaben»: beginnt mit der Ansicht vom letzten Mal und merkt jede Änderung
     document.title = getMessage('tasksName')
     const view = await loadTaskView().catch(() => startView())
+    let menuRequest: MenuRequest | null = null
     let saving: ReturnType<typeof setTimeout> | undefined
     const remember = (next: TaskView) => {
       clearTimeout(saving)
@@ -271,10 +279,16 @@ if (root) {
           showInCalendar={(item) =>
             void showInCalendar(item).catch(failed('Kalender-Tab nicht geöffnet'))
           }
+          menuRequest={menuRequest}
         />,
         root,
       )
     draw()
+    // Das Kürzel für das Befehlsmenü, ausserhalb der Seite gedrückt
+    onTasksMenu((request) => {
+      menuRequest = request
+      draw()
+    })
     markShown()
     store.start().catch(failed('Kalender nicht lesbar'))
   } else {

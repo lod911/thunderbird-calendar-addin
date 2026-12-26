@@ -2,7 +2,7 @@
 import { writableCalendars } from '../calendar/choice'
 import type { Item, ItemType } from '../calendar/types'
 import { formatMinutes, type Translate } from '../format/format'
-import type { ItemCommand } from '../menu/item-menu'
+import { canShowInCalendar, type ItemCommand, type MenuPlace } from '../menu/item-menu'
 import type { DraftContext } from '../panel/draft'
 import {
   fixedActions,
@@ -30,6 +30,32 @@ export type CommandRun =
   | { kind: 'sync' }
   /** Thunderbirds eigener Befehl an der Mail; Antworten und Weiterleiten mit Linus-Mail im Linus-Editor */
   | { kind: 'mailAction'; action: MailAction }
+  /** Holt den anderen Tab von Linus-Kalender nach vorn */
+  | { kind: 'openTab'; tab: LinusTab }
+  /** Nur im Tab der Aufgaben: was sonst im Tabellen-Menü steht */
+  | { kind: 'table'; action: TableAction }
+
+/** Die zwei Tabs von Linus-Kalender: der Kalender-Tab und der Tab «Linus-Aufgaben» */
+export type LinusTab = 'calendar' | 'tasks'
+/** Wo das Befehlsmenü steht; das Fenster bei der Mail zählt zum Kalender-Tab */
+export type CommandPlace = LinusTab
+
+export const TABLE_ACTIONS = [
+  'columns',
+  'resetView',
+  'resetFilters',
+  'resetOrder',
+  'refresh',
+] as const
+export type TableAction = (typeof TABLE_ACTIONS)[number]
+
+const TABLE_ACTION_LABELS: Record<TableAction, string> = {
+  columns: 'tasksColumnsOpen',
+  resetView: 'tasksResetView',
+  resetFilters: 'tasksResetFilters',
+  resetOrder: 'tasksResetOrder',
+  refresh: 'tasksRefresh',
+}
 
 export const MAIL_ACTIONS = ['reply', 'replyAll', 'forward', 'junk', 'delete'] as const
 export type MailAction = (typeof MAIL_ACTIONS)[number]
@@ -103,7 +129,12 @@ const SHIFT_LABELS: Record<ShiftKey, string> = {
   week: 'commandShiftWeek',
 }
 
-function itemCommands(item: Item, context: DraftContext, t: Translate): Command[] {
+function itemCommands(
+  item: Item,
+  context: DraftContext,
+  t: Translate,
+  place: MenuPlace,
+): Command[] {
   const plain = (id: string, label: string, run: CommandRun, hint = ''): Command => ({
     id,
     label,
@@ -111,7 +142,15 @@ function itemCommands(item: Item, context: DraftContext, t: Translate): Command[
     run,
   })
   const edit: CommandRun = { kind: 'item', command: { id: 'edit' } }
-  if (item.isReadOnly) return [plain('item-show', t('menuShow'), edit)]
+  const show = canShowInCalendar(item, place)
+    ? [
+        plain('item-show-in-calendar', t('tasksShowInCalendar'), {
+          kind: 'item',
+          command: { id: 'showInCalendar' },
+        }),
+      ]
+    : []
+  if (item.isReadOnly) return [plain('item-show', t('menuShow'), edit), ...show]
   const isTask = item.type === 'task'
   const other: ItemType = isTask ? 'event' : 'task'
   const minute = quickShiftMinute(item, context.settings)
@@ -135,6 +174,7 @@ function itemCommands(item: Item, context: DraftContext, t: Translate): Command[
     ),
     plain('item-edit', t('menuEdit'), edit),
     plain('item-duplicate', t('menuDuplicate'), { kind: 'item', command: { id: 'duplicate' } }),
+    ...show,
     ...(writableCalendars(context.calendars, other).length > 0
       ? [
           plain('item-convert', t(isTask ? 'menuToEvent' : 'menuToTask'), {
@@ -168,15 +208,44 @@ const generalCommands = (t: Translate): Command[] =>
     ] satisfies [string, string, CommandRun][]
   ).map(([id, label, run]) => ({ id, label, hint: '', run }))
 
-/** Die Befehle in fester Reihenfolge: erst die zur Mail oder zum Eintrag, dann die allgemeinen */
-export function commandList(target: CommandTarget, context: DraftContext, t: Translate): Command[] {
+/** Im Tab der Aufgaben: was die Tabelle betrifft, und der Weg in den Kalender-Tab */
+const tableCommands = (t: Translate): Command[] =>
+  (
+    [
+      ['new-task', t('commandNewTask'), { kind: 'new', type: 'task' }],
+      [
+        'open-calendar',
+        t('commandOpenTab', t('extensionName')),
+        { kind: 'openTab', tab: 'calendar' },
+      ],
+      ...TABLE_ACTIONS.map((action): [string, string, CommandRun] => [
+        `table-${action}`,
+        t(TABLE_ACTION_LABELS[action]),
+        { kind: 'table', action },
+      ]),
+      ['settings', t('commandSettings'), { kind: 'settings' }],
+    ] satisfies [string, string, CommandRun][]
+  ).map(([id, label, run]) => ({ id, label, hint: '', run }))
+
+/**
+ * Die Befehle in fester Reihenfolge: erst die zur Mail oder zum Eintrag, dann die allgemeinen.
+ *
+ * @param place wo das Befehlsmenü steht: Der Tab der Aufgaben hat eigene allgemeine Befehle
+ */
+export function commandList(
+  target: CommandTarget,
+  context: DraftContext,
+  t: Translate,
+  place: CommandPlace = 'calendar',
+): Command[] {
+  const isTasks = place === 'tasks'
   const own =
     target.kind === 'mail'
       ? mailCommands(target.recents, context, t)
       : target.kind === 'item'
-        ? itemCommands(target.item, context, t)
+        ? itemCommands(target.item, context, t, { showsInCalendar: isTasks })
         : []
-  return [...own, ...generalCommands(t)]
+  return [...own, ...(isTasks ? tableCommands(t) : generalCommands(t))]
 }
 
 /**
