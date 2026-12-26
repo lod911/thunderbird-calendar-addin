@@ -318,6 +318,35 @@ export class CalendarClient {
     )
   }
 
+  /**
+   * Die Trennstriche, die Linus-Kalender in die Bereichsleiste gesetzt hat: wonach und wovor jeder
+   * steht (die eigenen Knöpfe gekürzt auf den Namen des Bereichs) und wie gross er gezeichnet ist.
+   */
+  spaceSeparators(which: 'first' | 'second' = 'first'): Promise<
+    {
+      after: string | null
+      before: string | null
+      role: string | null
+      width: number
+      height: number
+    }[]
+  > {
+    return this.chrome(
+      `${this.mainWindowScript(which)}
+       const short = (element) => element ? element.id.replace(/^calendar-addin_lod911-spacesButton-/, '') : null;
+       return [...win.document.querySelectorAll('[id^="calendar-addin_lod911-spacesSeparator"]')].map((line) => {
+         const rect = line.getBoundingClientRect();
+         return {
+           after: short(line.previousElementSibling),
+           before: short(line.nextElementSibling),
+           role: line.getAttribute('role'),
+           width: rect.width,
+           height: rect.height,
+         };
+       });`,
+    )
+  }
+
   /** Klickt «Linus-Aufgaben» in der Bereichsleiste und wartet, bis die Seite des Tabs steht */
   async openTasksTab(): Promise<void> {
     await this.waitFor('Knopf «Linus-Aufgaben» in der Bereichsleiste', () =>

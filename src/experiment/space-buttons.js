@@ -1,10 +1,11 @@
 // Experiment spaceButtons: setzt die Knöpfe «Linus-Kalender» und «Linus-Aufgaben» in Thunderbirds
-// Bereichsleiste direkt unter «Mail», in dieser Reihenfolge. Thunderbird hängt die Knöpfe von
-// Add-ins sonst ans Ende, hinter «Chat»; die Schnittstelle `spaces` kennt keine Reihenfolge.
+// Bereichsleiste direkt unter «Mail», in dieser Reihenfolge, und darunter einen Trennstrich.
+// Thunderbird hängt die Knöpfe von Add-ins sonst ans Ende, hinter «Chat»; die Schnittstelle
+// `spaces` kennt keine Reihenfolge.
 //
 // Umgestellt werden nur die eigenen Knöpfe und ihre Zeilen im Aufklappmenü der Bereichsleiste.
 // Angelegt und entfernt werden sie weiterhin von Thunderbird. Beim Abschalten des Add-ins stehen
-// sie wieder dort, wo Thunderbird sie hingesetzt hat.
+// sie wieder dort, wo Thunderbird sie hingesetzt hat, und der Trennstrich ist weg.
 /* global ExtensionCommon, ChromeUtils, Services */
 
 {
@@ -19,6 +20,7 @@
     'calendar-addin_lod911-spacesButton-linus_kalender',
     'calendar-addin_lod911-spacesButton-linus_aufgaben',
   ]
+  const SEPARATOR = 'calendar-addin_lod911-spacesSeparator'
   const MAIL_BUTTON = 'mailButton'
   const MAIL_MENU_ITEM = 'spacesPopupButtonMail'
   /** Hier setzt Thunderbird die Knöpfe und die Menüzeilen der Add-ins ein */
@@ -38,9 +40,36 @@
   const present = (document, ids) =>
     ids.map((id) => document.getElementById(id)).filter((element) => element !== null)
 
+  /**
+   * Der Trennstrich unter den eigenen Knöpfen: Er setzt sie von Thunderbirds eigenen ab. Er steht
+   * direkt hinter dem letzten eigenen Knopf; ohne eigene Knöpfe unter «Mail» gibt es ihn nicht.
+   */
+  function placeSeparator(document, buttons) {
+    const last = buttons.at(-1)
+    const existing = document.getElementById(SEPARATOR)
+    if (!last) {
+      existing?.remove()
+      return
+    }
+    const line = existing ?? document.createElementNS('http://www.w3.org/1999/xhtml', 'div')
+    if (!existing) {
+      line.id = SEPARATOR
+      line.setAttribute('role', 'separator')
+      // Ein feiner Strich in der Schriftfarbe der Leiste, quer über ihre Breite
+      line.style.cssText =
+        'flex: none; align-self: stretch; height: 1px; margin: 5px 7px; ' +
+        'background: currentColor; opacity: 0.3; pointer-events: none;'
+    }
+    if (last.nextElementSibling !== line) last.after(line)
+  }
+
   function arrange(document) {
     const mail = document.getElementById(MAIL_BUTTON)
-    if (mail) placeAfter(mail, present(document, OWN_BUTTONS))
+    if (mail) {
+      const buttons = present(document, OWN_BUTTONS)
+      placeAfter(mail, buttons)
+      placeSeparator(document, buttons)
+    }
     const mailItem = document.getElementById(MAIL_MENU_ITEM)
     if (mailItem) {
       placeAfter(
@@ -53,8 +82,9 @@
     }
   }
 
-  /** Zurück an den Ort, an den Thunderbird die Knöpfe von Add-ins setzt */
+  /** Zurück an den Ort, an den Thunderbird die Knöpfe von Add-ins setzt; der Trennstrich geht weg */
   function putBack(document) {
+    document.getElementById(SEPARATOR)?.remove()
     const home = document.getElementById(ADDON_BUTTONS)
     if (home) for (const button of present(document, OWN_BUTTONS)) home.append(button)
     const end = document.getElementById(MENU_ADDONS_END)

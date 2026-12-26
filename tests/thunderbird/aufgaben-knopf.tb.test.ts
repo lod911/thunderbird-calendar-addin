@@ -49,6 +49,33 @@ describe('Knöpfe in der Bereichsleiste', () => {
     expect(menu.filter((id) => BUILT_IN_MENU.includes(id))).toEqual(BUILT_IN_MENU)
   })
 
+  it('sind mit einem Trennstrich von Thunderbirds eigenen Knöpfen abgesetzt (K12.11)', async () => {
+    await placed()
+
+    const lines = await client.waitFor('Trennstrich', async () => {
+      const found = await client.spaceSeparators()
+      return found.length > 0 ? found : null
+    })
+
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({
+      after: 'linus_aufgaben',
+      before: 'addressBookButton',
+      role: 'separator',
+    })
+    // Ein feiner, sichtbarer Strich quer über die Leiste
+    expect(lines[0]?.height).toBeGreaterThanOrEqual(1)
+    expect(lines[0]?.height).toBeLessThanOrEqual(2)
+    expect(lines[0]?.width).toBeGreaterThan(12)
+    // Er zählt nicht als Knopf: Die Reihenfolge der Knöpfe bleibt
+    expect((await client.spaceOrder()).buttons.slice(0, 4)).toEqual([
+      'mailButton',
+      ...OWN,
+      'addressBookButton',
+    ])
+    await client.screenshot('aufgaben-knopf-trennstrich.png')
+  })
+
   it('heissen «Linus-Kalender» und «Linus-Aufgaben»', async () => {
     const titles = await client.chrome<string[]>(
       `const doc = Services.wm.getMostRecentWindow('mail:3pane').document;
@@ -69,6 +96,9 @@ describe('Knöpfe in der Bereichsleiste', () => {
 
     expect(buttons.slice(0, 3)).toEqual(['mailButton', ...OWN])
     expect(menu.slice(0, 3)).toEqual(['spacesPopupButtonMail', ...OWN])
+    expect(await client.spaceSeparators('second')).toMatchObject([
+      { after: 'linus_aufgaben', before: 'addressBookButton' },
+    ])
     await client.closeSecondMainWindow()
   })
 
@@ -82,11 +112,14 @@ describe('Knöpfe in der Bereichsleiste', () => {
     expect(off.buttons.slice(0, 5)).toEqual(['mailButton', ...BUILT_IN])
     expect(off.menu.filter((id) => OWN.includes(id))).toEqual([])
     expect(off.menu.slice(0, 5)).toEqual(['spacesPopupButtonMail', ...BUILT_IN_MENU])
+    expect(await client.spaceSeparators()).toEqual([])
 
     await client.setAddonEnabled(true)
     const on = await placed()
 
     expect(on.buttons.slice(0, 3)).toEqual(['mailButton', ...OWN])
     expect(on.menu.slice(0, 3)).toEqual(['spacesPopupButtonMail', ...OWN])
+    // Wieder genau einer, nicht zwei
+    expect(await client.spaceSeparators()).toMatchObject([{ after: 'linus_aufgaben' }])
   })
 })
