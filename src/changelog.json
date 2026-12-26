@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-12-26",
+    "changes": [
+      "Der Dialog «Einstellungen» ist jetzt in allen Linus-Add-ins derselbe (Linus-Editor ab 2.2.7, Linus-Suche ab 0.2.0): links die Seitenleiste mit Suchfeld, darunter je Add-in eine Gruppe mit ihren Abschnitten. Ein Klick auf den Namen eines Add-ins klappt seine Abschnitte ein und wieder aus; das bleibt gemerkt.",
+      "Das Befehlsmenü (Ctrl+Shift+P) zeigt alle Befehle in einer Liste nach dem Alphabet: im Kalender, in «Linus-Aufgaben» und im kleinen Fenster bei der Mail. Die Befehle der anderen Linus-Add-ins stehen dazwischen statt am Ende, die Befehle zum gewählten Eintrag ebenso. Beim Tippen steht weiterhin der beste Treffer zuoberst.",
+      "Antwortet ein anderes Linus-Add-in auf eine Änderung nicht mehr (abgeschaltet oder entfernt), verschwindet seine Gruppe aus dem Dialog."
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-12-26",
     "changes": [

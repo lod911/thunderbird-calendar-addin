@@ -4,7 +4,13 @@ import { t } from '../../../tests/support/texts'
 import type { DraftContext } from '../panel/draft'
 import type { RecentQuick } from '../quick/quick'
 import { DEFAULT_SETTINGS } from '../settings/settings'
-import { type CommandTarget, commandList, commandTargetLabel, matchingCommands } from './commands'
+import {
+  type CommandTarget,
+  commandList,
+  commandTargetLabel,
+  matchingCommands,
+  menuOrder,
+} from './commands'
 import { siblingCommandList } from './conversation'
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
@@ -353,5 +359,23 @@ describe('Befehle der anderen Linus-Add-ins im Befehlsmenü (K12.14)', () => {
       ['Einstellungen …', ''],
       ['Einstellungen …', 'Linus-Suche'],
     ])
+  })
+
+  it('stehen im Menü mit den eigenen in einer Liste, alphabetisch nach dem Titel', () => {
+    const shown = menuOrder(commandList(NONE, context(), t, 'calendar', others)).map(
+      ({ label, hint }) => [label, hint],
+    )
+
+    expect(shown.map(([label]) => label)).toEqual(
+      [...shown.map(([label]) => label as string)].sort((a, b) => a.localeCompare(b, 'de')),
+    )
+    // Gleiche Titel bleiben beisammen; das eigene Add-in zuerst
+    expect(shown.filter(([label]) => label === 'Einstellungen …')).toEqual([
+      ['Einstellungen …', ''],
+      ['Einstellungen …', 'Linus-Suche'],
+    ])
+    expect(shown.findIndex(([label]) => label === 'Suche …')).toBeGreaterThan(
+      shown.findIndex(([label]) => label === 'Neuer Termin …'),
+    )
   })
 })

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
+import { alphabetical } from '../../../tests/support/order'
 import { moveTo, type Point, press as pointerDown, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import { rule } from '../../core/calendar/repeat-rule'
@@ -1172,7 +1173,7 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
 
     expect(app.$('.pal[role="dialog"]')?.getAttribute('aria-label')).toBe('Befehle')
     expect(app.text('.pal .cx')).toBe('Nichts gewählt')
-    expect(options()).toEqual(TABLE)
+    expect(options()).toEqual(alphabetical(TABLE))
     expect(document.activeElement).toBe(app.$('.pal input'))
   })
 
@@ -1183,7 +1184,7 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
 
     await app.click('.tb [data-act="commands"]')
 
-    expect(options()).toEqual(TABLE)
+    expect(options()).toEqual(alphabetical(TABLE))
   })
 
   it('öffnet sich, wenn das Kürzel ausserhalb der Seite gedrückt wurde', async () => {
@@ -1191,7 +1192,7 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
 
     await app.openTasksMenu()
 
-    expect(options()).toEqual(TABLE)
+    expect(options()).toEqual(alphabetical(TABLE))
   })
 
   it('öffnet sich nicht über einem anderen Dialog', async () => {
@@ -1259,7 +1260,7 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
     await shortcut()
 
     expect(app.text('.pal .cx')).toBe('Nichts gewählt')
-    expect(options()).toEqual(TABLE)
+    expect(options()).toEqual(alphabetical(TABLE))
   })
 
   it('«Neue Aufgabe …» öffnet das seitliche Feld für eine neue Aufgabe', async () => {
@@ -1369,7 +1370,7 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
     })
     await shortcut()
 
-    expect(options()).toEqual([...TABLE, 'Neuer Such-Tab'])
+    expect(options()).toEqual(alphabetical([...TABLE, 'Neuer Such-Tab']))
 
     await run('Neuer Such-Tab')
 

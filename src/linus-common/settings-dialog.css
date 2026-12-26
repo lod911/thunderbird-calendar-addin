@@ -1,0 +1,415 @@
+/* Der Dialog «Einstellungen» aller Linus-Add-ins. Er bringt mit, was er braucht, und sieht in jedem
+   Add-in gleich aus; das Add-in gibt nur seine Farben über die Variablen --linus-… vor. Ohne
+   Vorgabe gelten die Farben des Systems. */
+
+.lsd {
+  --lsd-text: var(--linus-text, CanvasText);
+  --lsd-muted: var(--linus-muted, GrayText);
+  --lsd-surface: var(--linus-surface, Canvas);
+  --lsd-hover: var(--linus-hover, color-mix(in srgb, CanvasText 9%, Canvas));
+  --lsd-line: var(--linus-line, color-mix(in srgb, CanvasText 22%, Canvas));
+  --lsd-line-soft: var(--linus-line-soft, color-mix(in srgb, CanvasText 11%, Canvas));
+  --lsd-accent: var(--linus-accent, AccentColor);
+  --lsd-accent-soft: var(--linus-accent-soft, color-mix(in srgb, AccentColor 18%, Canvas));
+  --lsd-warn: var(--linus-warn, #9a6700);
+  --lsd-shadow: var(--linus-shadow, 0 12px 40px rgba(0, 0, 0, 0.28));
+
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Was das Add-in für Knöpfe, Zeilen, Beschriftungen und Absätze regelt, gilt im Dialog nicht:
+   Sonst sähe er in jedem Add-in anders aus. Ausgenommen sind die eigenen Abschnitte des Add-ins
+   (.lsx) und Zeichnungen. Alles Folgende wiegt schwerer als diese Regel. */
+.lsd .setd :where(:not(.lsx, .lsx *, svg, svg *)) {
+  all: revert;
+  box-sizing: border-box;
+}
+
+.lsd .setd {
+  box-sizing: border-box;
+  width: min(820px, 95vw);
+  height: min(600px, 88vh);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 16px;
+  border: 1px solid var(--lsd-line);
+  border-radius: 10px;
+  background: var(--lsd-surface);
+  box-shadow: var(--lsd-shadow);
+  color: var(--lsd-text);
+  font:
+    14px / 1.4 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Noto Sans",
+    sans-serif;
+  text-align: left;
+}
+
+/* Beim Öffnen hat der Dialog selbst den Fokus: kein Rahmen um das ganze Fenster */
+.lsd .setd:focus-visible {
+  outline: none;
+}
+
+.lsd .setd :is(.shead, .setn, .row) :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+.lsd .setd :is(.shead, .setn, .row) :focus-visible {
+  outline: 2px solid var(--lsd-accent);
+  outline-offset: 1px;
+}
+
+.lsd .setd .shead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  cursor: move;
+}
+
+.lsd .setd .shead h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.lsd .setd .shead .ib {
+  display: inline-flex;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lsd-muted);
+  cursor: pointer;
+}
+
+.lsd .setd .shead .ib:hover {
+  background: var(--lsd-hover);
+  color: var(--lsd-text);
+}
+
+.lsd .setd .shead .ib svg {
+  width: 16px;
+  height: 16px;
+}
+
+.lsd .setd .row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--lsd-line);
+  border-radius: 6px;
+  background: var(--lsd-surface);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lsd .setd .row .btn:hover {
+  background: var(--lsd-hover);
+}
+
+.lsd .setd .row .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lsd .setd .row select,
+.lsd .setd .setn .setq {
+  padding: 4px 6px;
+  border: 1px solid var(--lsd-line);
+  border-radius: 6px;
+  background: var(--lsd-surface);
+}
+
+.lsd .setd .setb {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+}
+
+.lsd .setd .setn {
+  /* Breit genug für «Antworten und Senden» in fetter Schrift, auf einer Zeile */
+  flex: 0 0 216px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 2px 10px 2px 2px;
+  border-right: 1px solid var(--lsd-line);
+}
+
+.lsd .setd .setn .setq {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.lsd .setd .setn .tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Der Kopf einer Gruppe: der Name des Add-ins; ein Klick klappt seine Abschnitte ein oder aus */
+.lsd .setd .setn .grp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 8px 2px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--lsd-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lsd .setd .setn .grp:hover {
+  color: var(--lsd-text);
+}
+
+.lsd .setd .setn .grp:not(:first-child) {
+  margin-top: 10px;
+}
+
+.lsd .setd .setn .grp::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  margin: 0 3px 0 4px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+}
+
+.lsd .setd .setn .grp[aria-expanded="false"]::before {
+  border: 4px solid transparent;
+  border-left-color: currentColor;
+  border-right-width: 0;
+}
+
+.lsd .setd .setn [role="tab"] {
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0 6px 6px 0;
+  background: none;
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--lsd-text);
+  cursor: pointer;
+}
+
+.lsd .setd .setn [role="tab"]:hover {
+  background: var(--lsd-hover);
+}
+
+.lsd .setd .setn [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  background: var(--lsd-accent-soft);
+  border-left-color: var(--lsd-accent);
+}
+
+.lsd .setd .tabp {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  /* Rechts in den Rand des Dialogs hinein: Dort hat ein Rollbalken Platz, der sonst über den
+     Auswahlfeldern läge. Der Inhalt endet weiter bündig mit den Laschen. */
+  padding: 2px 16px 2px 2px;
+  margin-right: -14px;
+}
+
+.lsd .setd .tabp .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.lsd .setd .tabp .row.wrap {
+  flex-wrap: wrap;
+}
+
+.lsd .setd .tabp .row .sub {
+  margin: 0;
+  color: var(--lsd-muted);
+}
+
+.lsd .setd .tabp .row.wrap .sub {
+  flex-basis: 100%;
+}
+
+.lsd .setd .tabp .row.chkrow {
+  display: block;
+}
+
+.lsd .setd .tabp .row.chkrow .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.lsd .setd .tabp .row.chkrow .sub {
+  margin: 2px 0 0 24px;
+}
+
+.lsd .setd .tabp .row .rc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lsd .setd .tabp .row input[type="color"] {
+  width: 38px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--lsd-line);
+  border-radius: 6px;
+  background: var(--lsd-surface);
+  cursor: pointer;
+}
+
+/* Farbe ohne eigene Wahl: Welche dann gilt, weiss nur das Add-in, dem sie gehört */
+.lsd .setd .tabp .row input[type="color"].unset {
+  opacity: 0.35;
+}
+
+.lsd .setd .tabp .row :is(input, select):disabled {
+  cursor: not-allowed;
+}
+
+.lsd .setd .tabp > .hint {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--lsd-muted);
+  font-size: 12px;
+}
+
+/* Fundstellen der Suche: in der Akzentfarbe und fett, ohne Leuchtstift */
+.lsd .setd .tabp :is(.row, .fnd) mark {
+  background: none;
+  color: var(--lsd-accent);
+  font-weight: 700;
+}
+
+.lsd .setd .tabp .fnd h3 {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.lsd .setd .tabp .fnd + .fnd,
+.lsd .setd .tabp .fnd + .row.whole {
+  margin-top: 8px;
+}
+
+/* Die eigenen Abschnitte eines Add-ins ohne Felder (Change-Log, Bausteine, Über): Vorgaben, die
+   jede Regel des Add-ins überstimmt */
+:where(.lsd .setd .lsx) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:where(.lsd .setd .lsx) p {
+  margin: 0;
+}
+
+:where(.lsd .setd .lsx) h3 {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+:where(.lsd .setd .lsx) h4 {
+  font-size: 13px;
+  margin: 6px 0 2px;
+}
+
+:where(.lsd .setd .lsx) h4 time {
+  margin-left: 6px;
+  color: var(--lsd-muted);
+  font-weight: 400;
+}
+
+:where(.lsd .setd .lsx) ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+:where(.lsd .setd .lsx) li {
+  margin: 2px 0;
+}
+
+:where(.lsd .setd .lsx) a {
+  color: var(--lsd-accent);
+}
+
+:where(.lsd .setd .lsx) .hint {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--lsd-muted);
+  font-size: 12px;
+}
+
+:where(.lsd .setd .lsx) .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+:where(.lsd .setd .lsx) .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--lsd-line);
+  border-radius: 6px;
+  background: var(--lsd-surface);
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* In einem schmalen Fenster stehen die Abschnitte über dem Inhalt */
+@media (max-width: 620px) {
+  .lsd .setd .setb {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lsd .setd .setn {
+    flex: 0 0 auto;
+    max-height: 38%;
+    border-right: 0;
+    border-bottom: 1px solid var(--lsd-line);
+    padding: 2px 2px 8px;
+  }
+}

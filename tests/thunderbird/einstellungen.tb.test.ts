@@ -10,6 +10,15 @@ let client: CalendarClient
 const DIALOG = '[role="dialog"].setd'
 const field = (key: string) => `${DIALOG} select[data-k="${key}"]`
 const chosen = async (key: string) => (await client.texts(`${field(key)} option:checked`))[0]
+/** Wählt in der Auswahl die Möglichkeit mit dieser Beschriftung, wie es der User täte */
+const choose = (key: string, label: string) =>
+  client.page(
+    `const select = content.document.querySelector(${JSON.stringify(field(key))});
+     const option = [...select.options].find((candidate) => candidate.textContent === ${JSON.stringify(label)});
+     if (!option) throw new Error('Nicht zur Wahl: ' + ${JSON.stringify(label)});
+     select.value = option.value;
+     select.dispatchEvent(new content.Event('change', { bubbles: true }));`,
+  )
 const openSettings = async () => {
   await client.click('.tb [data-act="settings"]')
   await client.waitForElements(DIALOG)
@@ -85,14 +94,13 @@ describe('Einstellungen im echten Thunderbird', () => {
   })
 
   it('eine Änderung gilt sofort und bleibt über das Schliessen des Tabs hinaus', async () => {
-    // Die Auswahl steht an der Stelle in der Liste: «Ganztägig», 06:00, 07:00, 08:00, 09:00, 10:00
     await openTab('Neue Einträge')
     await client.waitForElements(field('newEventStart'))
-    await client.fill(field('newEventStart'), '5')
-    expect(await chosen('newEventStart')).toBe('10:00')
+    await choose('newEventStart', '10:00')
+    await client.waitFor('gewählt', async () => (await chosen('newEventStart')) === '10:00')
     await openTab('Allgemein')
     await client.waitForElements(field('startView'))
-    await client.fill(field('startView'), '2')
+    await choose('startView', 'Monat')
     await client.click(`${DIALOG} [data-act="close"]`)
     await closed()
 
@@ -116,9 +124,9 @@ describe('Einstellungen im echten Thunderbird', () => {
     const { version } = (await client.addon()) ?? { version: '' }
     await openTab('Change-Log')
 
-    const titles = await client.waitForElements(`${DIALOG} [role="tabpanel"] > h3`)
+    const titles = await client.waitForElements(`${DIALOG} [role="tabpanel"] .lsx > h3`)
     expect(titles).toContain(`Installiert: Version ${version}`)
-    const entries = await client.texts(`${DIALOG} [role="tabpanel"] > .clog h4`)
+    const entries = await client.texts(`${DIALOG} [role="tabpanel"] .clog h4`)
     expect(entries[0]).toMatch(new RegExp(`^${version.replaceAll('.', '\\.')} `))
     // Ob GitHub erreichbar ist, hängt vom Rechner ab; eine der drei Auskünfte steht da
     const note = await client.waitFor('Auskunft zur neuesten Version', async () => {
@@ -181,8 +189,7 @@ describe('Einstellungen im echten Thunderbird', () => {
     await openTab('Ansichten')
     await client.waitForElements(`${DIALOG} [data-k="todayColor"]`)
     await client.fill(`${DIALOG} [data-k="todayColor"]`, '#ff0000')
-    // Die Auswahl steht an der Stelle in der Liste: 10 %, 20 %, … – die sechste ist 60 %
-    await client.fill(field('todayOpacity'), '5')
+    await choose('todayOpacity', '60 %')
     await client.click(`${DIALOG} [data-act="close"]`)
     await closed()
 

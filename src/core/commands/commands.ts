@@ -1,4 +1,5 @@
 // Das Befehlsmenü (V166 bis V169): worauf es wirkt, welche Befehle es bietet, wie es sucht.
+import { byTitle } from '../../linus-common/commands'
 import { writableCalendars } from '../calendar/choice'
 import type { Item, ItemType } from '../calendar/types'
 import { formatMinutes, type Translate } from '../format/format'
@@ -256,6 +257,13 @@ export function commandList(
         : []
   return [...own, ...(isTasks ? tableCommands(t) : generalCommands(t)), ...others]
 }
+
+/**
+ * Wie das Befehlsmenü die Liste zeigt: alphabetisch, die eigenen Befehle und die der anderen
+ * Linus-Add-ins in einer Liste. So steht es in jedem Linus-Add-in.
+ */
+export const menuOrder = (list: readonly Command[]): Command[] =>
+  byTitle(list, (command) => command.label)
 
 /**
  * Unscharf gesucht: Gross, klein und Akzente zählen nicht; mehrere Wörter müssen alle vorkommen,

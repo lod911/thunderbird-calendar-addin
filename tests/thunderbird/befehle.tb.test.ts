@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CalendarItems, Item } from '../../src/core/calendar/types'
 import { startOfDay } from '../../src/core/time/days'
+import { alphabetical } from '../support/order'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
 
@@ -24,7 +25,8 @@ const SECOND = {
   date: new Date(today - 3 * 3_600_000),
   body: 'Die Rechnung folgt.',
 }
-const GENERAL = [
+// Das Befehlsmenü zeigt seine Zeilen nach dem Alphabet, auch die zum gewählten Eintrag
+const GENERAL = alphabetical([
   'Neuer Termin …',
   'Neue Aufgabe …',
   'Gehe zu: Planen',
@@ -33,8 +35,8 @@ const GENERAL = [
   'Linus-Aufgaben öffnen',
   'Mit Server synchronisieren',
   'Einstellungen …',
-]
-const FOR_MAIL = [
+])
+const FOR_MAIL = alphabetical([
   'Aufgabe: nächster Tag, 08:00',
   'Aufgabe: Freitag, 08:00',
   'Aufgabe: nächste Woche, 08:00',
@@ -46,7 +48,7 @@ const FOR_MAIL = [
   'Spam',
   'Löschen',
   ...GENERAL,
-]
+])
 const LABELS = `return [...content.document.querySelectorAll('.pal [role="option"]')]
   .map((line) => line.firstChild.textContent);`
 
@@ -237,13 +239,18 @@ describe('Befehlsmenü im Kalender-Tab (V166, V167)', () => {
 
     await client.waitForElements('.pal [role="option"]')
     expect(await client.texts('.pal .cx')).toEqual(['Aufgabe: Offerte Dach'])
-    expect((await client.page<string[]>(LABELS)).slice(0, 5)).toEqual([
-      'Erledigt',
-      'Verschieben: nächster Tag, 08:00',
-      'Verschieben: in 3 Tagen, 08:00',
-      'Verschieben: nächste Woche, 08:00',
-      'Bearbeiten …',
-    ])
+    const shown = await client.page<string[]>(LABELS)
+    expect(shown).toEqual(alphabetical(shown))
+    expect(shown).toEqual(
+      expect.arrayContaining([
+        'Erledigt',
+        'Verschieben: nächster Tag, 08:00',
+        'Verschieben: in 3 Tagen, 08:00',
+        'Verschieben: nächste Woche, 08:00',
+        'Bearbeiten …',
+        ...GENERAL,
+      ]),
+    )
     await client.screenshot('befehle-kalender.png')
     await client.setDark(true)
     await client.screenshot('befehle-kalender-dunkel.png')

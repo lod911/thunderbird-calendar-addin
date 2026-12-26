@@ -9,6 +9,7 @@ import {
   commandList,
   commandTargetLabel,
   matchingCommands,
+  menuOrder,
 } from '../../core/commands/commands'
 import { siblingCommandList } from '../../core/commands/conversation'
 import { t, useApp } from '../app-context'
@@ -48,7 +49,8 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
       isOpen = false
     }
   }, [siblings])
-  const list = matchingCommands(commandList(target, context, t, place, others), query)
+  // Eine Liste, alphabetisch: die eigenen Befehle und die der anderen Linus-Add-ins gemischt
+  const list = matchingCommands(menuOrder(commandList(target, context, t, place, others)), query)
   const chosen = Math.min(index, list.length - 1)
 
   useEffect(() => {

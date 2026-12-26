@@ -8,7 +8,7 @@ let thunderbird: RunningThunderbird
 let client: CalendarClient
 
 const OLD = ['#calendarButton', '#tasksButton']
-const BOX = '[role="dialog"].setd [data-row="show-old"]'
+const BOX = '[role="dialog"].setd [data-row="showOld"]'
 const FIRST = '[data-note="takeover-first"]'
 const FAILED = '[data-note="takeover-failed"]'
 
@@ -149,9 +149,9 @@ describe('Ein Thunderbird, dem eine Stelle fehlt (V49, V81)', () => {
     await openSettings()
 
     expect(await box()).toEqual({ isChecked: true, isDisabled: true })
-    expect(await client.texts(`${BOX} [data-note="show-old-locked"]`)).toEqual([
+    expect((await client.texts(`${BOX} .sub`))[0]).toContain(
       'Gesperrt: In dieser Version von Thunderbird kann Linus-Kalender den alten Kalender nicht ersetzen.',
-    ])
+    )
     await client.show(BOX)
     await client.screenshot('uebernahme-schalter-gesperrt.png')
     await closeSettings()

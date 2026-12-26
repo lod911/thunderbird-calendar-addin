@@ -2,6 +2,7 @@
 // ankommen (V166 bis V168).
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar } from '../../../tests/support/items'
+import { alphabetical } from '../../../tests/support/order'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import type { MailSource } from '../../core/mail/excerpt'
 import type { RecentQuick } from '../../core/quick/quick'
@@ -62,33 +63,36 @@ describe('Befehlsmenü im kleinen Fenster bei der Mail (V166, V167)', () => {
     app = await inWindow()
 
     expect(app.text('.pal .cx')).toBe('Mail: Offerte Umbau')
-    expect(options()).toEqual([
-      'Aufgabe: nächster Tag, 08:00',
-      'Aufgabe: Freitag, 08:00',
-      'Aufgabe: nächste Woche, 08:00',
-      'Aufgabe aus dieser Mail …',
-      'Termin aus dieser Mail …',
-      ...MAIL,
-      ...GENERAL,
-    ])
+    expect(options()).toEqual(
+      alphabetical([
+        'Aufgabe: nächster Tag, 08:00',
+        'Aufgabe: Freitag, 08:00',
+        'Aufgabe: nächste Woche, 08:00',
+        'Aufgabe aus dieser Mail …',
+        'Termin aus dieser Mail …',
+        ...MAIL,
+        ...GENERAL,
+      ]),
+    )
     expect(document.activeElement).toBe(element('.pal input.q'))
     expect(app.$('.tb')).toBeNull()
   })
 
-  it('zeigt «Zuletzt verwendet» nach den festen Schnellaktionen', async () => {
+  it('zeigt «Zuletzt verwendet» in derselben alphabetischen Liste', async () => {
     const recent: RecentQuick = { type: 'event', rule: 'days2', minute: 600, calendarId: 'home' }
     app = await inWindow(mail(), [recent], {
       calendars: [calendar(), calendar({ id: 'home', name: 'Privat' })],
     })
 
-    expect(options()[3]).toBe('Termin: in 2 Tagen, 10:00 · Privat')
+    expect(options()).toContain('Termin: in 2 Tagen, 10:00 · Privat')
+    expect(options()).toEqual(alphabetical(options()))
   })
 
   it('sagt ohne Mail «Nichts gewählt» und bietet nur die allgemeinen Befehle', async () => {
     app = await inWindow(null)
 
     expect(app.text('.pal .cx')).toBe('Nichts gewählt')
-    expect(options()).toEqual(GENERAL)
+    expect(options()).toEqual(alphabetical(GENERAL))
   })
 
   it('füllt das Fenster: kein Schleier, kein Rahmen, die Liste reicht bis unten', async () => {
@@ -200,12 +204,12 @@ describe('Befehle im kleinen Fenster ausführen (V168)', () => {
       [SEARCH]: { name: 'Linus-Suche', commands: [{ id: 'quick', title: 'Direkt suchen …' }] },
     }
 
-    it('stehen auch im Fenster bei der Mail, hinter den eigenen', async () => {
+    it('stehen auch im Fenster bei der Mail, alphabetisch zwischen den eigenen', async () => {
       app = await inWindow(mail(), [], { siblingCommands })
       await app.settled()
 
-      expect(options().at(-1)).toBe('Direkt suchen …')
-      expect(options().at(-2)).toBe('Einstellungen …')
+      expect(options()).toContain('Direkt suchen …')
+      expect(options()).toEqual(alphabetical(options()))
     })
 
     it('gehen an ihr Add-in; das Fenster schliesst, sobald es den Befehl ausgeführt hat', async () => {
@@ -279,7 +283,7 @@ describe('Thunderbirds eigene Befehle an der Mail (K8.6)', () => {
   it('ohne Mail gibt es diese Befehle nicht', async () => {
     app = await inWindow(null)
 
-    expect(options()).toEqual(GENERAL)
+    expect(options()).toEqual(alphabetical(GENERAL))
   })
 
   it('«Mit Server synchronisieren» geht an den Kalender-Tab', async () => {

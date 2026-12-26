@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startOfDay } from '../../src/core/time/days'
+import { alphabetical } from '../support/order'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
 
@@ -186,12 +187,15 @@ describe('Befehls-Gespräch: ein anderes Linus-Add-in fragt Linus-Kalender', () 
 })
 
 describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linus-Add-ins', () => {
-  it('im Befehlsmenü des Kalender-Tabs, hinter den eigenen, mit Namen und Tasten des Add-ins', async () => {
+  it('im Befehlsmenü des Kalender-Tabs, nach dem Alphabet unter den eigenen, mit Namen und Tasten des Add-ins', async () => {
     await client.openCalendarTab()
     await client.pressCommandsShortcut('page')
     await siblingListed()
 
-    expect((await options()).slice(-2)).toEqual(['Anhang grösser zeigen', 'Anhang drucken'])
+    const shown = await options()
+    expect(shown).toEqual(alphabetical(shown))
+    expect(shown.slice(0, 2)).toEqual(['Anhang drucken', 'Anhang grösser zeigen'])
+    expect(shown.length).toBeGreaterThan(2)
     expect(await lineOf('Anhang grösser zeigen')).toEqual({
       hint: 'Test-Viewer · Ctrl++',
       title: 'Vergrössert den offenen Anhang',
@@ -207,7 +211,7 @@ describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linu
 
     await client.fill('.pal input.q', 'test-viewer')
     await client.waitFor('zwei Treffer', async () => (await options()).length === 2)
-    expect(await options()).toEqual(['Anhang grösser zeigen', 'Anhang drucken'])
+    expect(await options()).toEqual(['Anhang drucken', 'Anhang grösser zeigen'])
   })
 
   it('schickt die Wahl an das Add-in und schliesst das Befehlsmenü', async () => {
@@ -258,10 +262,9 @@ describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linu
     await client.pressCommandsShortcut()
     await client.waitFor('Fenster bei der Mail', () => client.isMailWindowOpen())
     await client.inMailWindow(siblingListed)
-    expect((await client.inMailWindow(options)).slice(-2)).toEqual([
-      'Anhang grösser zeigen',
-      'Anhang drucken',
-    ])
+    const shown = await client.inMailWindow(options)
+    expect(shown).toEqual(alphabetical(shown))
+    expect(shown).toEqual(expect.arrayContaining(['Anhang drucken', 'Anhang grösser zeigen']))
 
     await client.inMailWindow(() => run('Anhang grösser zeigen'))
 

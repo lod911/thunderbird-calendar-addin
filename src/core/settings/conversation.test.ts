@@ -125,6 +125,13 @@ describe('Einstellungs-Gespräch: was ein Geschwister-Add-in über seine Einstel
               options: [{ value: 1 }],
             },
             { key: 'n', kind: 'select', label: 'Zahl statt Text', value: 3, options: [] },
+            {
+              key: 'w',
+              kind: 'select',
+              label: 'Wert fehlt in der Auswahl',
+              value: 'a',
+              options: [{ value: 'b', label: 'B' }],
+            },
             { key: 'z', kind: 'check', label: 'Kein Haken', value: 'ja' },
             { kind: 'check', label: 'Ohne Namen', value: true },
             null,

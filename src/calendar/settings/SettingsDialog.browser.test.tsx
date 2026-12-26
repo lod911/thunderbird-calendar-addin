@@ -223,6 +223,7 @@ describe('Einstellungen durchsuchen', () => {
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
       'Thunderbirds alter Aufgaben-Tab führt zu',
+      'Alles Alte wieder einblenden',
     ])
   })
 
@@ -233,7 +234,8 @@ describe('Einstellungen durchsuchen', () => {
     expect(app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)?.value).toBe('')
     expect(found()).toEqual([
       'Zeit finden: Standard-Dauer',
-      'Zeit finden: Tag von',
+      'Zeit finden: Tag beginnt',
+      'Zeit finden: Tag endet',
       'Zeit finden: Datumsformat der Tabelle',
     ])
   })
@@ -249,8 +251,9 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
       'Thunderbirds alter Aufgaben-Tab führt zu',
+      'Alles Alte wieder einblenden',
     ])
-    expect(app.$(`${DIALOG} [data-row="show-old"]`)).not.toBeNull()
+    expect(app.$(`${DIALOG} [data-row="showOld"]`)).not.toBeNull()
   })
 
   it('«Ansichten»: Farbe für heute, Erledigte, Aufgaben', async () => {
@@ -283,11 +286,12 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     await openTab('Zeit finden')
     expect(rows()).toEqual([
       'Zeit finden: Standard-Dauer',
-      'Zeit finden: Tag von',
+      'Zeit finden: Tag beginnt',
+      'Zeit finden: Tag endet',
       'Zeit finden: Datumsformat der Tabelle',
     ])
     await openTab('Aus der Mail')
-    expect(rows()).toEqual(['Auszug der Mail je Kalender'])
+    expect(rows()).toEqual([])
   })
 
   it('zeigt, was gilt', async () => {
@@ -392,9 +396,9 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       )
     }
     expect(names.every((name) => name.length > 0)).toBe(true)
-    expect(names).toContain('Tag beginnt')
-    expect(names).toContain('Tag endet')
-    expect(names).toContain('Farbe für den heutigen Tag')
+    expect(names).toContain('Zeit finden: Tag beginnt')
+    expect(names).toContain('Zeit finden: Tag endet')
+    expect(names).toContain('Heutiger Tag: eigene Farbe')
   })
 })
 
@@ -448,7 +452,7 @@ describe('Neue Zeilen der Einstellungen', () => {
     await opened()
     await openTab('Ansichten')
     const color = app.$<HTMLInputElement>(`${DIALOG} input[type="color"]`)
-    const reset = () => app.$<HTMLButtonElement>(`${DIALOG} [data-act="today-color-reset"]`)
+    const reset = () => app.$<HTMLButtonElement>(`${DIALOG} [data-reset="todayColor"]`)
     expect(reset()?.disabled).toBe(true)
     if (!color) throw new Error('Farbfeld fehlt')
     color.value = '#ffe08a'
@@ -456,7 +460,7 @@ describe('Neue Zeilen der Einstellungen', () => {
     await app.settled()
     expect(app.settings().todayColor).toBe('#ffe08a')
     expect(reset()?.textContent).toBe('Wie vorgegeben')
-    await app.click(`${DIALOG} [data-act="today-color-reset"]`)
+    await app.click(`${DIALOG} [data-reset="todayColor"]`)
     expect(app.settings().todayColor).toBeNull()
   })
 
@@ -470,7 +474,7 @@ describe('Neue Zeilen der Einstellungen', () => {
     field.value = '#ffe08a'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     await app.settled()
-    await app.click(`${DIALOG} [data-act="today-color-reset"]`)
+    await app.click(`${DIALOG} [data-reset="todayColor"]`)
     expect(color()?.value).toBe('#1f6feb')
   })
 
@@ -517,7 +521,7 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
     calendar({ id: 'holidays', name: 'Feiertage', type: 'ics', isReadOnly: true }),
   ]
   const excerpt = (id: string) =>
-    app.$<HTMLSelectElement>(`${DIALOG} select[data-excerpt="${id}"]`) as HTMLSelectElement
+    app.$<HTMLSelectElement>(`${DIALOG} select[data-k="excerpt:${id}"]`) as HTMLSelectElement
   async function chooseExcerpt(id: string, label: string): Promise<void> {
     const field = excerpt(id)
     const option = [...field.options].find((candidate) => candidate.textContent === label)
@@ -535,8 +539,8 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
 
     expect(
       app
-        .$$<HTMLSelectElement>(`${DIALOG} select[data-excerpt]`)
-        .map((field) => [field.getAttribute('aria-label'), field.selectedOptions[0]?.textContent]),
+        .$$<HTMLSelectElement>(`${DIALOG} select[data-k^="excerpt:"]`)
+        .map((field) => [field.labels?.[0]?.textContent, field.selectedOptions[0]?.textContent]),
     ).toEqual([
       ['Auszug der Mail: Wolke', 'Beim nächsten Mal fragen'],
       ['Auszug der Mail: Team', 'Nur Absender, Datum und Betreff'],
@@ -565,8 +569,8 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
   it('sagt ohne Kalender auf einem Server, dass lokal immer der ganze Text steht', async () => {
     await opened({}, 'Aus der Mail')
 
-    expect(app.$(`${DIALOG} select[data-excerpt]`)).toBeNull()
-    expect(app.text(`${DIALOG} [data-row="excerpt"] .rc`)).toBe(
+    expect(app.$(`${DIALOG} select[data-k^="excerpt:"]`)).toBeNull()
+    expect(app.text(`${DIALOG} [role="tabpanel"] .hint`)).toBe(
       'In lokalen Kalendern steht immer der ganze Text. Du hast keinen beschreibbaren Kalender auf einem Server.',
     )
   })
@@ -1196,10 +1200,7 @@ describe('Was der eigene Dialog zur Wahl stellt, beschreibt Linus-Kalender auch 
 
     for (const section of described) {
       await openTab(section.title)
-      const inDialog = [
-        ...app.$$(`${PANEL} [data-k]`).map((field) => field.dataset.k),
-        ...app.$$(`${PANEL} [data-excerpt]`).map((field) => `excerpt:${field.dataset.excerpt}`),
-      ]
+      const inDialog = app.$$(`${PANEL} [data-k]`).map((field) => field.dataset.k)
       expect(inDialog, section.title).toEqual(section.fields.map((field) => field.key))
     }
     // Und kein Abschnitt mit Zeilen fehlt in der Beschreibung
@@ -1219,11 +1220,7 @@ describe('Was der eigene Dialog zur Wahl stellt, beschreibt Linus-Kalender auch 
       await openTab(section.title)
       for (const field of section.fields) {
         if (field.kind !== 'select') continue
-        const own = app.$<HTMLSelectElement>(
-          field.key.startsWith('excerpt:')
-            ? `${PANEL} [data-excerpt="${field.key.slice(8)}"]`
-            : `${PANEL} select[data-k="${field.key}"]`,
-        )
+        const own = app.$<HTMLSelectElement>(`${PANEL} select[data-k="${field.key}"]`)
         expect(
           [...(own?.options ?? [])].map((option) => option.textContent),
           field.key,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
+import { alphabetical } from '../../../tests/support/order'
 import { press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
@@ -99,8 +100,8 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(document.activeElement).toBe(query())
     expect(query().placeholder).toBe('Befehl suchen …')
     expect(app.text('.pal .cx')).toBe('Nichts gewählt')
-    expect(options()).toEqual(GENERAL)
-    expect(chosen()).toBe('Neuer Termin …')
+    expect(options()).toEqual(alphabetical(GENERAL))
+    expect(chosen()).toBe(alphabetical(GENERAL)[0])
   })
 
   it('öffnet mit Ctrl+Shift+P und nimmt die Tasten für sich', async () => {
@@ -166,19 +167,26 @@ describe('Worauf das Befehlsmenü wirkt (V167)', () => {
     await shortcut()
 
     expect(app.text('.pal .cx')).toBe('Aufgabe: Belege')
-    expect(options()).toEqual([
-      'Erledigt',
-      'Verschieben: nächster Tag, 08:00',
-      'Verschieben: in 3 Tagen, 08:00',
-      'Verschieben: nächste Woche, 08:00',
-      'Bearbeiten …',
-      'Duplizieren …',
-      'In Termin umwandeln',
-      'In Kalender «Privat» verschieben',
-      'Löschen',
-      ...GENERAL,
-    ])
-    expect(app.$$('.pal [role="option"] span').map((hint) => hint.textContent)[0]).toBe('Aufgabe')
+    expect(options()).toEqual(
+      alphabetical([
+        'Erledigt',
+        'Verschieben: nächster Tag, 08:00',
+        'Verschieben: in 3 Tagen, 08:00',
+        'Verschieben: nächste Woche, 08:00',
+        'Bearbeiten …',
+        'Duplizieren …',
+        'In Termin umwandeln',
+        'In Kalender «Privat» verschieben',
+        'Löschen',
+        ...GENERAL,
+      ]),
+    )
+    const hintOf = (label: string) =>
+      app
+        .$$('.pal [role="option"]')
+        .find((line) => line.firstChild?.textContent === label)
+        ?.querySelector('span')?.textContent
+    expect(hintOf('Erledigt')).toBe('Aufgabe')
   })
 
   it('wirkt auf den Eintrag im offenen Feld', async () => {
@@ -230,13 +238,15 @@ describe('Suchen und Bedienen (V169)', () => {
     app = await renderApp()
     await shortcut()
 
+    const shown = alphabetical(GENERAL)
+
     await key('ArrowDown')
-    expect(chosen()).toBe('Neue Aufgabe …')
+    expect(chosen()).toBe(shown[1])
     await key('ArrowUp')
     await key('ArrowUp')
-    expect(chosen()).toBe('Einstellungen …')
+    expect(chosen()).toBe(shown.at(-1))
     await key('ArrowDown')
-    expect(chosen()).toBe('Neuer Termin …')
+    expect(chosen()).toBe(shown[0])
     expect(query().getAttribute('aria-activedescendant')).toBe(
       app.$('.pal [role="option"][aria-selected="true"]')?.id,
     )
@@ -398,11 +408,11 @@ describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
   const line = (label: string) =>
     app.$$('.pal [role="option"]').find((option) => option.firstChild?.textContent === label)
 
-  it('stehen hinter den eigenen, mit dem Namen ihres Add-ins und den Tasten', async () => {
+  it('stehen mit den eigenen in einer Liste, alphabetisch, mit dem Namen ihres Add-ins und den Tasten', async () => {
     app = await renderApp({ siblingCommands })
     await shortcut()
 
-    expect(options()).toEqual([...GENERAL, 'Neue Mail im Linus-Editor', 'Suche …'])
+    expect(options()).toEqual(alphabetical([...GENERAL, 'Neue Mail im Linus-Editor', 'Suche …']))
     expect(line('Suche …')?.querySelector('span')?.textContent).toBe('Linus-Suche · Ctrl+K')
     expect(line('Neue Mail im Linus-Editor')?.querySelector('span')?.textContent).toBe(
       'Linus-Editor',
@@ -414,7 +424,7 @@ describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
     app = await renderApp()
     await shortcut()
 
-    expect(options()).toEqual(GENERAL)
+    expect(options()).toEqual(alphabetical(GENERAL))
   })
 
   it('finden sich in der unscharfen Suche über Suchwort und Namen des Add-ins', async () => {

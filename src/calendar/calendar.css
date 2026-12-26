@@ -2803,236 +2803,22 @@ button.gap:focus-visible {
 }
 
 /* Einstellungen: links Suchfeld und Abschnitte, rechts der Inhalt (V62, V69) */
-.dlg.setd {
-  width: min(820px, 95vw);
-  height: min(600px, 88vh);
-  gap: 8px;
-  overflow: hidden;
+/* Der Dialog «Einstellungen» ist der gemeinsame Baustein (src/linus-common); er nimmt die Farben
+   von hier */
+.lsd {
+  --linus-text: var(--text);
+  --linus-muted: var(--muted);
+  --linus-surface: var(--surface);
+  --linus-hover: var(--hover);
+  --linus-line: var(--line);
+  --linus-line-soft: var(--line-soft);
+  --linus-accent: var(--accent);
+  --linus-accent-soft: var(--accent-soft);
+  --linus-warn: var(--warn-text);
+  --linus-shadow: var(--shadow);
 }
 
-.setd .shead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.setd .setb {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: 14px;
-}
-
-.setd .setn {
-  /* Breit genug für «Antworten und Senden» in fetter Schrift, auf einer Zeile */
-  flex: 0 0 216px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: auto;
-  padding: 2px 10px 2px 2px;
-  border-right: 1px solid var(--line);
-}
-
-.setd .setq {
-  width: 100%;
-  margin-bottom: 6px;
-}
-
-.setd .grp {
-  padding: 4px 8px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.setd .tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.setd [role="tab"] {
-  border: 0;
-  border-left: 3px solid transparent;
-  background: none;
-  padding: 6px 8px;
-  text-align: left;
-  color: var(--text);
-  cursor: pointer;
-  border-radius: 0 6px 6px 0;
-}
-
-.setd [role="tab"]:hover {
-  background: var(--hover);
-}
-
-.setd [role="tab"][aria-selected="true"] {
-  font-weight: 600;
-  background: var(--accent-soft);
-  border-left-color: var(--accent);
-}
-
-.setd .fnd + .fnd,
-.setd .fnd + .row.whole {
-  margin-top: 8px;
-}
-
-.setd .row.chkrow {
-  display: block;
-}
-
-/* Fundstellen der Suche: blau und fett, ohne Leuchtstift */
-.setd mark {
-  background: none;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-/* Auswahl oder Farbe mit Hinweis darunter (Einstellungen der anderen Linus-Add-ins, K8.8) */
-.setd .row.wrap {
-  flex-wrap: wrap;
-}
-
-.setd .row.wrap .sub {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--muted);
-}
-
-.setd .grp:not(:first-child) {
-  margin-top: 10px;
-}
-
-.setd .row.chkrow .chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.setd .row.chkrow .sub {
-  margin: 2px 0 0 24px;
-  color: var(--muted);
-}
-
-.setd input[type="color"] {
-  width: 38px;
-  height: 26px;
-  padding: 1px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-/* Farbe eines anderen Linus-Add-ins ohne eigene Wahl: Welche dann gilt, weiss nur das Add-in */
-.setd input[type="color"].unset {
-  opacity: 0.35;
-}
-
-.setd input[type="color"]:disabled,
-.setd select:disabled,
-.setd input[type="checkbox"]:disabled {
-  cursor: not-allowed;
-}
-
-/* In einem schmalen Fenster stehen die Abschnitte über dem Inhalt */
-@media (max-width: 620px) {
-  .setd .setb {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .setd .setn {
-    flex: 0 0 auto;
-    max-height: 38%;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 2px 2px 8px;
-  }
-}
-
-.setd .tabp {
-  flex: 1;
-  min-width: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  /* Rechts in den Rand des Dialogs hinein: Dort hat ein Rollbalken Platz, der sonst über den
-     Auswahlfeldern läge (V198). Der Inhalt endet weiter bündig mit den Laschen. */
-  padding: 2px 16px 2px 2px;
-  margin-right: -14px;
-}
-
-.setd .row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
-}
-
-.setd .rc {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* «Auszug der Mail je Kalender»: je Kalender eine Zeile, rechtsbündig untereinander */
-.setd .row[data-row="excerpt"] {
-  align-items: flex-start;
-}
-
-.setd .row > .rc.col {
-  flex-direction: column;
-  align-items: flex-end;
-  max-width: 62%;
-  text-align: right;
-}
-
-.setd .per {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.setd .hint {
-  color: var(--muted);
-  background: none;
-  border: 0;
-  padding: 0 6px;
-}
-
-/* «Alles Alte wieder einblenden»: der eine Schalter der Übernahme, zuunterst (V182) */
-.setd .row.old {
-  display: block;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-soft);
-}
-
-.setd .row.old .chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-
-.setd .row.old .sub,
-.setd .row.old .lock {
-  margin: 2px 0 0 24px;
-  color: var(--muted);
-}
-
-.setd .row.old .lock {
-  margin-top: 4px;
-  color: var(--warn-text);
-}
-
+/* Was Linus-Kalender in seinen eigenen Abschnitten zeigt (Change-Log, Libraries, «Über») */
 .setd h3 {
   font-size: 14px;
   margin: 8px 0 0;
@@ -3257,21 +3043,6 @@ button.gap:focus-visible {
 }
 
 /* Einstellungen: was Change-Log, Libraries und «Über» brauchen */
-
-.setd .row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: center;
-  padding: 6px 0;
-  font-size: 13px;
-}
-
-.setd .row > span {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
 
 .setd h3 {
   margin: 14px 0 4px;

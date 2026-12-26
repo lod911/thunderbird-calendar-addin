@@ -161,7 +161,7 @@ describe('Einmaliger Hinweis nach dem ersten Start mit der Übernahme (V182)', (
 })
 
 describe('Schalter «Alles Alte wieder einblenden» (V182)', () => {
-  const BOX = '[role="dialog"].setd [data-row="show-old"]'
+  const BOX = '[role="dialog"].setd [data-row="showOld"]'
   const box = () => app.$<HTMLInputElement>(`${BOX} input[type="checkbox"]`)
   async function opened(options: Parameters<typeof renderApp>[0] = {}): Promise<void> {
     app = await renderApp(options)
@@ -177,7 +177,7 @@ describe('Schalter «Alles Alte wieder einblenden» (V182)', () => {
     )
     expect(box()?.checked).toBe(false)
     const rows = app.$$('[role="dialog"].setd [role="tabpanel"] > *')
-    expect(rows.at(-1)?.getAttribute('data-row')).toBe('show-old')
+    expect(rows.at(-1)?.getAttribute('data-row')).toBe('showOld')
   })
 
   it('wirkt sofort und in beide Richtungen', async () => {
@@ -197,18 +197,16 @@ describe('Schalter «Alles Alte wieder einblenden» (V182)', () => {
 
     expect(box()?.disabled).toBe(true)
     expect(box()?.checked).toBe(true)
-    expect(app.text(`${BOX} [data-note="show-old-locked"]`)).toBe(
-      'Gesperrt: In dieser Version von Thunderbird kann Linus-Kalender den alten Kalender nicht ersetzen.',
+    expect(app.text(`${BOX} .sub`)).toBe(
+      'Zeigt Thunderbirds eigenen Kalender und die Aufgaben wieder an. Linus-Kalender bleibt daneben benutzbar. Gesperrt: In dieser Version von Thunderbird kann Linus-Kalender den alten Kalender nicht ersetzen.',
     )
-    expect(box()?.getAttribute('aria-describedby')).toBe(
-      app.$(`${BOX} [data-note="show-old-locked"]`)?.id,
-    )
+    expect(box()?.getAttribute('aria-describedby')).toBe(app.$(`${BOX} .sub`)?.id)
   })
 
   it('ist frei, solange nichts gescheitert ist', async () => {
     await opened({ takeover: null })
 
     expect(box()?.disabled).toBe(false)
-    expect(app.$(`${BOX} [data-note="show-old-locked"]`)).toBeNull()
+    expect(app.text(`${BOX} .sub`)).not.toContain('Gesperrt')
   })
 })

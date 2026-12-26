@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startOfDay } from '../../src/core/time/days'
 import { addDays } from '../../src/core/time/week'
 import { ics, icsTask } from '../support/ics'
+import { alphabetical } from '../support/order'
 import { CalendarClient } from './calendar-client'
 import { type RunningThunderbird, startThunderbird } from './thunderbird'
 
@@ -17,7 +18,8 @@ const allDay = (offset: number) => {
   const day = addDays(today, offset)
   return { startMs: day, endMs: day, isAllDay: true }
 }
-const TABLE = [
+// Das Befehlsmenü zeigt seine Zeilen nach dem Alphabet
+const TABLE = alphabetical([
   'Neue Aufgabe …',
   'Linus-Kalender öffnen',
   'Spalten Anzeige anpassen …',
@@ -26,7 +28,7 @@ const TABLE = [
   'Nur Gruppierung und Sortierung zurücksetzen',
   'Aktualisieren',
   'Einstellungen …',
-]
+])
 const TITLE_FILTER = '.tfl input[data-filter="title"]'
 const GRIP = '.panel .prz'
 

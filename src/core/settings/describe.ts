@@ -31,6 +31,11 @@ export interface DescribeContext {
   calendars: Calendar[]
   /** Ob die Übernahme von Thunderbirds Kalender gilt; `null`: noch nicht entschieden */
   takeover: TakeoverState | null
+  /**
+   * Die Farbe, in der der heutige Tag ohne eigene Wahl erscheint. Nur die Seite kennt sie (hell und
+   * dunkel verschieden); das Hintergrundskript lässt sie weg.
+   */
+  todayColorDefault?: string
 }
 
 /** Ein Feld und wie ein Wert dafür in die Einstellungen kommt; `null`: Der Wert gilt nicht */
@@ -51,7 +56,7 @@ const ASK = 'ask'
 
 function describe(
   settings: Settings,
-  { t, nowMs, calendars, takeover }: DescribeContext,
+  { t, nowMs, calendars, takeover, todayColorDefault }: DescribeContext,
 ): { id: string; title: string; entries: Entry[] }[] {
   const pick = <K extends keyof Settings>(
     key: K,
@@ -96,6 +101,7 @@ function describe(
       kind: 'color',
       label: t('settingsTodayColor'),
       value: settings.todayColor ?? '',
+      ...(todayColorDefault && { fallback: todayColorDefault }),
     },
     apply: (value) => {
       if (value === '') return { ...settings, todayColor: null }

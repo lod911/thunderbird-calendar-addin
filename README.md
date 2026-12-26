@@ -33,18 +33,25 @@ Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein
 
 ## Einstellungen aller Linus-Add-ins an einem Ort
 
-Der Dialog «Einstellungen» zeigt unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Die Suche im Dialog findet auch deren Einstellungen. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.
+Der Dialog «Einstellungen» zeigt links in der Seitenleiste unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Ein Klick auf den Namen eines Add-ins klappt seine Abschnitte ein und aus. Die Suche im Dialog findet auch deren Einstellungen. Derselbe Dialog steht in Linus-Mail und Linus-Suche. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.
 
 - **Gespeichert** wird immer beim Add-in, dem die Einstellung gehört. Eine Änderung aus einem anderen Add-in gilt in offenen Tabs von Linus-Kalender sofort.
 - **Nur die Linus-Add-ins** reden miteinander: Linus-Kalender fragt und antwortet nur den Kennungen `mail-addin@lod911`, `mail-viewer-addin@lod911` und `search-addin@lod911`. Ein Add-in, das fehlt, abgeschaltet ist oder die Frage noch nicht kennt, fehlt einfach im Dialog.
 
 ## Befehle aller Linus-Add-ins in einem Menü
 
-Das Befehlsmenü (Ctrl+Shift+P) zeigt hinter den eigenen Befehlen die der anderen Linus-Add-ins, mit dem Namen des Add-ins rechts in der Zeile. Die Suche im Menü findet sie über Titel, Suchwörter und den Namen des Add-ins. Ausgeführt wird ein Befehl immer von dem Add-in, dem er gehört.
+Das Befehlsmenü (Ctrl+Shift+P) zeigt die eigenen Befehle und die der anderen Linus-Add-ins in einer Liste nach dem Alphabet, mit dem Namen des Add-ins rechts in der Zeile. Beim Tippen steht der beste Treffer zuoberst. Die Suche im Menü findet sie über Titel, Suchwörter und den Namen des Add-ins. Ausgeführt wird ein Befehl immer von dem Add-in, dem er gehört.
 
 - **Linus-Kalender bietet an:** Linus-Kalender öffnen, Linus-Aufgaben öffnen, Neuer Termin, Neue Aufgabe, Gehe zu Planen, Zeit finden und Heute, Mit Server synchronisieren, Einstellungen von Linus-Kalender.
 - **Frage und Antwort:** `{ type: 'commands' }` ergibt `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }`, `{ type: 'runCommand', id }` ergibt `{ ok }`. Es gelten dieselben Kennungen wie bei den Einstellungen; wer fehlt, fehlt still.
 - **Eintrag zeigen:** `{ type: 'showItem', calendarId, id, recurrenceId?, target?: 'calendar' | 'tasks' }` ergibt `{ handled }`. Ohne `target` zeigt Linus-Kalender Termine im Kalender-Tab (Woche, gewählt, Feld offen) und Aufgaben in «Linus-Aufgaben» (Zeile im Bild, Feld offen). Einen Eintrag, den es nicht gibt, beantwortet er mit `handled: false` und öffnet nichts.
+
+## Einstellungen und Befehle anmelden
+
+Dialog, Befehlsmenü und die Gespräche zwischen den Add-ins kommen aus dem gemeinsamen Baustein [src/linus-common](src/linus-common/README.md). Sein Original liegt in diesem Repository; Linus-Mail und Linus-Suche holen ein Abbild mit `npm run sync-common`.
+
+- **Eine Einstellung** wird in `src/core/settings/describe.ts` angemeldet: Feld in den passenden Abschnitt, dazu wie ein neuer Wert übernommen wird. Sie erscheint im eigenen Dialog und in den Dialogen der anderen Linus-Add-ins; der Dialog selbst wird nicht angefasst.
+- **Ein Befehl für alle Linus-Add-ins** wird in `src/core/commands/conversation.ts` (`sharedCommands`) angemeldet, ein Befehl nur für dieses Fenster in `src/core/commands/commands.ts`. Die Reihenfolge im Menü ergibt sich aus dem Titel.
 
 ## Entwickeln
 
