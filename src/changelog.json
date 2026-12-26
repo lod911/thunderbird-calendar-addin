@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-26",
+    "changes": [
+      "Die Breite des seitlichen Felds für Termin und Aufgabe stellst du selbst ein: Zieh an seiner linken Kante (oder steuere den Griff mit Tab an und nimm die Pfeiltasten). Die Breite gilt im Kalender und in «Linus-Aufgaben» und bleibt gemerkt.",
+      "Das Fenster der Erinnerungen schliesst sofort, wenn du «Erledigt», Verschieben oder «x» wählst. Gespeichert wird danach im Hintergrund. Gelingt das nicht, kommt das Fenster mit der Erinnerung und einer Meldung wieder.",
+      "Linus-Aufgaben: Jedes Suchfeld der Filterzeile hat ein «x», das es mit einem Klick leert.",
+      "Linus-Aufgaben: «Im Kalender zeigen» steht jetzt im Rechtsklick-Menü der Aufgabe und im Befehlsmenü, nicht mehr in der Fusszeile.",
+      "Linus-Aufgaben hat ein eigenes Befehlsmenü (Ctrl+Shift+P oder Knopf «Befehle»). Im Kalender gibt es neu den Befehl «Linus-Aufgaben öffnen».",
+      "Linus-Aufgaben: Spalten lassen sich direkt am Spaltenkopf verschieben (mit der Maus ziehen oder Alt+Pfeil links/rechts).",
+      "Neue Einstellung: wohin Thunderbirds alter Aufgaben-Tab führt, in den Kalender (Bereich «Planen») oder nach «Linus-Aufgaben».",
+      "Ein feiner Trennstrich setzt die Knöpfe «Linus-Kalender» und «Linus-Aufgaben» in der Bereichsleiste von den übrigen ab.",
+      "Einstellungen aller Linus-Add-ins an einem Ort: Der Dialog «Einstellungen» zeigt auch die Einstellungen der anderen installierten Linus-Add-ins, und diese zeigen die des Kalenders (Linus-Editor ab 2.2.6).",
+      "Das Befehlsmenü zeigt auch die Befehle der anderen Linus-Add-ins, im Kalender, in «Linus-Aufgaben» und im Fenster bei der Mail. Andere Linus-Add-ins können Termine und Aufgaben im Kalender zeigen lassen.",
+      "Die Beschreibung eines Eintrags macht aus getippten Smileys Emojis, wie der Editor von Linus-Mail."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-26",
     "changes": [
