@@ -4,7 +4,9 @@ import { t } from '../../../tests/support/texts'
 import {
   describeWhen,
   formatDateLong,
+  formatDateNumeric,
   formatDateShort,
+  formatDayNumeric,
   formatDayTitleShort,
   formatDuration,
   formatMinutes,
@@ -28,6 +30,11 @@ describe('Datum und Zeit in der Oberfläche', () => {
   it('schreibt das Datum als «Mo. 28. Dezember 2027»', () => {
     expect(formatDateLong(at(2027, 12, 28))).toBe('Di. 28. Dezember 2027')
     expect(formatDateShort(at(2027, 1, 12))).toBe('Di. 12. Januar')
+  })
+
+  it('schreibt das Datum für Tabellen in Ziffern, mit und ohne Wochentag', () => {
+    expect(formatDayNumeric(at(2027, 1, 3))).toBe('03.01.2027')
+    expect(formatDateNumeric(at(2027, 1, 13))).toBe('Mi. 13.01.2027')
   })
 
   it('schreibt die Dauer kurz', () => {

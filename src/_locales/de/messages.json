@@ -846,6 +846,5 @@
   "tasksShowInCalendarHint": {
     "message": "Wechselt zu Linus-Kalender und zeigt den Tag der Aufgabe"
   },
-  "tasksUnreadable": { "message": "Die Aufgaben liessen sich nicht lesen. ($1)" },
-  "commandOpenTasks": { "message": "Linus-Aufgaben öffnen" }
+  "tasksUnreadable": { "message": "Die Aufgaben liessen sich nicht lesen. ($1)" }
 }

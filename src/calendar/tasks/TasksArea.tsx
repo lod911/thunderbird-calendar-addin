@@ -324,30 +324,29 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
             </div>
           )}
           <div class="tscroll">
-            {table.count === 0 ? (
-              <p class="tempty">{t('tasksEmpty')}</p>
-            ) : (
-              <TaskTable
-                view={view}
-                table={table}
-                context={context}
-                selected={selected}
-                openKey={opened ? rowKey(opened) : null}
-                onView={onView}
-                onOpen={(task) => {
-                  setSelected([])
-                  panel.openItem(task)
-                }}
-                onSelect={(task) => {
-                  const key = rowKey(task)
-                  setSelected((keys) =>
-                    keys.includes(key) ? keys.filter((other) => other !== key) : [...keys, key],
-                  )
-                }}
-                onToggle={(task) => void toggle(task)}
-                onColumns={() => setColumnsShown(true)}
-              />
-            )}
+            {/* Auch ohne Zeilen bleiben Spaltenköpfe und Filterzeile: Sonst liesse sich ein
+                Filter, der nichts findet, nicht mehr ändern */}
+            <TaskTable
+              view={view}
+              table={table}
+              context={context}
+              selected={selected}
+              openKey={opened ? rowKey(opened) : null}
+              onView={onView}
+              onOpen={(task) => {
+                setSelected([])
+                panel.openItem(task)
+              }}
+              onSelect={(task) => {
+                const key = rowKey(task)
+                setSelected((keys) =>
+                  keys.includes(key) ? keys.filter((other) => other !== key) : [...keys, key],
+                )
+              }}
+              onToggle={(task) => void toggle(task)}
+              onColumns={() => setColumnsShown(true)}
+            />
+            {table.count === 0 && <p class="tempty">{t('tasksEmpty')}</p>}
           </div>
           {chosen.length > 0 && (
             // biome-ignore lint/a11y/useSemanticElements: Leiste mit Knöpfen, kein Formular

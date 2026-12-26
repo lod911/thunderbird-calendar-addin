@@ -61,7 +61,11 @@ export function ColumnsDialog({ view, onView, onClose }: Props) {
                   aria-hidden="true"
                   onPointerDown={(event) => {
                     event.preventDefault()
-                    event.currentTarget.setPointerCapture(event.pointerId)
+                    try {
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                    } catch {
+                      // Ohne echten Zeiger gibt es nichts festzuhalten
+                    }
                     setDragged(column.id)
                   }}
                   onPointerMove={(event) => {

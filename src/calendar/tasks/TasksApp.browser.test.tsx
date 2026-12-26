@@ -145,9 +145,25 @@ describe('Tab «Linus-Aufgaben»: Gerüst', () => {
   it('sagt, wenn nichts passt', async () => {
     await open({ items: [] })
 
-    expect(app.$('.ttable')).toBeNull()
+    expect(titles()).toEqual([])
     expect(app.text('.tempty')).toBe('Keine Aufgabe passt zu Ansicht, Suche und Filtern.')
     expect(app.text('.tfoot .cnt')).toBe('0 Aufgaben')
+  })
+
+  it('behält Spaltenköpfe und Filterzeile, auch wenn ein Filter nichts mehr findet', async () => {
+    await open()
+
+    app.$('.tfl input[data-filter="title"]')?.focus()
+    await type('.tfl input[data-filter="title"]', 'gibtesnicht')
+
+    expect(titles()).toEqual([])
+    expect(app.$('.tempty')).not.toBeNull()
+    expect(document.activeElement).toBe(app.$('.tfl input[data-filter="title"]'))
+
+    await type('.tfl input[data-filter="title"]', 'beleg')
+
+    expect(titles()).toEqual(['Belege sortieren'])
+    expect(app.$('.tempty')).toBeNull()
   })
 
   it('klappt die Seitenleiste ein und aus', async () => {
@@ -605,6 +621,37 @@ describe('Tab «Linus-Aufgaben»: Tabellen-Menü und Spalten', () => {
         .columns.slice(0, 2)
         .map((column) => column.id),
     ).toEqual(['due', 'title'])
+  })
+
+  it('ordnet die Spalten im Dialog mit dem Griff', async () => {
+    await open()
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="columns"]')
+    const grip = app.$<HTMLElement>('.dlg.tcols li[data-col="status"] .grip') as HTMLElement
+    const first = (app.$('.dlg.tcols li') as HTMLElement).getBoundingClientRect()
+    const point = async (kind: string, y: number) => {
+      grip.dispatchEvent(
+        new PointerEvent(kind, {
+          bubbles: true,
+          clientX: first.left + 10,
+          clientY: y,
+          pointerId: 1,
+        }),
+      )
+      await app.settled()
+    }
+
+    await point('pointerdown', grip.getBoundingClientRect().top + 4)
+    await point('pointermove', first.top + 4)
+    await point('pointerup', first.top + 4)
+
+    expect(
+      app
+        .taskView()
+        .columns.slice(0, 3)
+        .map((column) => column.id),
+    ).toEqual(['status', 'title', 'due'])
+    expect(app.$('.dlg.tcols li.drag')).toBeNull()
   })
 
   it('stellt mit Doppelklick auf den Griff die Standardbreite wieder her', async () => {
