@@ -30,6 +30,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Linus-Aufgaben öffnen',
   'Mit Server synchronisieren',
   'Einstellungen …',
 ]
