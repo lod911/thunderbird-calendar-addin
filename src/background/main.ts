@@ -34,6 +34,7 @@ import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange, saveSettings } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
 import { ensureCalendarSpace, ensureTasksSpace, type SpacesApi } from './calendar-space'
+import { answerCommands, type CommandBridgeApi } from './command-bridge'
 import {
   type CommandsApi,
   type CommandTab,
@@ -353,9 +354,19 @@ const answerSettings = createSettingsBridge({
     takeover: await takeoverReady,
   }),
 })
+// Die Befehle, die die anderen Linus-Add-ins in ihrem Befehlsmenü zeigen und hier ausführen lassen
+const commandBridge: CommandBridgeApi = {
+  name: () => getMessage('extensionName'),
+  t: (key, ...values) => getMessage(key, values.map(String)),
+  openTab: (tab) => (tab === 'tasks' ? openTasksTab() : openCalendarTab()),
+  askCalendarTab: (command) => requestTabCommand(command),
+  now: () => Date.now(),
+}
 messenger.runtime.onMessageExternal.addListener(
   (message: unknown, sender) =>
-    answerLinusMail(mailBridge, message, sender.id) ?? answerSettings(message, sender.id),
+    answerLinusMail(mailBridge, message, sender.id) ??
+    answerSettings(message, sender.id) ??
+    answerCommands(commandBridge, message, sender.id),
 )
 // Die Übernahme von Thunderbirds Kalender (V175 bis V182): Bei jedem Start des Hintergrunds gilt,
 // was in den Einstellungen steht; ein zweites Übernehmen ändert nichts. Was den alten Kalender

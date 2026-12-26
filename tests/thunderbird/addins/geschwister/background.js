@@ -1,5 +1,5 @@
 // Test-Add-in mit der Kennung eines anderen Linus-Add-ins. Es beschreibt Linus-Kalender ein paar
-// erfundene Einstellungen und merkt sich, was dieser ändert. Seine Seite `geschwister.html` steht
+// erfundene Einstellungen und Befehle und merkt sich, was dieser ändert und ausführen lässt. Seine Seite `geschwister.html` steht
 // offen, damit die Prüfung von dort aus Linus-Kalender fragen kann.
 const LINUS_CALENDAR_ID = 'calendar-addin@lod911'
 
@@ -37,9 +37,32 @@ const describe = () => ({
   ],
 })
 
+// Befehls-Gespräch: zwei erfundene Befehle und einer, dem die Kennung fehlt. Was Linus-Kalender
+// ausführen lässt, steht in `runs`; die Prüfung liest es über die Seite des Add-ins.
+const commands = () => ({
+  name: 'Test-Viewer',
+  commands: [
+    {
+      id: 'zoom-in',
+      title: 'Anhang grösser zeigen',
+      hint: 'Vergrössert den offenen Anhang',
+      keys: 'Ctrl++',
+      keywords: ['Lupe'],
+    },
+    { id: 'refuse', title: 'Anhang drucken' },
+    { title: 'Ohne Kennung' },
+  ],
+})
+window.runs = []
+
 browser.runtime.onMessageExternal.addListener((message, sender) => {
   if (sender.id !== LINUS_CALENDAR_ID || !message) return undefined
   if (message.type === 'settings') return Promise.resolve(describe())
+  if (message.type === 'commands') return Promise.resolve(commands())
+  if (message.type === 'runCommand') {
+    window.runs.push(message.id)
+    return Promise.resolve({ ok: message.id !== 'refuse' })
+  }
   if (message.type !== 'setSetting') return undefined
   const isKnown = message.key === 'zoom' || message.key === 'mark'
   if (isKnown) values[message.key] = message.value

@@ -19,6 +19,7 @@ import type { SetupCommand } from '../../src/core/calendar/setup-menu'
 import type { Calendar, Item, ItemType } from '../../src/core/calendar/types'
 import type { ChangelogEntry } from '../../src/core/changelog/changelog'
 import type { LinusTab, MailAction } from '../../src/core/commands/commands'
+import { parseSiblingCommands } from '../../src/core/commands/conversation'
 import type { MenuRequest, TabCommand, TabCommandRun } from '../../src/core/commands/request'
 import type { FindRequest } from '../../src/core/find-time/request'
 import type { MailTable } from '../../src/core/find-time/table'
@@ -32,6 +33,7 @@ import {
   LINUS_MAIL_ID,
   parseSiblingSettings,
   type SettingSection,
+  SIBLINGS,
 } from '../../src/core/settings/conversation'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
@@ -56,6 +58,8 @@ export interface RenderedApp {
   reminders: FakeReminders
   /** Was im Dialog «Einstellungen» bei einem anderen Linus-Add-in geändert worden wäre */
   siblingChanges: [addonId: string, key: string, value: string | boolean][]
+  /** Die Befehle, die an ein anderes Linus-Add-in gingen (K12.14) */
+  siblingRuns: [addonId: string, id: string][]
   /** Was das Feld «Ort» im Netz gefragt hat (K10.4) */
   placeQueries: string[]
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
@@ -123,6 +127,10 @@ export interface AppOptions {
    * ungeprüft. Ein Fehler: nicht installiert. Eine Funktion: Sie liefert die Antwort, wann sie will.
    */
   siblings?: Record<string, unknown>
+  /** Was die anderen Linus-Add-ins auf die Frage nach ihren Befehlen antworten, je Kennung, ungeprüft */
+  siblingCommands?: Record<string, unknown>
+  /** Das andere Add-in führt den gewählten Befehl nicht aus */
+  siblingRunFails?: boolean
   /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
   places?: { local?: Place[]; online?: Place[] | Error }
 }
@@ -218,6 +226,8 @@ export async function renderApp({
   refreshed = 1,
   mailSettings,
   siblings: siblingsSaid = {},
+  siblingCommands = {},
+  siblingRunFails = false,
   places: placeAnswers = {},
 }: AppOptions = {}): Promise<RenderedApp> {
   const placeQueries: string[] = []
@@ -338,6 +348,7 @@ export async function renderApp({
     return typeof answer === 'function' ? answer() : answer
   }
   const siblingChanges: RenderedApp['siblingChanges'] = []
+  const siblingRuns: RenderedApp['siblingRuns'] = []
   const siblings: SiblingServices = {
     settings: async (addonId) => parseSiblingSettings(addonId, await said(addonId)),
     setSetting: async (addonId, key, value) => {
@@ -351,6 +362,14 @@ export async function renderApp({
         }
       }
       return parseSiblingSettings(addonId, answer)
+    },
+    commands: async () =>
+      SIBLINGS.map(({ id }) => parseSiblingCommands(id, siblingCommands[id])).filter(
+        (answer) => answer !== null,
+      ),
+    runCommand: async (addonId, id) => {
+      siblingRuns.push([addonId, id])
+      return !siblingRunFails
     },
   }
   function mailOutcome(): MailOutcome {
@@ -489,6 +508,7 @@ export async function renderApp({
     win,
     reminders,
     siblingChanges,
+    siblingRuns,
     placeQueries,
     setUps,
     taskView: () => taskView,

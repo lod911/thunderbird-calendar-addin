@@ -6,6 +6,7 @@ import type { SetupCommand } from '../core/calendar/setup-menu'
 import type { Calendar, Item } from '../core/calendar/types'
 import type { ChangelogEntry } from '../core/changelog/changelog'
 import type { LinusTab, MailAction } from '../core/commands/commands'
+import type { SiblingCommands } from '../core/commands/conversation'
 import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
@@ -63,6 +64,10 @@ export interface SiblingServices {
   settings(addonId: string): Promise<SiblingSettings | null>
   /** Ändert ein Feld bei diesem Add-in; die Antwort ist der Stand danach */
   setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
+  /** Die Befehle der anderen Linus-Add-ins fürs Befehlsmenü; wer nicht antwortet, fehlt */
+  commands(): Promise<SiblingCommands[]>
+  /** Lässt das Add-in seinen Befehl ausführen; `false`: Es hat ihn nicht ausgeführt */
+  runCommand(addonId: string, id: string): Promise<boolean>
 }
 
 /** Woher das Feld «Ort» seine Vorschläge nimmt (K10.4) */

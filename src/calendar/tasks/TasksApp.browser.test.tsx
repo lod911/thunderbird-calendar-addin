@@ -1359,6 +1359,23 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
     expect(app.tabsOpened).toEqual(['calendar'])
     expect(app.$('.pal')).toBeNull()
   })
+
+  it('zeigt die Befehle der anderen Linus-Add-ins und schickt die Wahl an ihr Add-in (K12.14)', async () => {
+    const SEARCH = 'search-addin@lod911'
+    await open({
+      siblingCommands: {
+        [SEARCH]: { name: 'Linus-Suche', commands: [{ id: 'new-tab', title: 'Neuer Such-Tab' }] },
+      },
+    })
+    await shortcut()
+
+    expect(options()).toEqual([...TABLE, 'Neuer Such-Tab'])
+
+    await run('Neuer Such-Tab')
+
+    expect(app.siblingRuns).toEqual([[SEARCH, 'new-tab']])
+    expect(app.$('.pal')).toBeNull()
+  })
 })
 
 describe('Tab «Linus-Aufgaben»: gemerkte Ansicht und Störungen', () => {

@@ -10,7 +10,8 @@ import {
   commandTargetLabel,
   matchingCommands,
 } from '../../core/commands/commands'
-import { t } from '../app-context'
+import { siblingCommandList } from '../../core/commands/conversation'
+import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { useDraftContext } from '../panel/panel-context'
 
@@ -34,7 +35,20 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const onDialogKey = useDialog(root, onClose, input)
-  const list = matchingCommands(commandList(target, context, t, place), query)
+  const { siblings } = useApp()
+  // Die Befehle der anderen Linus-Add-ins (K12.14) kommen nach, sobald sie geantwortet haben
+  const [others, setOthers] = useState<Command[]>([])
+  useEffect(() => {
+    let isOpen = true
+    void siblings.commands().then(
+      (answers) => isOpen && setOthers(siblingCommandList(answers)),
+      () => {},
+    )
+    return () => {
+      isOpen = false
+    }
+  }, [siblings])
+  const list = matchingCommands(commandList(target, context, t, place, others), query)
   const chosen = Math.min(index, list.length - 1)
 
   useEffect(() => {
@@ -105,6 +119,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
               tabIndex={-1}
               aria-selected={position === chosen}
               data-command={command.id}
+              title={command.title}
               onPointerMove={() => setIndex(position)}
               onClick={() => run(command)}
             >

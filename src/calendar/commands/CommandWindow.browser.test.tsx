@@ -194,6 +194,42 @@ describe('Befehle im kleinen Fenster ausführen (V168)', () => {
     expect(app.win.closed).toBe(1)
   })
 
+  describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
+    const SEARCH = 'search-addin@lod911'
+    const siblingCommands = {
+      [SEARCH]: { name: 'Linus-Suche', commands: [{ id: 'quick', title: 'Direkt suchen …' }] },
+    }
+
+    it('stehen auch im Fenster bei der Mail, hinter den eigenen', async () => {
+      app = await inWindow(mail(), [], { siblingCommands })
+      await app.settled()
+
+      expect(options().at(-1)).toBe('Direkt suchen …')
+      expect(options().at(-2)).toBe('Einstellungen …')
+    })
+
+    it('gehen an ihr Add-in; das Fenster schliesst, sobald es den Befehl ausgeführt hat', async () => {
+      app = await inWindow(null, [], { siblingCommands })
+      await app.settled()
+
+      await run('Direkt suchen …')
+
+      expect(app.siblingRuns).toEqual([[SEARCH, 'quick']])
+      expect(app.win.commands).toEqual([])
+      expect(app.win.closed).toBe(1)
+    })
+
+    it('bleibt mit einer Meldung stehen, wenn das Add-in den Befehl nicht ausführt', async () => {
+      app = await inWindow(null, [], { siblingCommands, siblingRunFails: true })
+      await app.settled()
+
+      await run('Direkt suchen …')
+
+      expect(app.win.closed).toBe(0)
+      expect(document.body.textContent).toContain('Der Befehl liess sich nicht ausführen.')
+    })
+  })
+
   it.each([
     ['Neuer Termin …', { kind: 'new', type: 'event' }],
     ['Neue Aufgabe …', { kind: 'new', type: 'task' }],

@@ -38,6 +38,13 @@ Der Dialog «Einstellungen» zeigt unter den eigenen Abschnitten je eine Gruppe 
 - **Gespeichert** wird immer beim Add-in, dem die Einstellung gehört. Eine Änderung aus einem anderen Add-in gilt in offenen Tabs von Linus-Kalender sofort.
 - **Nur die Linus-Add-ins** reden miteinander: Linus-Kalender fragt und antwortet nur den Kennungen `mail-addin@lod911`, `mail-viewer-addin@lod911` und `search-addin@lod911`. Ein Add-in, das fehlt, abgeschaltet ist oder die Frage noch nicht kennt, fehlt einfach im Dialog.
 
+## Befehle aller Linus-Add-ins in einem Menü
+
+Das Befehlsmenü (Ctrl+Shift+P) zeigt hinter den eigenen Befehlen die der anderen Linus-Add-ins, mit dem Namen des Add-ins rechts in der Zeile. Die Suche im Menü findet sie über Titel, Suchwörter und den Namen des Add-ins. Ausgeführt wird ein Befehl immer von dem Add-in, dem er gehört.
+
+- **Linus-Kalender bietet an:** Linus-Kalender öffnen, Linus-Aufgaben öffnen, Neuer Termin, Neue Aufgabe, Gehe zu Planen, Zeit finden und Heute, Mit Server synchronisieren, Einstellungen von Linus-Kalender.
+- **Frage und Antwort:** `{ type: 'commands' }` ergibt `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }`, `{ type: 'runCommand', id }` ergibt `{ ok }`. Es gelten dieselben Kennungen wie bei den Einstellungen; wer fehlt, fehlt still.
+
 ## Entwickeln
 
 Node 24, danach `npm install`.

@@ -35,6 +35,7 @@ import {
 } from './app-context'
 import { CommandMenu } from './commands/CommandMenu'
 import { useCommandsShortcut } from './commands/shortcut'
+import { useSiblingCommand } from './commands/sibling-command'
 import { FindArea, type FindState } from './find/FindArea'
 import { Icon } from './icons'
 import { useItemCommand } from './menu/item-command'
@@ -100,6 +101,7 @@ export function Toolbar({ area, onArea, children, selected = null, end }: Toolba
   const [isCommandsShown, setCommandsShown] = useState(false)
   const itemCommands = useItemCommand((item) => panel.openItem(item))
   const setUp = useSetup()
+  const runSibling = useSiblingCommand()
 
   useCommandsShortcut(() => setCommandsShown(true))
 
@@ -115,6 +117,7 @@ export function Toolbar({ area, onArea, children, selected = null, end }: Toolba
     else if (run.kind === 'settings') setSettingsShown(true)
     else if (run.kind === 'sync') setUp?.({ id: 'refresh' })
     else if (run.kind === 'openTab') openTab?.(run.tab)
+    else if (run.kind === 'sibling') runSibling(run.addonId, run.id)
     else if (current && run.kind === 'item') itemCommands.run(current, run.command)
     else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
   }

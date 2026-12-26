@@ -34,6 +34,8 @@ export type CommandRun =
   | { kind: 'openTab'; tab: LinusTab }
   /** Nur im Tab der Aufgaben: was sonst im Tabellen-Menü steht */
   | { kind: 'table'; action: TableAction }
+  /** Der Befehl eines anderen Linus-Add-ins: Es führt ihn selbst aus */
+  | { kind: 'sibling'; addonId: string; id: string }
 
 /** Die zwei Tabs von Linus-Kalender: der Kalender-Tab und der Tab «Linus-Aufgaben» */
 export type LinusTab = 'calendar' | 'tasks'
@@ -74,6 +76,10 @@ export interface Command {
   /** Gedämpft rechts: «sofort», «mit Feld», «Aufgabe» */
   hint: string
   run: CommandRun
+  /** Wörter, unter denen die Suche den Befehl auch findet */
+  keywords?: string[]
+  /** Ein Satz, der den Befehl erklärt; erscheint, wenn die Maus auf der Zeile ruht */
+  title?: string
 }
 
 export type CommandTarget =
@@ -232,12 +238,14 @@ const tableCommands = (t: Translate): Command[] =>
  * Die Befehle in fester Reihenfolge: erst die zur Mail oder zum Eintrag, dann die allgemeinen.
  *
  * @param place wo das Befehlsmenü steht: Der Tab der Aufgaben hat eigene allgemeine Befehle
+ * @param others die Befehle der anderen Linus-Add-ins; sie stehen zuletzt
  */
 export function commandList(
   target: CommandTarget,
   context: DraftContext,
   t: Translate,
   place: CommandPlace = 'calendar',
+  others: readonly Command[] = [],
 ): Command[] {
   const isTasks = place === 'tasks'
   const own =
@@ -246,7 +254,7 @@ export function commandList(
       : target.kind === 'item'
         ? itemCommands(target.item, context, t, { showsInCalendar: isTasks })
         : []
-  return [...own, ...(isTasks ? tableCommands(t) : generalCommands(t))]
+  return [...own, ...(isTasks ? tableCommands(t) : generalCommands(t)), ...others]
 }
 
 /**
@@ -254,4 +262,4 @@ export function commandList(
  * in beliebiger Reihenfolge. Die besten Treffer stehen zuoberst.
  */
 export const matchingCommands = (list: Command[], query: string): Command[] =>
-  sortedByRank(list, query, (command) => [command.label])
+  sortedByRank(list, query, (command) => [command.label, ...(command.keywords ?? [])])

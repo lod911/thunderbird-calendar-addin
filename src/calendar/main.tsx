@@ -45,6 +45,7 @@ import {
   takeReminderFailures,
 } from '../platform/reminder-work'
 import { getAddonVersion, openLink } from '../platform/runtime'
+import { loadSiblingCommands, runSiblingCommand } from '../platform/sibling-commands'
 import { changeSiblingSetting, loadSiblingSettings } from '../platform/sibling-settings'
 import {
   loadRecents,
@@ -124,6 +125,8 @@ if (root) {
   const siblings: SiblingServices = {
     settings: loadSiblingSettings,
     setSetting: changeSiblingSetting,
+    commands: loadSiblingCommands,
+    runCommand: runSiblingCommand,
   }
   // Die Orte ohne Netz gelten ein paar Minuten; so liest nicht jedes Öffnen des Felds alles neu
   let knownPlaces: { atMs: number; list: ReturnType<typeof localPlaces> } | null = null

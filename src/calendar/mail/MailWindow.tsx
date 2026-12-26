@@ -108,11 +108,17 @@ interface RunProps {
 function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
   const [chosen, setChosen] = useState<CommandRun | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  const { openTab } = useApp()
+  const { openTab, siblings } = useApp()
   function run(command: CommandRun): void {
     if (command.kind === 'openTab') {
       openTab?.(command.tab)
       mailWindow.close()
+    } else if (command.kind === 'sibling') {
+      // Das andere Linus-Add-in führt aus und holt sein Fenster selbst nach vorn (K12.14)
+      void siblings.runCommand(command.addonId, command.id).then(
+        (isDone) => (isDone ? mailWindow.close() : setFailure(t('commandSiblingFailed'))),
+        () => setFailure(t('commandSiblingFailed')),
+      )
     } else if (command.kind === 'quick') {
       mailWindow.shrink()
       setChosen(command)

@@ -5,6 +5,7 @@ import type { DraftContext } from '../panel/draft'
 import type { RecentQuick } from '../quick/quick'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import { type CommandTarget, commandList, commandTargetLabel, matchingCommands } from './commands'
+import { siblingCommandList } from './conversation'
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime()
 const work = calendar({ id: 'work', name: 'Arbeit' })
@@ -302,5 +303,55 @@ describe('Suche im Befehlsmenü (V169)', () => {
 
   it('behält die Reihenfolge der Liste', () => {
     expect(found('neu')).toEqual(['Neuer Termin …', 'Neue Aufgabe …'])
+  })
+})
+
+describe('Befehle der anderen Linus-Add-ins im Befehlsmenü (K12.14)', () => {
+  const others = siblingCommandList([
+    {
+      addonId: 'search-addin@lod911',
+      name: 'Linus-Suche',
+      commands: [
+        { id: 'search', title: 'Suche …', keywords: ['finden', 'Volltext'] },
+        { id: 'settings', title: 'Einstellungen …' },
+      ],
+    },
+  ])
+  const labels = (list: ReturnType<typeof commandList>) => list.map((command) => command.label)
+
+  it('stehen hinter den eigenen, im Kalender-Tab wie im Tab der Aufgaben', () => {
+    const own = commandList(NONE, context(), t)
+
+    expect(labels(commandList(NONE, context(), t, 'calendar', others))).toEqual([
+      ...labels(own),
+      'Suche …',
+      'Einstellungen …',
+    ])
+    expect(labels(commandList(NONE, context(), t, 'tasks', others)).slice(-2)).toEqual([
+      'Suche …',
+      'Einstellungen …',
+    ])
+  })
+
+  it('behalten alle eine eigene Kennung, auch bei gleichem Titel', () => {
+    const ids = commandList(NONE, context(), t, 'calendar', others).map((command) => command.id)
+
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('finden sich über Titel, Suchwörter und den Namen ihres Add-ins', () => {
+    const list = commandList(NONE, context(), t, 'calendar', others)
+    const found = (query: string) =>
+      matchingCommands(list, query).map(({ label, hint }) => [label, hint])
+
+    expect(found('volltext')).toEqual([['Suche …', 'Linus-Suche']])
+    expect(found('linus-suche')).toEqual([
+      ['Suche …', 'Linus-Suche'],
+      ['Einstellungen …', 'Linus-Suche'],
+    ])
+    expect(found('einstellungen')).toEqual([
+      ['Einstellungen …', ''],
+      ['Einstellungen …', 'Linus-Suche'],
+    ])
   })
 })

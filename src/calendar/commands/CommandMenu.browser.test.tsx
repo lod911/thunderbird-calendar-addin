@@ -375,3 +375,80 @@ describe('Befehle ausführen (V168)', () => {
     expect(app.$('.toast [data-act="undo"]')).not.toBeNull()
   })
 })
+
+describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
+  const SEARCH = 'search-addin@lod911'
+  const MAIL = 'mail-addin@lod911'
+  const siblingCommands = {
+    [SEARCH]: {
+      name: 'Linus-Suche',
+      commands: [
+        {
+          id: 'search',
+          title: 'Suche …',
+          hint: 'Öffnet die Suche über Mails, Termine und Aufgaben',
+          keys: 'Ctrl+K',
+          keywords: ['finden', 'Volltext'],
+        },
+        { id: 'broken' },
+      ],
+    },
+    [MAIL]: { commands: [{ id: 'new-mail', title: 'Neue Mail im Linus-Editor' }] },
+  }
+  const line = (label: string) =>
+    app.$$('.pal [role="option"]').find((option) => option.firstChild?.textContent === label)
+
+  it('stehen hinter den eigenen, mit dem Namen ihres Add-ins und den Tasten', async () => {
+    app = await renderApp({ siblingCommands })
+    await shortcut()
+
+    expect(options()).toEqual([...GENERAL, 'Neue Mail im Linus-Editor', 'Suche …'])
+    expect(line('Suche …')?.querySelector('span')?.textContent).toBe('Linus-Suche · Ctrl+K')
+    expect(line('Neue Mail im Linus-Editor')?.querySelector('span')?.textContent).toBe(
+      'Linus-Editor',
+    )
+    expect(line('Suche …')?.title).toBe('Öffnet die Suche über Mails, Termine und Aufgaben')
+  })
+
+  it('fehlen still, wenn kein anderes Linus-Add-in antwortet', async () => {
+    app = await renderApp()
+    await shortcut()
+
+    expect(options()).toEqual(GENERAL)
+  })
+
+  it('finden sich in der unscharfen Suche über Suchwort und Namen des Add-ins', async () => {
+    app = await renderApp({ siblingCommands })
+    await shortcut()
+
+    query().value = 'voltext'
+    query().dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await app.settled()
+    expect(options()).toEqual(['Suche …'])
+
+    query().value = 'linus-editor'
+    query().dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await app.settled()
+    expect(options()).toEqual(['Neue Mail im Linus-Editor'])
+  })
+
+  it('schickt die Wahl an das Add-in, dem der Befehl gehört, und schliesst das Befehlsmenü', async () => {
+    app = await renderApp({ siblingCommands })
+    await shortcut()
+
+    await run('Suche …')
+
+    expect(app.siblingRuns).toEqual([[SEARCH, 'search']])
+    expect(app.$('.pal')).toBeNull()
+    expect(app.$('.toast')).toBeNull()
+  })
+
+  it('meldet, wenn das Add-in den Befehl nicht ausführt', async () => {
+    app = await renderApp({ siblingCommands, siblingRunFails: true })
+    await shortcut()
+
+    await run('Suche …')
+
+    expect(app.text('.toast.bad .msg')).toBe('Der Befehl liess sich nicht ausführen.')
+  })
+})

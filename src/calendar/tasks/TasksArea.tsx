@@ -32,6 +32,7 @@ import { useActions } from '../actions'
 import { t, useApp, useNow, useStoreVersion } from '../app-context'
 import { CommandMenu } from '../commands/CommandMenu'
 import { isDialogOpen, useCommandsShortcut } from '../commands/shortcut'
+import { useSiblingCommand } from '../commands/sibling-command'
 import { Icon } from '../icons'
 import { useItemMenu } from '../menu/ItemMenu'
 import { useItemCommand } from '../menu/item-command'
@@ -185,6 +186,7 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest }: Props) 
     resetOrder: () => onView(resetOrder(view)),
     refresh,
   }
+  const runSibling = useSiblingCommand()
   function runCommand(run: CommandRun): void {
     // Erst schliessen: Der Fokus geht zurück, bevor der Befehl ihn etwa ins Feld setzt
     setCommandsShown(false)
@@ -192,6 +194,7 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest }: Props) 
     else if (run.kind === 'settings') setSettingsShown(true)
     else if (run.kind === 'table') tableActions[run.action]()
     else if (run.kind === 'openTab') openTab?.(run.tab)
+    else if (run.kind === 'sibling') runSibling(run.addonId, run.id)
     else if (current && run.kind === 'item') itemCommands.run(current, run.command)
     else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
   }
