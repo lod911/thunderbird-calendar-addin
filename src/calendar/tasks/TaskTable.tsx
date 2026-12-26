@@ -272,18 +272,40 @@ export function TaskTable({
           {isFull && (
             <tr class="tfl">
               <th class="c0" />
-              {columns.map((id) => (
-                <th key={id}>
-                  <input
-                    type="text"
-                    data-filter={id}
-                    value={view.filter[id] ?? ''}
-                    placeholder={t('tasksFilterPlaceholder')}
-                    aria-label={t('tasksFilterLabel', columnTitle(id, t))}
-                    onInput={(event) => onView(setFilter(view, id, event.currentTarget.value))}
-                  />
-                </th>
-              ))}
+              {columns.map((id) => {
+                const query = view.filter[id] ?? ''
+                return (
+                  <th key={id}>
+                    <div class={`tfi${query === '' ? '' : ' on'}`}>
+                      <input
+                        type="text"
+                        data-filter={id}
+                        value={query}
+                        placeholder={t('tasksFilterPlaceholder')}
+                        aria-label={t('tasksFilterLabel', columnTitle(id, t))}
+                        onInput={(event) => onView(setFilter(view, id, event.currentTarget.value))}
+                      />
+                      {query !== '' && (
+                        <button
+                          type="button"
+                          class="tfx"
+                          data-clear={id}
+                          aria-label={t('tasksFilterClearOne', columnTitle(id, t))}
+                          title={t('tasksFilterClearOne', columnTitle(id, t))}
+                          // Das Drücken nimmt dem Feld den Fokus nicht
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) => {
+                            event.currentTarget.parentElement?.querySelector('input')?.focus()
+                            onView(setFilter(view, id, ''))
+                          }}
+                        >
+                          <Icon name="x" />
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                )
+              })}
               <td />
             </tr>
           )}

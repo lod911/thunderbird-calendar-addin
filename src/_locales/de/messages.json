@@ -813,6 +813,7 @@
   "tasksResizeHint": { "message": "Breite ziehen · Doppelklick: Standardbreite" },
   "tasksFilterPlaceholder": { "message": "Filter" },
   "tasksFilterLabel": { "message": "Filter $1" },
+  "tasksFilterClearOne": { "message": "Suche in $1 löschen" },
   "tasksSortAsc": { "message": "Aufsteigend sortieren" },
   "tasksSortDesc": { "message": "Absteigend sortieren" },
   "tasksGroupBy": { "message": "Gruppieren nach $1" },

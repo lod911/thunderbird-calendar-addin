@@ -422,6 +422,65 @@ describe('Tab «Linus-Aufgaben»: Suchen, Filtern, Sortieren, Gruppieren', () =>
     expect(app.text('.tbar.flt .txt')).toBe('Gefiltert: 1 von 6 Zeilen · Kalender «priv»')
   })
 
+  describe('«x» im Suchfeld einer Spalte (K12.6)', () => {
+    const filterOf = (id: string) => app.$<HTMLInputElement>(`.tfl input[data-filter="${id}"]`)
+    const clears = () => app.$$('.tfl [data-clear]').map((button) => button.dataset.clear)
+
+    it('zeigt das «x» nur in einem Feld, in dem etwas steht, und nennt die Spalte', async () => {
+      await open(flat())
+      expect(clears()).toEqual([])
+
+      await type('.tfl input[data-filter="calendar"]', 'priv')
+
+      expect(clears()).toEqual(['calendar'])
+      const clear = app.$<HTMLElement>('.tfl [data-clear="calendar"]')
+      expect(clear?.getAttribute('aria-label')).toBe('Suche in Kalender löschen')
+      expect(clear?.tagName).toBe('BUTTON')
+      // Das «x» liegt im Feld, an dessen rechtem Rand
+      const field = filterOf('calendar')?.getBoundingClientRect()
+      const box = clear?.getBoundingClientRect()
+      expect(box?.right).toBeLessThanOrEqual(field?.right ?? 0)
+      expect(box?.left).toBeGreaterThan((field?.left ?? 0) + (field?.width ?? 0) / 2)
+    })
+
+    it('löscht mit einem Klick nur dieses Feld; der Fokus bleibt im Feld', async () => {
+      await open(flat())
+      await type('.tfl input[data-filter="title"]', 'muster')
+      await type('.tfl input[data-filter="calendar"]', 'priv')
+      expect(titles()).toEqual(['Muster bestellen'])
+      filterOf('calendar')?.focus()
+
+      await app.click('.tfl [data-clear="calendar"]')
+
+      expect(filterOf('calendar')?.value).toBe('')
+      expect(titles()).toEqual(['Muster bestellen', 'Rückruf Muster'])
+      expect(app.taskView().filter).toEqual({ title: 'muster' })
+      expect(clears()).toEqual(['title'])
+      expect(document.activeElement).toBe(filterOf('calendar'))
+    })
+
+    it('nimmt dem Feld schon beim Drücken der Maus den Fokus nicht', async () => {
+      await open(flat())
+      await type('.tfl input[data-filter="title"]', 'muster')
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+
+      app.$('.tfl [data-clear="title"]')?.dispatchEvent(down)
+
+      expect(down.defaultPrevented).toBe(true)
+    })
+
+    it('holt den Fokus ins Feld, wenn er beim Klick woanders war', async () => {
+      await open(flat())
+      await type('.tfl input[data-filter="title"]', 'muster')
+      app.$<HTMLElement>('.tsearch')?.focus()
+
+      await app.click('.tfl [data-clear="title"]')
+
+      expect(document.activeElement).toBe(filterOf('title'))
+      expect(titles()).toHaveLength(6)
+    })
+  })
+
   it('sortiert mit einem Klick auf den Spaltenkopf: auf, ab, aus', async () => {
     await open(flat())
     const head = () => app.$<HTMLElement>('th[data-col="title"]')
