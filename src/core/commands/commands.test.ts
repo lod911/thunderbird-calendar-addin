@@ -26,6 +26,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Linus-Aufgaben öffnen',
   'Mit Server synchronisieren',
   'Einstellungen …',
 ]
@@ -181,6 +182,30 @@ describe('Befehle (V168)', () => {
     ].map((command) => command.id)
 
     expect(new Set(ids).size).toBe(ids.length - GENERAL.length)
+  })
+})
+
+describe('«Linus-Aufgaben öffnen» im Kalender-Tab und im Fenster bei der Mail (K12.10)', () => {
+  it('steht bei den allgemeinen Befehlen und holt den Tab «Linus-Aufgaben» nach vorn', () => {
+    const command = commandList(NONE, context(), t).find(
+      (candidate) => candidate.label === 'Linus-Aufgaben öffnen',
+    )
+
+    expect(command).toMatchObject({ id: 'open-tasks', run: { kind: 'openTab', tab: 'tasks' } })
+  })
+
+  it('fehlt im Tab «Linus-Aufgaben» selbst', () => {
+    expect(
+      commandList(NONE, context(), t, 'tasks').map((candidate) => candidate.label),
+    ).not.toContain('Linus-Aufgaben öffnen')
+  })
+
+  it('findet sich mit «aufgaben öffnen»', () => {
+    expect(
+      matchingCommands(commandList(NONE, context(), t), 'aufgaben öffnen').map(
+        (candidate) => candidate.label,
+      ),
+    ).toEqual(['Linus-Aufgaben öffnen'])
   })
 })
 

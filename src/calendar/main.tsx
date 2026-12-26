@@ -129,8 +129,13 @@ if (root) {
     },
     online: onlinePlaces,
   }
-  const openTab = (tab: LinusTab) =>
-    void (tab === 'tasks' ? openTasksTab() : openCalendarTab()).catch(failed('Tab nicht geöffnet'))
+  /** Das Öffnen des anderen Tabs, solange es läuft: Das Fenster bei der Mail wartet darauf */
+  let opening: Promise<void> | null = null
+  const openTab = (tab: LinusTab) => {
+    opening = (tab === 'tasks' ? openTasksTab() : openCalendarTab()).catch(
+      failed('Tab nicht geöffnet'),
+    )
+  }
   const shared = () => ({
     store,
     settings,
@@ -194,8 +199,9 @@ if (root) {
         void rememberRecent(entry).catch(failed('«Zuletzt verwendet» nicht gespeichert')),
       mailAction: (action) =>
         messageId === null ? Promise.resolve(false) : runMailAction(messageId, action),
-      // «Im Kalender zeigen» muss fertig sein, bevor das Fenster verschwindet
-      close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
+      // «Im Kalender zeigen» und «Linus-Aufgaben öffnen» müssen fertig sein, bevor das Fenster
+      // verschwindet
+      close: () => void Promise.all([showing, opening]).finally(() => closeWindow()),
     }
     draw = () => {}
     const messageId = mailRequest ? mailRequest.messageId : (commandsRequest?.messageId ?? null)

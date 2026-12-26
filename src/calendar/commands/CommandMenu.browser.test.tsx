@@ -59,6 +59,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Linus-Aufgaben öffnen',
   'Mit Server synchronisieren',
   'Einstellungen …',
 ]
@@ -271,6 +272,16 @@ describe('Befehle ausführen (V168)', () => {
 
     expect(app.text('.panel .ph .seg [aria-pressed="true"]')).toBe('Aufgabe')
     expect(document.activeElement).toBe(element('.panel [data-f="title"]'))
+  })
+
+  it('«Linus-Aufgaben öffnen» holt den Tab «Linus-Aufgaben» nach vorn (K12.10)', async () => {
+    app = await renderApp()
+    await shortcut()
+
+    await run('Linus-Aufgaben öffnen')
+
+    expect(app.tabsOpened).toEqual(['tasks'])
+    expect(app.$('.pal')).toBeNull()
   })
 
   it('öffnet die Einstellungen', async () => {

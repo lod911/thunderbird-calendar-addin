@@ -203,6 +203,7 @@ const generalCommands = (t: Translate): Command[] =>
       ['goto-plan', t('commandGoto', t('areaPlan')), { kind: 'area', area: 'plan' }],
       ['goto-find', t('commandGoto', t('areaFindTime')), { kind: 'area', area: 'findTime' }],
       ['goto-today', t('commandGoto', t('areaToday')), { kind: 'area', area: 'today' }],
+      ['open-tasks', t('commandOpenTab', t('tasksName')), { kind: 'openTab', tab: 'tasks' }],
       ['sync', t('setupRefresh'), { kind: 'sync' }],
       ['settings', t('commandSettings'), { kind: 'settings' }],
     ] satisfies [string, string, CommandRun][]

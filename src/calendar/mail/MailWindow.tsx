@@ -108,8 +108,12 @@ interface RunProps {
 function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
   const [chosen, setChosen] = useState<CommandRun | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const { openTab } = useApp()
   function run(command: CommandRun): void {
-    if (command.kind === 'quick') {
+    if (command.kind === 'openTab') {
+      openTab?.(command.tab)
+      mailWindow.close()
+    } else if (command.kind === 'quick') {
       mailWindow.shrink()
       setChosen(command)
     } else if (command.kind === 'fromMail') {

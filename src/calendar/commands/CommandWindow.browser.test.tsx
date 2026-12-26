@@ -36,6 +36,7 @@ const GENERAL = [
   'Gehe zu: Planen',
   'Gehe zu: Zeit finden',
   'Gehe zu: Heute',
+  'Linus-Aufgaben öffnen',
   'Mit Server synchronisieren',
   'Einstellungen …',
 ]
@@ -180,6 +181,16 @@ describe('Befehle im kleinen Fenster ausführen (V168)', () => {
 
     await app.click('.panel [data-act="cancel"]')
 
+    expect(app.win.closed).toBe(1)
+  })
+
+  it('«Linus-Aufgaben öffnen» holt den Tab «Linus-Aufgaben» nach vorn und schliesst (K12.10)', async () => {
+    app = await inWindow()
+
+    await run('Linus-Aufgaben öffnen')
+
+    expect(app.tabsOpened).toEqual(['tasks'])
+    expect(app.win.commands).toEqual([])
     expect(app.win.closed).toBe(1)
   })
 

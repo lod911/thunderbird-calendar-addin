@@ -93,7 +93,7 @@ export interface ToolbarProps {
 }
 
 export function Toolbar({ area, onArea, children, selected = null, end }: ToolbarProps) {
-  const { settings, updateSettings, store } = useApp()
+  const { settings, updateSettings, store, openTab } = useApp()
   const panel = usePanel()
   const header = useToolbarFit()
   const [isSettingsShown, setSettingsShown] = useState(false)
@@ -114,6 +114,7 @@ export function Toolbar({ area, onArea, children, selected = null, end }: Toolba
     else if (run.kind === 'area') onArea(run.area)
     else if (run.kind === 'settings') setSettingsShown(true)
     else if (run.kind === 'sync') setUp?.({ id: 'refresh' })
+    else if (run.kind === 'openTab') openTab?.(run.tab)
     else if (current && run.kind === 'item') itemCommands.run(current, run.command)
     else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
   }
