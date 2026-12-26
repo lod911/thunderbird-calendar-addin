@@ -21,6 +21,16 @@ Nach der Installation führt alles, was Thunderbirds Kalender öffnen will, in L
 - **Die Daten bleiben bei Thunderbird:** Kalender, Abgleich und Thunderbirds eigene Einstellungen rührt Linus-Kalender nicht an. Kalender anlegen, ändern und entfernen geht weiter in Thunderbirds eigenen Fenstern; die Zeile «Kalender einrichten …» in der Seitenleiste öffnet sie. «Mit Server synchronisieren» im selben Menü stösst Thunderbirds Abgleich mit den Servern an.
 - **Passt eine Version von Thunderbird nicht:** Linus-Kalender prüft beim Start jede Stelle, an der es eingreift. Fehlt eine, bleibt alles Alte sichtbar, und der Kalender-Tab sagt, welche.
 
+## Linus-Aufgaben
+
+Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein Knopf steht in der Bereichsleiste direkt unter «Linus-Kalender», beide direkt unter «Mail».
+
+- **Seitenleiste:** Ansichten mit Zählern (Alle, Offen, Heute fällig, Nächste 7 Tage, Überfällig, Ohne Datum, Wartet auf …, Erledigt), Kalender, «Fällig im Zeitraum» und Merkmale.
+- **Fällig im Zeitraum:** Ein Klick auf «von» oder «bis» öffnet drei Monate nebeneinander; der erste Klick setzt den Anfang, der zweite das Ende.
+- **Tabelle:** sortieren über den Spaltenkopf (mit Umschalt nach mehreren Spalten), filtern je Spalte, gruppieren und ausblenden über das Menü ⋮ der Spalte, Breiten am Rand des Spaltenkopfs ziehen. Das Zahnrad ordnet die Spalten und setzt die Ansicht zurück.
+- **Aufgaben:** Ein Klick öffnet die Aufgabe im seitlichen Feld, der runde Haken erledigt sie, Strg+Klick wählt mehrere. Eine Serie steht als eine Zeile mit ihrer nächsten Fälligkeit.
+- **Gemerkt** werden Spalten, Breiten, Sortierung, Gruppierung, Suche, Filter und die Wahl in der Seitenleiste.
+
 ## Entwickeln
 
 Node 24, danach `npm install`.
@@ -50,7 +60,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 
 | Recht | Wozu |
 |---|---|
-| Voller Zugriff (Experimente) | `calendarData`: Thunderbirds Kalender lesen und schreiben. `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben (siehe oben). Für beides gibt es keine andere Schnittstelle. |
+| Voller Zugriff (Experimente) | `calendarData`: Thunderbirds Kalender lesen und schreiben. `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben (siehe oben). `spaceButtons`: die Knöpfe «Linus-Kalender» und «Linus-Aufgaben» in der Bereichsleiste direkt unter «Mail» setzen; beim Abschalten des Add-ins bleibt nichts zurück. Dafür gibt es keine andere Schnittstelle. |
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |
@@ -60,7 +70,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 
 ## Tastenkürzel
 
-`Ctrl+Shift+P` öffnet das Befehlsmenü: im Kalender-Tab für den gewählten Eintrag, im Mail-Tab für die gezeigte Mail. Ändern lässt es sich in Thunderbird unter *Add-ons und Themes* → ⚙ → *Tastenkombinationen für Erweiterungen verwalten*. Im Fenster zum Verfassen bleibt `Ctrl+Shift+P` Thunderbirds Rechtschreibprüfung.
+`Ctrl+Shift+P` öffnet das Befehlsmenü: im Kalender-Tab für den gewählten Eintrag, im Mail-Tab für die gezeigte Mail. Im Tab «Linus-Aufgaben» gibt es das Befehlsmenü noch nicht. Ändern lässt es sich in Thunderbird unter *Add-ons und Themes* → ⚙ → *Tastenkombinationen für Erweiterungen verwalten*. Im Fenster zum Verfassen bleibt `Ctrl+Shift+P` Thunderbirds Rechtschreibprüfung.
 
 ## Lizenz
 

@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-26",
+    "changes": [
+      "Neu: der Tab «Linus-Aufgaben». Er zeigt alle Aufgaben aus deinen Kalendern als Tabelle, auch die ohne Datum und die erledigten. Sein Knopf steht in Thunderbirds Bereichsleiste direkt unter «Linus-Kalender»; beide stehen jetzt direkt unter «Mail».",
+      "Links wählst du die Ansicht (Alle, Offen, Heute fällig, Nächste 7 Tage, Überfällig, Ohne Datum, Wartet auf …, Erledigt), die Kalender, «Fällig im Zeitraum» und Merkmale (aus einer Mail, wiederholt sich, mit Erinnerung, angefangen). Jede Ansicht zeigt, wie viele Aufgaben sie hat.",
+      "«Fällig im Zeitraum»: Ein Klick auf «von» oder «bis» öffnet drei Monate nebeneinander. Der erste Klick setzt den Anfang, der zweite das Ende; dazwischen zeigt die Maus den Zeitraum als Vorschau. Blättern mit den Pfeilen oder dem Mausrad, «Zurücksetzen» leert den Zeitraum, Esc schliesst.",
+      "Die Tabelle: Klick auf einen Spaltenkopf sortiert (mit Umschalt nach mehreren Spalten), die Filterzeile filtert je Spalte, das Menü ⋮ an der Spalte gruppiert, blendet aus und stellt die Standardbreite her. Breiten ziehst du am Rand des Spaltenkopfs. Das Suchfeld sucht unscharf über alle sichtbaren Spalten.",
+      "Das Zahnrad über der Tabelle: «Einfache Ansicht» ohne Filterzeile und Gruppen, «Spalten Anzeige anpassen …» zum Ein- und Ausblenden und Ordnen, dreimal Zurücksetzen und «Aktualisieren».",
+      "Ein Klick auf eine Aufgabe öffnet sie im seitlichen Feld, wie im Kalender. Der runde Haken erledigt sie. Mit Strg+Klick wählst du mehrere und erledigst sie zusammen. Der Rechtsklick bringt dasselbe Menü wie im Kalender.",
+      "Eine Serie steht als eine Zeile mit ihrer nächsten Fälligkeit. Hakst du sie ab, rückt die Zeile auf das nächste Vorkommen.",
+      "Linus-Aufgaben merkt sich die Ansicht: Spalten, Breiten, Sortierung, Gruppierung, Suche, Filter und die Wahl links.",
+      "Die Beschreibung eines Eintrags formatiert beim Tippen wie der Editor von Linus-Mail: «1. » und «- » am Anfang eines Absatzes beginnen eine Liste, «->» wird zum Pfeil."
+    ]
+  },
+  {
     "version": "1.3.1",
     "date": "2026-12-26",
     "changes": [
