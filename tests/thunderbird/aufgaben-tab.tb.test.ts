@@ -229,7 +229,10 @@ describe('Tab «Linus-Aufgaben» im echten Thunderbird', () => {
 
     expect(await client.values('.panel input.ttl')).toEqual(['Muster bestellen'])
 
-    await client.click('.tfoot [data-act="show-in-calendar"]')
+    // Seit K12.8 im Menü der Zeile statt in der Fusszeile
+    await client.rightClick('.ttable tr.trow[data-id="muster"] td[data-col="title"]')
+    await client.waitForElements('.ctx[role="menu"] [data-cmd="showInCalendar"]')
+    await client.click('.ctx[role="menu"] [data-cmd="showInCalendar"]')
     await client.waitFor('Kalender-Tab vorn', () => client.isCalendarTabShown())
 
     expect(await client.calendarTabCount()).toBe(1)
