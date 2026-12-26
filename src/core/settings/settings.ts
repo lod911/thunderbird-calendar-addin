@@ -10,6 +10,13 @@ export type Area = (typeof AREAS)[number]
 export const VIEWS = ['dayColumns', 'week', 'month'] as const
 export type View = (typeof VIEWS)[number]
 
+/**
+ * Wohin Thunderbirds alter Aufgaben-Tab führt, solange Linus-Kalender ihn ersetzt: in den
+ * Kalender-Tab, Bereich Planen mit der Aufgabenliste, oder in den Tab «Linus-Aufgaben»
+ */
+export const OLD_TASKS_TARGETS = ['plan', 'tasks'] as const
+export type OldTasksTarget = (typeof OLD_TASKS_TARGETS)[number]
+
 export const MIN_MINI_MONTHS = 1
 export const MAX_MINI_MONTHS = 4
 
@@ -89,6 +96,8 @@ export interface Settings {
    * Erinnerungen, sonst meldet Thunderbird selbst (V77).
    */
   showOld: boolean
+  /** Wohin Thunderbirds alter Aufgaben-Tab führt, solange die Übernahme gilt */
+  oldTasksTab: OldTasksTarget
   /** Der einmalige Hinweis «Linus-Kalender ersetzt jetzt Thunderbirds Kalender» ist gelesen */
   takeoverNoticed: boolean
 }
@@ -134,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeDateFormat: 'shortMonth',
   excerptLevels: {},
   showOld: false,
+  oldTasksTab: 'plan',
   takeoverNoticed: false,
 }
 
@@ -225,6 +235,7 @@ export function parseSettings(value: unknown): Settings {
     excerptLevels: excerptLevels(stored.excerptLevels),
     // Ein «takeover» aus Versionen vor 1.0 gilt nicht: Dafür gab es nie eine Zeile zur Wahl
     showOld: stored.showOld === true,
+    oldTasksTab: oneOf(OLD_TASKS_TARGETS, stored.oldTasksTab, DEFAULT_SETTINGS.oldTasksTab),
     takeoverNoticed: stored.takeoverNoticed === true,
   }
 }

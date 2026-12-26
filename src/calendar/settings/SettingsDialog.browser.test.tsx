@@ -222,6 +222,7 @@ describe('Einstellungen durchsuchen', () => {
       'Startbereich',
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
+      'Thunderbirds alter Aufgaben-Tab führt zu',
     ])
   })
 
@@ -247,6 +248,7 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Startbereich',
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
+      'Thunderbirds alter Aufgaben-Tab führt zu',
     ])
     expect(app.$(`${DIALOG} [data-row="show-old"]`)).not.toBeNull()
   })
@@ -407,6 +409,22 @@ describe('Neue Zeilen der Einstellungen', () => {
     ])
     await choose('startView', 'Letzte geöffnete Ansicht')
     expect(app.settings().startView).toBe('last')
+  })
+
+  it('Thunderbirds alter Aufgaben-Tab: führt in den Bereich Planen oder zu «Linus-Aufgaben» (K12.7)', async () => {
+    await opened()
+    expect(app.text(`${DIALOG} label[for="setting-oldTasksTab"]`)).toBe(
+      'Thunderbirds alter Aufgaben-Tab führt zu',
+    )
+    expect(shown('oldTasksTab')).toBe('Linus-Kalender (Planen)')
+    expect([...(select('oldTasksTab')?.options ?? [])].map((option) => option.textContent)).toEqual(
+      ['Linus-Kalender (Planen)', 'Linus-Aufgaben'],
+    )
+
+    await choose('oldTasksTab', 'Linus-Aufgaben')
+
+    expect(app.settings().oldTasksTab).toBe('tasks')
+    expect(shown('oldTasksTab')).toBe('Linus-Aufgaben')
   })
 
   it('Anzeigedauer der Meldung: fünf Sekunden ist die Vorgabe', async () => {

@@ -56,6 +56,12 @@ describe('Einstellungen', () => {
     })
   })
 
+  it('führt Thunderbirds alten Aufgaben-Tab in den Bereich Planen, solange nichts anderes gewählt ist (K12.7)', () => {
+    expect(parseSettings({}).oldTasksTab).toBe('plan')
+    expect(parseSettings({ oldTasksTab: 'tasks' }).oldTasksTab).toBe('tasks')
+    expect(parseSettings({ oldTasksTab: 'heute' }).oldTasksTab).toBe('plan')
+  })
+
   it('hält die Zahl der Monate zwischen eins und vier', () => {
     expect(parseSettings({ miniMonths: 0 }).miniMonths).toBe(1)
     expect(parseSettings({ miniMonths: 9 }).miniMonths).toBe(4)

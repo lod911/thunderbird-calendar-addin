@@ -15,6 +15,8 @@ function fakeApi(result = { isTakenOver: true, missing: [] as string[], total: 1
     },
     release: note('release'),
     openTab: note('openTab'),
+    openTasksTab: note('openTasksTab'),
+    oldTasksTab: async () => 'plan',
     runInTab: note('runInTab'),
     showItem: note('showItem'),
     openMailWindow: note('openMailWindow'),
@@ -51,6 +53,32 @@ describe('Ein Wunsch an den alten Kalender im Hintergrund (V180)', () => {
       ['runInTab', { kind: 'tasks' }, 3],
       ['runInTab', { kind: 'new', type: 'event' }, 4],
     ])
+  })
+
+  it('führt den alten Aufgaben-Tab in den Tab «Linus-Aufgaben», wenn es so eingestellt ist (K12.7)', async () => {
+    const { api, log } = fakeApi()
+    api.oldTasksTab = async () => 'tasks'
+
+    await followRequest(api, { kind: 'tasksTab', isBackground: false, windowId: 3 })
+    await followRequest(api, { kind: 'tasksTab', isBackground: true, windowId: 4 })
+    await followRequest(api, { kind: 'calendarTab', isBackground: false, windowId: 5 })
+
+    expect(log).toEqual([
+      ['openTasksTab', 3, false],
+      ['openTasksTab', 4, true],
+      ['openTab', 5, false],
+    ])
+  })
+
+  it('führt in den Bereich Planen, wenn sich die Einstellung nicht lesen lässt', async () => {
+    const { api, log } = fakeApi()
+    api.oldTasksTab = async () => {
+      throw new Error('Speicher nicht lesbar')
+    }
+
+    await followRequest(api, { kind: 'tasksTab', isBackground: false, windowId: 3 })
+
+    expect(log).toEqual([['runInTab', { kind: 'tasks' }, 3]])
   })
 
   it('zeigt einen Eintrag mit offenem Feld', async () => {

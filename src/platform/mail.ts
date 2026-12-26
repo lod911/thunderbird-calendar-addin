@@ -1,6 +1,6 @@
 // Thunderbirds Mails: lesen, öffnen, und der Weg vom Fenster bei der Mail in den Kalender-Tab.
 import { type PendingAssignment, pendingKey } from '../background/assign'
-import { CALENDAR_SPACE } from '../background/calendar-space'
+import { CALENDAR_SPACE, TASKS_SPACE } from '../background/calendar-space'
 import {
   type AssignRequest,
   assignAttachment,
@@ -201,8 +201,9 @@ export async function insertTableInEditor(
 const SHOW_KEY = 'showItem'
 const FIND_KEY = 'findRequest'
 
-/** Das verlangte Hauptfenster, sonst das vorderste; mit dem Knopf des Kalender-Tabs */
-async function calendarPlace(
+/** Das verlangte Hauptfenster, sonst das vorderste; mit dem Knopf des Tabs dieses Namens */
+async function spacePlace(
+  name: string,
   windowId: number | null,
 ): Promise<{ windowId: number; spaceId: number } | null> {
   const windows = await messenger.windows.getAll({ windowTypes: ['normal'] })
@@ -210,7 +211,7 @@ async function calendarPlace(
     windows.find((candidate) => candidate.id === windowId) ??
     windows.find((candidate) => candidate.focused) ??
     windows[0]
-  const [space] = await api().spaces.query({ name: CALENDAR_SPACE, isSelfOwned: true })
+  const [space] = await api().spaces.query({ name, isSelfOwned: true })
   return target?.id === undefined || !space ? null : { windowId: target.id, spaceId: space.id }
 }
 
@@ -218,11 +219,21 @@ async function calendarPlace(
  * Holt den Kalender-Tab nach vorn. Im Hintergrund: öffnet ihn nur, wenn das Fenster noch keinen
  * hat, und lässt den Tab vorn, der es war (Ersatz für einen wiederhergestellten alten Tab, V179).
  */
-export async function openCalendarTab(
+export const openCalendarTab = (
   windowId: number | null = null,
   isBackground = false,
+): Promise<void> => openSpaceTab(CALENDAR_SPACE, windowId, isBackground)
+
+/** Dasselbe für den Tab «Linus-Aufgaben» */
+export const openTasksTab = (windowId: number | null = null, isBackground = false): Promise<void> =>
+  openSpaceTab(TASKS_SPACE, windowId, isBackground)
+
+async function openSpaceTab(
+  name: string,
+  windowId: number | null,
+  isBackground: boolean,
 ): Promise<void> {
-  const place = await calendarPlace(windowId)
+  const place = await spacePlace(name, windowId)
   if (!place) return
   if (!isBackground) {
     await api().spaces.open(place.spaceId, place.windowId)

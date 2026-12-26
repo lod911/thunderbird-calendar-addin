@@ -3,6 +3,7 @@
 // Es geht nie ein altes Fenster auf und nichts verloren.
 import type { ItemRef, ItemType } from '../calendar/types'
 import type { TabCommandRun } from '../commands/request'
+import type { OldTasksTarget } from '../settings/settings'
 
 export type Route =
   | {
@@ -12,6 +13,8 @@ export type Route =
       isBackground: boolean
       isUnknown: boolean
     }
+  /** Der Tab «Linus-Aufgaben»; im Hintergrund wie beim Kalender-Tab */
+  | { to: 'tasks'; windowId: number | null; isBackground: boolean }
   | { to: 'command'; windowId: number | null; run: TabCommandRun }
   | { to: 'item'; windowId: number | null; ref: ItemRef; startMs: number | null }
   | { to: 'mail'; messageId: number; type: ItemType }
@@ -19,7 +22,8 @@ export type Route =
 const typeOf = (value: unknown): ItemType | null =>
   value === 'event' || value === 'task' ? value : null
 
-export function routeOf(request: unknown): Route {
+/** @param oldTasksTab wohin der alte Aufgaben-Tab führt: so steht es in den Einstellungen */
+export function routeOf(request: unknown, oldTasksTab: OldTasksTarget = 'plan'): Route {
   const fields = typeof request === 'object' && request !== null ? request : {}
   const { kind, type, isBackground, calendarId, id, recurrenceId, startMs, messageId } =
     fields as Record<string, unknown>
@@ -35,6 +39,8 @@ export function routeOf(request: unknown): Route {
   const itemType = typeOf(type)
   if (kind === 'calendarTab') return tab(false)
   if (kind === 'tasksTab') {
+    if (oldTasksTab === 'tasks')
+      return { to: 'tasks', windowId, isBackground: isBackground === true }
     return isBackground === true ? tab(false) : { to: 'command', windowId, run: { kind: 'tasks' } }
   }
   if (kind === 'newItem' && itemType) {

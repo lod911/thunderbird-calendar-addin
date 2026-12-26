@@ -3,6 +3,7 @@
 import type { ItemRef } from '../core/calendar/types'
 import type { TabCommandRun } from '../core/commands/request'
 import type { MailRequest } from '../core/mail/request'
+import type { OldTasksTarget } from '../core/settings/settings'
 import { routeOf } from '../core/takeover/route'
 import { NOT_TAKEN_OVER, type TakeoverState } from '../core/takeover/state'
 
@@ -11,6 +12,10 @@ export interface TakeoverApi {
   release(): Promise<unknown>
   /** Holt den Kalender-Tab nach vorn, oder öffnet ihn im Hintergrund, wenn das Fenster keinen hat */
   openTab(windowId: number | null, isBackground: boolean): Promise<void>
+  /** Dasselbe für den Tab «Linus-Aufgaben» */
+  openTasksTab(windowId: number | null, isBackground: boolean): Promise<void>
+  /** Wohin der alte Aufgaben-Tab führt: so steht es in den Einstellungen */
+  oldTasksTab(): Promise<OldTasksTarget>
   runInTab(run: TabCommandRun, windowId: number | null): Promise<void>
   /** Zeigt den Eintrag in seiner Woche, gewählt, mit offenem Feld */
   showItem(ref: ItemRef, startMs: number | null, windowId: number | null): Promise<void>
@@ -21,11 +26,14 @@ export interface TakeoverApi {
 }
 
 export async function followRequest(api: TakeoverApi, request: unknown): Promise<void> {
-  const route = routeOf(request)
+  // Lässt sich die Einstellung nicht lesen, gilt die Vorgabe: Es geht nie ein altes Fenster auf
+  const route = routeOf(request, await api.oldTasksTab().catch(() => 'plan' as const))
   try {
     if (route.to === 'tab') {
       if (route.isUnknown) api.warn('Unbekannter Wunsch an den alten Kalender', request)
       await api.openTab(route.windowId, route.isBackground)
+    } else if (route.to === 'tasks') {
+      await api.openTasksTab(route.windowId, route.isBackground)
     } else if (route.to === 'command') {
       await api.runInTab(route.run, route.windowId)
     } else if (route.to === 'item') {

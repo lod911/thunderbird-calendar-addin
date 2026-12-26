@@ -6,6 +6,7 @@ import {
   type Area,
   type DefaultStart,
   FIND_TIME_DURATIONS,
+  type OldTasksTarget,
   REMINDER_MINUTES,
   type StartView,
   TOAST_SECONDS,
@@ -67,6 +68,12 @@ export const viewChoices = (t: Translate): Choice<View>[] =>
 export const startViewChoices = (t: Translate): Choice<StartView>[] => [
   ...viewChoices(t),
   { value: 'last', label: t('settingsStartViewLast') },
+]
+
+/** «Thunderbirds alter Aufgaben-Tab führt zu» */
+export const oldTasksChoices = (t: Translate): Choice<OldTasksTarget>[] => [
+  { value: 'plan', label: t('settingsOldTasksPlan') },
+  { value: 'tasks', label: t('tasksName') },
 ]
 
 /** «Meldung mit Rückgängig: Anzeigedauer» */

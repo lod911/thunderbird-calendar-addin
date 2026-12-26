@@ -542,6 +542,8 @@
     "message": "Linus-Kalender ersetzt jetzt Thunderbirds Kalender. Zurück geht es in den Einstellungen mit «Alles Alte wieder einblenden»."
   },
   "takeoverNoticed": { "message": "Verstanden" },
+  "settingsOldTasks": { "message": "Thunderbirds alter Aufgaben-Tab führt zu" },
+  "settingsOldTasksPlan": { "message": "Linus-Kalender (Planen)" },
   "settingsShowOld": { "message": "Alles Alte wieder einblenden" },
   "settingsShowOldHint": {
     "message": "Zeigt Thunderbirds eigenen Kalender und die Aufgaben wieder an. Linus-Kalender bleibt daneben benutzbar."

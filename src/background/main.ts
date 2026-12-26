@@ -13,7 +13,13 @@ import {
   saveInvitation,
 } from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
-import { openCalendarTab, openInCalendar, requestFind, requestTabCommand } from '../platform/mail'
+import {
+  openCalendarTab,
+  openInCalendar,
+  openTasksTab,
+  requestFind,
+  requestTabCommand,
+} from '../platform/mail'
 import {
   isTakenOver,
   onOldRequest,
@@ -333,6 +339,8 @@ const takeover: TakeoverApi = {
   takeOver,
   release,
   openTab: openCalendarTab,
+  openTasksTab,
+  oldTasksTab: async () => (await loadSettings()).oldTasksTab,
   runInTab: (run, windowId) => requestTabCommand({ run, at: Date.now() }, windowId),
   showItem: openInCalendar,
   openMailWindow: (request) => openRequestWindow(mailAction, request),

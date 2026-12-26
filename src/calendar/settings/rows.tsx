@@ -11,6 +11,7 @@ import {
   durationChoices,
   findFromChoices,
   findToChoices,
+  oldTasksChoices,
   reminderSettingChoices,
   startChoices,
   startViewChoices,
@@ -272,6 +273,9 @@ export function settingsRows(translate: Translate, nowMs: number): SettingsRow[]
       startViewChoices(translate),
     ),
     pickRow('general', 'toastSeconds', translate('settingsToast'), () => toastChoices(translate)),
+    pickRow('general', 'oldTasksTab', translate('settingsOldTasks'), () =>
+      oldTasksChoices(translate),
+    ),
     {
       id: 'showOld',
       section: 'general',

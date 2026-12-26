@@ -30,6 +30,35 @@ describe('Wohin ein Wunsch an den alten Kalender führt (V180)', () => {
     })
   })
 
+  describe('wenn der alte Aufgaben-Tab zu «Linus-Aufgaben» führen soll (K12.7)', () => {
+    it('führt er in den Tab «Linus-Aufgaben»', () => {
+      expect(routeOf({ kind: 'tasksTab', isBackground: false, windowId: 3 }, 'tasks')).toEqual({
+        to: 'tasks',
+        windowId: 3,
+        isBackground: false,
+      })
+    })
+
+    it('entsteht für einen wiederhergestellten alten Aufgaben-Tab der Tab «Linus-Aufgaben» im Hintergrund', () => {
+      expect(routeOf({ kind: 'tasksTab', isBackground: true, windowId: 3 }, 'tasks')).toEqual({
+        to: 'tasks',
+        windowId: 3,
+        isBackground: true,
+      })
+    })
+
+    it('bleibt alles andere, wo es war', () => {
+      expect(routeOf({ kind: 'calendarTab', isBackground: false, windowId: 3 }, 'tasks')).toEqual(
+        routeOf({ kind: 'calendarTab', isBackground: false, windowId: 3 }),
+      )
+      expect(routeOf({ kind: 'newItem', type: 'task', windowId: 3 }, 'tasks')).toMatchObject({
+        to: 'command',
+        run: { kind: 'new', type: 'task' },
+      })
+      expect(routeOf({ kind: 'irgendwas' }, 'tasks')).toMatchObject({ to: 'tab', isUnknown: true })
+    })
+  })
+
   it.each(['event', 'task'] as const)('öffnet für «neu» (%s) das seitliche Feld', (type) => {
     expect(routeOf({ kind: 'newItem', type, windowId: null })).toEqual({
       to: 'command',

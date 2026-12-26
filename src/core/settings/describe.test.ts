@@ -41,7 +41,11 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     expect(
       sections.map(({ id, title, fields }) => [id, title, fields.map(({ key }) => key)]),
     ).toEqual([
-      ['general', 'Allgemein', ['startArea', 'startView', 'toastSeconds', 'showOld']],
+      [
+        'general',
+        'Allgemein',
+        ['startArea', 'startView', 'toastSeconds', 'oldTasksTab', 'showOld'],
+      ],
       ['views', 'Ansichten', ['todayColor', 'todayOpacity', 'completedShown', 'tasksInViews']],
       [
         'newItems',
@@ -68,6 +72,22 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
         { value: 'findTime', label: 'Zeit finden' },
         { value: 'today', label: 'Heute' },
       ],
+    })
+  })
+
+  it('beschreibt, wohin Thunderbirds alter Aufgaben-Tab führt (K12.7)', () => {
+    expect(fieldOf('oldTasksTab')).toEqual({
+      key: 'oldTasksTab',
+      kind: 'select',
+      label: 'Thunderbirds alter Aufgaben-Tab führt zu',
+      value: 'plan',
+      options: [
+        { value: 'plan', label: 'Linus-Kalender (Planen)' },
+        { value: 'tasks', label: 'Linus-Aufgaben' },
+      ],
+    })
+    expect(fieldOf('oldTasksTab', settingsWith({ oldTasksTab: 'tasks' }))).toMatchObject({
+      value: 'tasks',
     })
   })
 
@@ -217,6 +237,8 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('startArea', 'today')).toEqual(settingsWith({ startArea: 'today' }))
     expect(set('startView', 'last')?.startView).toBe('last')
     expect(set('findTimeDateFormat', 'numeric')?.findTimeDateFormat).toBe('numeric')
+    expect(set('oldTasksTab', 'tasks')?.oldTasksTab).toBe('tasks')
+    expect(set('oldTasksTab', 'irgendwo')).toBeNull()
   })
 
   it('macht aus dem Text wieder die Zahl', () => {
