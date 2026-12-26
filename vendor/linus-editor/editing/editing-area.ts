@@ -35,6 +35,8 @@ export interface InputHooks {
   handleInput?(event: InputEvent, range: PointRange): boolean
   /** Nach getipptem Text, in derselben Transaktion (z. B. vorgemerktes Zeichenformat) */
   textInserted?(edit: Edit, inserted: InsertedText): void
+  /** Nach getipptem Text (nicht nach Einfügen); der Schritt ist schon abgeschlossen */
+  textTyped?(text: string): void
   /** Vor dem Abschluss jeder Transaktion: abhängige Inhalte nachführen (Summen, Codefarben) */
   finish?(edit: Edit, source: string): void
 }
@@ -216,6 +218,7 @@ export class EditingArea {
           const inserted = insertText(edit, text)
           if (inserted && inputType === 'insertText') this.hooks.textInserted?.(edit, inserted)
         })
+        if (inputType === 'insertText') this.hooks.textTyped?.(text)
         return
       case 'insertFromPaste':
       case 'insertFromDrop':

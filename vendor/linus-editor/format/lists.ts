@@ -10,7 +10,8 @@ export const UNCHECKED = '☐'
 export const CHECKED = '☑'
 const CHECK_MARK = /^[☐☑][\u00a0 ]?/
 
-const LIST_STYLE = 'margin: 8px 0px; padding-left: 28px;'
+/** Ohne Abstand: Den gibt die Einstellung «Abstand nach einem Absatz» (Stylesheet, Senden) */
+const LIST_STYLE = 'padding-left: 28px;'
 const NESTED_STYLE = 'margin: 0px; padding-left: 28px;'
 
 /** Nummerierung je Ebene: 1. → a) → i. */

@@ -245,6 +245,15 @@ describe('Beschreibung mit dem Editor-Baustein (K3.3)', () => {
     expect(area().querySelector('ul')).toBeNull()
   })
 
+  it('formatiert beim Tippen: «- » beginnt eine Liste, «->» wird zum Pfeil', async () => {
+    app = await renderApp()
+    await openNew()
+
+    await write('- Muster -> Beispiel')
+
+    expect(area().querySelector('ul li')?.textContent).toBe('Muster → Beispiel')
+  })
+
   it('lädt die formatierte Beschreibung eines Eintrags und speichert nur, was sich ändert', async () => {
     app = await renderApp({
       items: [

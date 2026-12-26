@@ -3,6 +3,6 @@
   "source": "https://github.com/lod911/thunderbird-mail-addin",
   "path": "src/editor-module",
   "version": "1.2.0",
-  "files": 36,
-  "sha256": "e7e77f6599e4734db5c4be568b589bf042e1f6ebf9cde6c1269ba1d1969a7b72"
+  "files": 37,
+  "sha256": "277162c5de22b1baacbd0aeb82af16bcd7746281618f8d09e9d5a29cf05620a3"
 }

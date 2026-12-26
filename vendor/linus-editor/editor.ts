@@ -22,6 +22,7 @@ import {
   rangeOfOwnContents,
   writeInlineFormat,
 } from './format/apply-inline'
+import { applyAutoFormat, autoFormatAt } from './format/auto-format'
 import { paragraphsInRange } from './format/blocks'
 import { clearFormatting } from './format/clear'
 import { type InlineFormat, isSameFormat, readInlineFormat } from './format/inline-format'
@@ -45,6 +46,8 @@ export interface EditorOptions {
   acceptsAllFiles?: boolean
   /** Tabelleninhalt aus der Zwischenablage; true = erledigt */
   onPasteTable?(editor: Editor, table: HTMLTableElement | string[][], own: boolean): boolean
+  /** Beim Tippen «1. » und «- » zu Listen und «->» zum Pfeil machen; ohne Angabe: ja */
+  autoFormat?(): boolean
 }
 
 /**
@@ -100,6 +103,7 @@ export class Editor {
           if (last) edit.setCaret({ node: last, offset: last.length })
           this.pending = null
         },
+        textTyped: (text) => this.autoFormat(text),
         finish: (edit, source) => updateDependents(edit, source),
       },
     )
@@ -431,6 +435,14 @@ export class Editor {
       return this.handleBackspaceAtStart()
     }
     return false
+  }
+
+  /** Nach einem getippten Zeichen; ein eigener Schritt, damit Rückgängig das Getippte zurückgibt. */
+  private autoFormat(typed: string): void {
+    if (this.options.autoFormat?.() === false || !this.isCollapsed) return
+    const caret = this.selection?.focus
+    const format = caret && autoFormatAt(this.root, caret, typed)
+    if (format) this.run('autoFormat', (edit) => applyAutoFormat(edit, format))
   }
 
   private handleEnter(range: PointRange): boolean {
