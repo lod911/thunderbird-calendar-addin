@@ -22,6 +22,37 @@ const NUMBER_TYPES = [
 ] as const
 const BULLET_TYPES = ['disc', 'circle', 'square'] as const
 
+/** Nummerierungen zur Wahl und ihr `type` für Clients, die den Stil nicht lesen (Outlook) */
+const NUMBER_TYPE_OF: Record<string, string> = {
+  decimal: '1',
+  'lower-alpha': 'a',
+  'upper-alpha': 'A',
+  'lower-roman': 'i',
+  'upper-roman': 'I',
+}
+/** Hier steht das gewählte Zeichen; ohne die Angabe richtet es sich nach der Ebene */
+const MARKER_ATTRIBUTE = 'data-marker'
+/** Eigenes Zeichen als CSS-Zeichenkette, z. B. `"– "` */
+const TEXT_MARKER = /^"(?:[^"\\\n]|\\["\\]){1,8}"$/
+
+/** Eigenes Aufzählungszeichen (ein paar Zeichen Text) in der Schreibweise für `setListMarker`. */
+export function markerForText(text: string): string {
+  return `"${text.replace(/["\\]/g, '\\$&')} "`
+}
+
+function isMarkerFor(kind: ListKind, marker: string): boolean {
+  if (kind === 'number') return marker in NUMBER_TYPE_OF
+  return (
+    kind === 'bullet' && (BULLET_TYPES.some((type) => type === marker) || TEXT_MARKER.test(marker))
+  )
+}
+
+/** Das gewählte Zeichen bzw. die gewählte Nummerierung; `null`: automatisch nach Ebene. */
+export function listMarkerOf(list: Element): string | null {
+  const marker = list.getAttribute(MARKER_ATTRIBUTE)
+  return marker !== null && isMarkerFor(listKindOf(list), marker) ? marker : null
+}
+
 const isList = (node: Node | null): node is HTMLElement =>
   node instanceof HTMLUListElement || node instanceof HTMLOListElement
 const isItem = (node: Node | null): node is HTMLLIElement => node instanceof HTMLLIElement
@@ -55,14 +86,37 @@ function createList(edit: Edit, kind: ListKind): HTMLElement {
 function styleList(edit: Edit, list: HTMLElement, kind: ListKind): void {
   const depth = depthOf(list, edit.root)
   const base = depth === 0 ? LIST_STYLE : NESTED_STYLE
+  const chosen = list.getAttribute(MARKER_ATTRIBUTE)
+  const marker = chosen !== null && isMarkerFor(kind, chosen) ? chosen : null
+  if (chosen !== null && marker === null) edit.setAttribute(list, MARKER_ATTRIBUTE, null)
   if (kind === 'number') {
-    const { type, css } = NUMBER_TYPES[depth % NUMBER_TYPES.length] ?? NUMBER_TYPES[0]
-    edit.setAttribute(list, 'type', type)
+    const automatic = NUMBER_TYPES[depth % NUMBER_TYPES.length] ?? NUMBER_TYPES[0]
+    const css = marker ?? automatic.css
+    edit.setAttribute(list, 'type', NUMBER_TYPE_OF[css] ?? automatic.type)
     edit.setAttribute(list, 'style', `${base} list-style-type: ${css};`)
   } else {
-    const css = kind === 'check' ? 'none' : BULLET_TYPES[depth % BULLET_TYPES.length]
+    const css = kind === 'check' ? 'none' : (marker ?? BULLET_TYPES[depth % BULLET_TYPES.length])
     edit.setAttribute(list, 'style', `${base} list-style-type: ${css};`)
   }
+}
+
+/**
+ * Wählt Aufzählungszeichen oder Nummerierung einer Liste: `disc`, `circle`, `square` oder ein
+ * eigenes Zeichen (`markerForText`) bzw. `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`,
+ * `upper-roman`. `null` richtet sich wieder nach der Ebene. Unpassendes ändert nichts.
+ */
+export function setListMarker(edit: Edit, list: HTMLElement, marker: string | null): void {
+  const kind = listKindOf(list)
+  if (marker !== null && !isMarkerFor(kind, marker)) return
+  edit.setAttribute(list, MARKER_ATTRIBUTE, marker)
+  styleList(edit, list, kind)
+}
+
+/** Erste Nummer einer nummerierten Liste; 1 oder `null` nimmt die Angabe weg. */
+export function setListStart(edit: Edit, list: HTMLElement, start: number | null): void {
+  if (!(list instanceof HTMLOListElement)) return
+  const isSet = start !== null && Number.isInteger(start) && start !== 1 && start >= 0
+  edit.setAttribute(list, 'start', isSet ? String(start) : null)
 }
 
 function restyle(edit: Edit, list: HTMLElement): void {

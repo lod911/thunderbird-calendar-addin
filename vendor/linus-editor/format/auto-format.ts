@@ -5,19 +5,74 @@ import type { Point } from '../editing/selection'
 import { itemOf, toggleList } from './lists'
 
 export type AutoFormat =
-  { kind: 'list'; list: 'number' | 'bullet'; start: number } | { kind: 'arrow' }
+  | { kind: 'list'; list: 'number' | 'bullet'; start: number }
+  /** Die letzten `length` Zeichen vor dem Cursor werden zu `text` */
+  | { kind: 'replace'; length: number; text: string }
 
 /** Hier bleibt Getipptes, wie es ist: Code und Links */
 const LITERAL = 'pre, code, kbd, tt, a'
 const NUMBER = /^(\d{1,3})\.[ \u00a0]$/
 const BULLET = /^[-*][ \u00a0]$/
 
+/** Die gängigsten getippten Smileys; die Emojis sind dieselben wie im Menü «Emoji». */
+const SMILEYS: Record<string, string> = {
+  ':)': '🙂',
+  ':-)': '🙂',
+  ';)': '😉',
+  ';-)': '😉',
+  ':D': '😀',
+  ':-D': '😀',
+  ':(': '🙁',
+  ':-(': '🙁',
+  ":'(": '😢',
+  ':P': '😜',
+  ':-P': '😜',
+  ':p': '😜',
+  ':O': '😮',
+  ':-O': '😮',
+  ':o': '😮',
+  ':|': '😐',
+  ':-|': '😐',
+  ':/': '😕',
+  ':-/': '😕',
+  ':*': '😘',
+  ':-*': '😘',
+}
+const SMILEY_ENDS = new Set(Object.keys(SMILEYS).map((smiley) => smiley.slice(-1)))
+const SMILEY_LENGTHS = [3, 2]
+
+/** Text vom Anfang des Absatzes bis zum Cursor */
+function textBefore(block: Node, caret: Point): Range {
+  const range = new Range()
+  range.setStart(block, 0)
+  range.setEnd(caret.node, caret.offset)
+  return range
+}
+
+/**
+ * Ein Smiley gilt nur für sich: am Anfang des Absatzes oder nach einem Leerzeichen. So bleiben
+ * «(Beispiel:)» und «https://» stehen.
+ */
+function smileyAt(root: Element, caret: Point): AutoFormat | null {
+  if (!isText(caret.node)) return null
+  const inNode = caret.node.data.slice(0, caret.offset)
+  const inBlock = textBefore(closestBlock(caret.node, root), caret).toString()
+  for (const length of SMILEY_LENGTHS) {
+    const text = SMILEYS[inNode.slice(-length)]
+    const lead = inBlock.slice(-length - 1, -length)
+    if (text && inNode.length >= length && (inBlock.length === length || /\s/.test(lead))) {
+      return { kind: 'replace', length, text }
+    }
+  }
+  return null
+}
+
 /**
  * Was das eben getippte Zeichen auslöst; `caret` steht direkt dahinter. «1. » und «- » am
- * Anfang eines Absatzes beginnen eine Liste, «->» wird zum Pfeil.
+ * Anfang eines Absatzes beginnen eine Liste, «->» wird zum Pfeil, «:)» zum Emoji.
  */
 export function autoFormatAt(root: Element, caret: Point, typed: string): AutoFormat | null {
-  if (typed !== ' ' && typed !== '>') return null
+  if (typed !== ' ' && typed !== '>' && !SMILEY_ENDS.has(typed)) return null
   const element = caret.node instanceof Element ? caret.node : caret.node.parentElement
   const literal = element?.closest(LITERAL)
   if (!element || (literal && literal !== root && root.contains(literal))) return null
@@ -25,15 +80,14 @@ export function autoFormatAt(root: Element, caret: Point, typed: string): AutoFo
   if (typed === '>') {
     if (!isText(caret.node)) return null
     const before = caret.node.data.slice(0, caret.offset)
-    return /(^|[^-<])->$/.test(before) ? { kind: 'arrow' } : null
+    return /(^|[^-<])->$/.test(before) ? { kind: 'replace', length: 2, text: '→' } : null
   }
+  if (typed !== ' ') return smileyAt(root, caret)
 
   const block = closestBlock(caret.node, root)
   if (!(block instanceof HTMLParagraphElement || block instanceof HTMLDivElement)) return null
   if (block === root || itemOf(block, root)) return null
-  const start = new Range()
-  start.setStart(block, 0)
-  start.setEnd(caret.node, caret.offset)
+  const start = textBefore(block, caret)
   if (start.cloneContents().querySelector('img, br, table')) return null
   const text = start.toString()
   const number = NUMBER.exec(text)
@@ -45,10 +99,11 @@ export function autoFormatAt(root: Element, caret: Point, typed: string): AutoFo
 export function applyAutoFormat(edit: Edit, format: AutoFormat): void {
   const caret = edit.selection?.focus
   if (!caret) return
-  if (format.kind === 'arrow') {
+  if (format.kind === 'replace') {
     if (!isText(caret.node)) return
-    edit.replaceText(caret.node, caret.offset - 2, 2, '→')
-    edit.setCaret({ node: caret.node, offset: caret.offset - 1 })
+    const from = caret.offset - format.length
+    edit.replaceText(caret.node, from, format.length, format.text)
+    edit.setCaret({ node: caret.node, offset: from + format.text.length })
     return
   }
   const block = closestBlock(caret.node, edit.root) as Element
