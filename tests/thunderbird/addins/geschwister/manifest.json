@@ -1,0 +1,10 @@
+{
+  "manifest_version": 2,
+  "name": "Test-Viewer",
+  "description": "Nur für die Prüfungen von Linus-Kalender: trägt die Kennung eines anderen Linus-Add-ins, fragt nach dessen Einstellungen und beschreibt eigene.",
+  "version": "0.0.1",
+  "browser_specific_settings": {
+    "gecko": { "id": "mail-viewer-addin@lod911", "strict_min_version": "128.0" }
+  },
+  "background": { "scripts": ["background.js"] }
+}

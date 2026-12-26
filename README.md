@@ -31,6 +31,13 @@ Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein
 - **Aufgaben:** Ein Klick öffnet die Aufgabe im seitlichen Feld, der runde Haken erledigt sie, Strg+Klick wählt mehrere. Eine Serie steht als eine Zeile mit ihrer nächsten Fälligkeit.
 - **Gemerkt** werden Spalten, Breiten, Sortierung, Gruppierung, Suche, Filter und die Wahl in der Seitenleiste.
 
+## Einstellungen aller Linus-Add-ins an einem Ort
+
+Der Dialog «Einstellungen» zeigt unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Die Suche im Dialog findet auch deren Einstellungen. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.
+
+- **Gespeichert** wird immer beim Add-in, dem die Einstellung gehört. Eine Änderung aus einem anderen Add-in gilt in offenen Tabs von Linus-Kalender sofort.
+- **Nur die Linus-Add-ins** reden miteinander: Linus-Kalender fragt und antwortet nur den Kennungen `mail-addin@lod911`, `mail-viewer-addin@lod911` und `search-addin@lod911`. Ein Add-in, das fehlt, abgeschaltet ist oder die Frage noch nicht kennt, fehlt einfach im Dialog.
+
 ## Entwickeln
 
 Node 24, danach `npm install`.
