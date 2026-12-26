@@ -128,14 +128,14 @@ function parseSections(value: unknown[]): SettingSection[] {
 }
 
 /**
- * `null`: Das Add-in ist nicht installiert, abgeschaltet, kennt die Frage nicht, oder es hat
- * nichts gesagt, was sich zeigen lässt. Dann fehlt seine Gruppe.
+ * `null`: Das Add-in ist nicht installiert, abgeschaltet oder kennt die Frage nicht. Dann fehlt
+ * seine Gruppe. Ein Add-in ohne Einstellungen antwortet mit einer leeren Liste: Seine Gruppe zeigt
+ * nur «Über».
  */
 export function parseSiblingSettings(addonId: string, answer: unknown): SiblingSettings | null {
   const sibling = addonOf(addonId)
   if (!sibling || !isRecord(answer) || !Array.isArray(answer.sections)) return null
   const sections = parseSections(answer.sections)
-  if (sections.length === 0) return null
   const named = typeof answer.name === 'string' ? answer.name.trim() : ''
   return { addonId, name: named || sibling.name, sections }
 }

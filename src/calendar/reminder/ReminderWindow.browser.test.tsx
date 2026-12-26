@@ -140,6 +140,7 @@ describe('Fenster der Erinnerungen (V40, V77)', () => {
 
     expect(app.$('.rem [data-part="mail"] .xh')).toBeNull()
     expect(app.text('.rem [data-act="mail-open"]')).toBe('Mail öffnen')
+    expect(app.text('.rem [data-act="mail-show"]')).toBe('Mail im Ordner anzeigen')
   })
 })
 

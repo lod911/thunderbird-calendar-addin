@@ -19,9 +19,10 @@ import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
 import { MINUTE_MS } from '../core/time/days'
+import type { LinusAbout } from '../linus-common/about'
 import { getMessage } from '../platform/i18n'
 
-/** Was die Laschen «Change-Log», «3rd-Party Libraries» und «Über» von aussen brauchen */
+/** Was «Über» in den Einstellungen und Links in Notizen von aussen brauchen */
 export interface AboutServices {
   /** Die installierte Version laut Manifest */
   version: string
@@ -35,6 +36,8 @@ export interface AboutServices {
 export interface MailServices {
   /** Öffnet die Mail in Thunderbird. Gesucht wird erst jetzt, über alle Konten und Ordner (V136). */
   open(messageId: string): Promise<MailOutcome>
+  /** Wählt die Mail in ihrem Ordner, wo sie heute liegt; Thunderbird zeigt sie daneben */
+  show(messageId: string): Promise<MailOutcome>
   /** Öffnet eine Antwort an den Absender in Thunderbirds Verfassen-Fenster; gesendet wird nichts */
   reply(messageId: string): Promise<MailOutcome>
   /** Öffnet das Weiterleiten der Mail in Thunderbirds Verfassen-Fenster */
@@ -64,6 +67,8 @@ export interface SiblingServices {
   settings(addonId: string): Promise<SiblingSettings | null>
   /** Ändert ein Feld bei diesem Add-in; die Antwort ist der Stand danach */
   setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
+  /** Was das Add-in unter «Über» von sich sagt; `null`: Es beschreibt sich nicht */
+  about(addonId: string): Promise<LinusAbout | null>
   /** Die Befehle der anderen Linus-Add-ins fürs Befehlsmenü; wer nicht antwortet, fehlt */
   commands(): Promise<SiblingCommands[]>
   /** Lässt das Add-in seinen Befehl ausführen; `false`: Es hat ihn nicht ausgeführt */

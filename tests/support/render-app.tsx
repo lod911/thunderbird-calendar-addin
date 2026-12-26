@@ -39,6 +39,7 @@ import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/setting
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import type { TakeoverState } from '../../src/core/takeover/state'
 import { startView, type TaskView } from '../../src/core/tasks/task-view'
+import { parseSiblingAbout } from '../../src/linus-common/about'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
 import { calendar } from './items'
@@ -127,6 +128,8 @@ export interface AppOptions {
    * ungeprüft. Ein Fehler: nicht installiert. Eine Funktion: Sie liefert die Antwort, wann sie will.
    */
   siblings?: Record<string, unknown>
+  /** Was die anderen Linus-Add-ins auf die Frage «about» antworten, je Kennung, ungeprüft */
+  siblingAbouts?: Record<string, unknown>
   /** Was die anderen Linus-Add-ins auf die Frage nach ihren Befehlen antworten, je Kennung, ungeprüft */
   siblingCommands?: Record<string, unknown>
   /** Das andere Add-in führt den gewählten Befehl nicht aus */
@@ -154,6 +157,8 @@ export interface FakeReminders extends ReminderServices {
 export interface FakeMail extends MailServices {
   /** Die Kennungen der Mails, die aufgegangen wären */
   opened: string[]
+  /** Die Kennungen der Mails, die in ihrem Ordner gezeigt worden wären */
+  shown: string[]
   /** Die Kennungen der Mails, auf die geantwortet bzw. die weitergeleitet worden wäre */
   replied: string[]
   forwarded: string[]
@@ -226,6 +231,7 @@ export async function renderApp({
   refreshed = 1,
   mailSettings,
   siblings: siblingsSaid = {},
+  siblingAbouts = {},
   siblingCommands = {},
   siblingRunFails = false,
   places: placeAnswers = {},
@@ -299,12 +305,17 @@ export async function renderApp({
   }
   const mail: FakeMail = {
     opened: [],
+    shown: [],
     replied: [],
     forwarded: [],
     isGone: false,
     outcome: null,
     open: async (messageId) => {
       mail.opened.push(messageId)
+      return mailOutcome()
+    },
+    show: async (messageId) => {
+      mail.shown.push(messageId)
       return mailOutcome()
     },
     reply: async (messageId) => {
@@ -363,6 +374,7 @@ export async function renderApp({
       }
       return parseSiblingSettings(addonId, answer)
     },
+    about: async (addonId) => parseSiblingAbout(addonId, siblingAbouts[addonId]),
     commands: async () =>
       SIBLINGS.map(({ id }) => parseSiblingCommands(id, siblingCommands[id])).filter(
         (answer) => answer !== null,

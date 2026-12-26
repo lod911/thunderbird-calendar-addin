@@ -379,9 +379,6 @@
   "placesAddNumber": { "message": "Hausnummer ergänzen" },
   "placesList": { "message": "Vorschläge für den Ort" },
   "placesCredit": { "message": "Daten: © swisstopo, © OpenStreetMap-Mitwirkende" },
-  "settingsTabChangelog": { "message": "Change-Log" },
-  "settingsTabLibraries": { "message": "3rd-Party Libraries" },
-  "settingsTabAbout": { "message": "Über" },
   "settingsReminder": { "message": "Erinnerung: Standard-Vorlauf" },
   "settingsEventStart": { "message": "Neuer Termin beginnt" },
   "settingsTaskStart": { "message": "Neue Aufgabe beginnt" },
@@ -400,40 +397,13 @@
     "message": "Das liess sich nicht laden. Öffne die Einstellungen nochmals."
   },
 
-  "changelogChecking": { "message": "Sucht nach einer neueren Version …" },
-  "changelogCheckFailed": {
-    "message": "Ob es eine neuere Version gibt, liess sich nicht feststellen. Vielleicht fehlt die Verbindung zum Internet."
-  },
-  "changelogLatest": { "message": "Du hast die neueste Version." },
-  "changelogInstalled": { "message": "Installiert: Version $1" },
-  "changelogReady": { "message": "Version $1 steht bereit" },
-  "changelogReadyText": {
-    "message": "Thunderbird holt sie von selbst. Sofort geht es im Hauptfenster über ≡ → Add-ons und Themes → ⚙ → Nach Updates suchen. Das kommt dazu:"
-  },
-
-  "librariesBundled": { "message": "Im Add-in enthalten" },
   "librariesEditor": {
     "message": "Dazu kommt der Linus-Editor für die Beschreibung. Er stammt aus Linus-Mail, hat denselben Urheber und dieselbe Lizenz wie Linus-Kalender und keine eigene npm-Seite."
   },
-  "librariesTools": { "message": "Nur für Entwicklung und Tests" },
-  "librariesToolsHint": {
-    "message": "Damit wird das Add-in gebaut und geprüft. Es enthält nichts davon."
-  },
-  "librariesName": { "message": "Name" },
-  "librariesVersion": { "message": "Version" },
-  "librariesLicense": { "message": "Lizenz" },
-  "librariesLinks": { "message": "Links" },
-  "librariesNpm": { "message": "npm" },
-  "librariesSource": { "message": "Quellcode" },
-  "librariesNpmOf": { "message": "npm-Seite von $1" },
-  "librariesSourceOf": { "message": "Quellcode von $1" },
 
-  "aboutVersion": { "message": "Version $1" },
   "aboutLicenseText": {
     "message": "Linus-Kalender ist freie Software unter der GNU General Public License, Version 3 oder später. Du darfst es nutzen, weitergeben und ändern, solange dieser Vermerk erhalten bleibt und alles, was darauf aufbaut, unter derselben Lizenz steht. Es gibt keine Gewährleistung."
   },
-  "aboutNotice": { "message": "Vermerk und Zusatz zur Namensnennung (NOTICE)" },
-  "aboutLicense": { "message": "Lizenztext (LICENSE)" },
 
   "findReasonComplete": { "message": "Datum und Zeit vollständig" },
   "findReasonTimeRelative": {
@@ -590,6 +560,8 @@
   "mailOpen": { "message": "Mail öffnen" },
   "mailGone": { "message": "Mail nicht mehr vorhanden" },
   "mailOpenFailed": { "message": "Die Mail liess sich nicht öffnen. ($1)" },
+  "mailShow": { "message": "Mail im Ordner anzeigen" },
+  "mailShowFailed": { "message": "Die Mail liess sich nicht im Ordner anzeigen. ($1)" },
   "mailReplyFailed": { "message": "Antworten liess sich nicht öffnen. ($1)" },
   "mailForwardFailed": { "message": "Weiterleiten liess sich nicht öffnen. ($1)" },
   "mailNoSenderReply": {

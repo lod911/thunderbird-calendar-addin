@@ -7,7 +7,15 @@ import {
   type SettingsRequest,
   type SiblingSettings,
 } from '../core/settings/conversation'
+import { type AboutRequest, type LinusAbout, parseSiblingAbout } from '../linus-common/about'
 import { askAddon } from './mail-action'
+
+/** `null`: Das Add-in fehlt, oder seine Version beschreibt sich noch nicht für «Über» */
+export async function loadSiblingAbout(addonId: string): Promise<LinusAbout | null> {
+  if (!isSibling(addonId)) return null
+  const request: AboutRequest = { type: 'about' }
+  return parseSiblingAbout(addonId, await askAddon(addonId, request))
+}
 
 /**
  * `null`: Das Add-in ist nicht installiert, abgeschaltet, oder seine Version beschreibt keine

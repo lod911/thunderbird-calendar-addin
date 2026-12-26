@@ -983,6 +983,54 @@ export class CalendarClient {
     )
   }
 
+  /**
+   * Verschiebt die Mail mit diesem Betreff in den lokalen Ordner `target`; er entsteht bei Bedarf.
+   * Gesucht wird in allen lokalen Ordnern.
+   */
+  moveMail(subject: string, target: string): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      const [subject, target] = arguments;
+      const { MailServices } = ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+      const root = MailServices.accounts.localFoldersServer.rootFolder;
+      if (!root.containsChildNamed(target)) root.createSubfolder(target, null);
+      const destination = root.getChildNamed(target);
+      let found = null;
+      for (const folder of root.descendants) {
+        if (folder === destination) continue;
+        for (const header of folder.messages) {
+          if (header.mime2DecodedSubject === subject) found = { folder, header };
+        }
+      }
+      if (!found) throw new Error('Mail nicht gefunden: ' + subject);
+      await new Promise((resolve, reject) => {
+        MailServices.copy.copyMessages(found.folder, [found.header], destination, true, {
+          onStartCopy() {}, onProgress() {}, setMessageKey() {}, getMessageId() { return null; },
+          onStopCopy(status) { status === 0 ? resolve() : reject(new Error('Verschieben: ' + status)); },
+        }, null, false);
+      });
+      await pause(300);`,
+      [subject, target],
+    )
+  }
+
+  /** Was der Tab mit den Ordnern gewählt hat; `null`: Ein anderer Tab ist vorn, oder nichts ist gewählt */
+  selectedMail(): Promise<{ folder: string; subject: string; shown: string | null } | null> {
+    return this.chrome(
+      `${PRELUDE}
+      if (tabmail().currentTabInfo.mode.name !== 'mail3PaneTab') return null;
+      const about3Pane = tabmail().currentAbout3Pane;
+      const header = about3Pane.gDBView?.hdrForFirstSelectedMessage;
+      if (!header) return null;
+      const shown = about3Pane.messageBrowser.contentWindow.gMessage;
+      return {
+        folder: about3Pane.gFolder.name,
+        subject: header.mime2DecodedSubject,
+        shown: shown?.mime2DecodedSubject ?? null,
+      };`,
+    )
+  }
+
   /** Beschriftung des Knopfs bei der Mail und die Zeilen seines Menüs */
   mailAction(): Promise<{ label: string; items: string[] }> {
     return this.chrome(

@@ -215,7 +215,7 @@ describe('Bereich Heute: der gewählte Eintrag (V41)', () => {
     )
     expect(
       app.$$('.hd [data-part="mail"] .acts button').map((button) => button.textContent?.trim()),
-    ).toEqual(['Antworten', 'Weiterleiten', 'Mail öffnen'])
+    ).toEqual(['Antworten', 'Weiterleiten', 'Mail öffnen', 'Mail im Ordner anzeigen'])
   })
 
   it('antwortet, leitet weiter und öffnet die Mail über ihre Kennung', async () => {
@@ -230,6 +230,16 @@ describe('Bereich Heute: der gewählte Eintrag (V41)', () => {
     expect(app.mail.forwarded).toEqual(['rechnung-14@example.com'])
     expect(app.mail.opened).toEqual(['rechnung-14@example.com'])
     expect(app.$('.hd [data-note="mail-gone"]')).toBeNull()
+  })
+
+  it('zeigt die Mail in ihrem Ordner, statt sie zu öffnen', async () => {
+    app = await today()
+    await pick('garage')
+
+    await app.click('.hd [data-act="mail-show"]')
+
+    expect(app.mail.shown).toEqual(['rechnung-14@example.com'])
+    expect(app.mail.opened).toEqual([])
   })
 
   it('zeigt die Notiz formatiert, aber ohne aktive Inhalte (V143)', async () => {

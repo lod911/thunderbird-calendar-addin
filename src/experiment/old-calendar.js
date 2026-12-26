@@ -375,7 +375,7 @@
         },
         openSetup: async (kind, calendarId) => {
           // Das Fenster, in dem der Kalender-Tab steht; sonst das zuletzt benutzte Hauptfenster
-          const own = context.xulBrowser?.ownerGlobal
+          const own = context.xulBrowser?.ownerDocument?.defaultView
           openSetup(isReady(own) ? own : await mainWindow(), kind, calendarId)
         },
         // Thunderbirds eigener Abgleich (V193), wie hinter «Synchronisieren» im alten Tab: Jeder

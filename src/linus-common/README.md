@@ -18,6 +18,8 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 | `settings.ts` | Das Einstellungs-Gespräch: Abschnitte mit Feldern (`select`, `check`, `color`) und die Prüfung dessen, was ein anderes Add-in sagt. |
 | `commands.ts` | Das Befehls-Gespräch, die Prüfung der Antworten und `byTitle`: die alphabetische Reihenfolge des Befehlsmenüs. |
 | `SettingsDialog.tsx`, `settings-dialog.css` | Der Dialog «Einstellungen»: Seitenleiste links mit Suchfeld, je Add-in eine einklappbare Gruppe, rechts der Abschnitt. |
+| `about.ts` | Das Über-Gespräch: was ein Add-in von sich sagt (Change-Log, Pakete, Vermerk, Lizenz), `buildAbout` zum Zusammentragen und die Prüfung dessen, was ein anderes Add-in sagt. |
+| `AboutSection.tsx` | Der Eintrag «Über» im Dialog, mit den Laschen «Change-Log», «3rd-Party Libraries» und «Über». |
 | `fuzzy.ts`, `highlight.ts` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
 
 ## Die Gespräche
@@ -31,6 +33,10 @@ aus `addons.ts`.
 | `{ type: 'setSetting', key, value }` | dieselbe Form mit `changed`; der Stand nach der Änderung |
 | `{ type: 'commands' }` | `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }` |
 | `{ type: 'runCommand', id }` | `{ ok }` |
+| `{ type: 'about' }` | `{ name, version, copyright, repository, licenseNote, notice, license, changelog, newer?, libraries }` |
+
+Ein Add-in ohne Einstellungen antwortet auf `settings` mit `sections: []`. Es bekommt trotzdem
+eine Gruppe im Dialog, mit dem Eintrag «Über».
 
 Ein Feld hat `key`, `label`, wahlweise `hint` und `disabled`, dazu `kind`:
 
@@ -52,14 +58,34 @@ Was dort steht, erscheint im eigenen Dialog und in den Dialogen aller anderen Li
    übernommen wird.
 3. Fertig. Der Dialog wird nicht angefasst.
 
-Abschnitte ohne Felder (Change-Log, Über) gibt das Add-in dem Dialog als `extras` mit; die anderen
-Add-ins sehen sie nicht.
+Abschnitte ohne Felder, die nur dieses Add-in hat (etwa «Übertragen» oder «Abgleich»), gibt es dem
+Dialog als `extras` mit; die anderen Add-ins sehen sie nicht.
 
-| Add-in | Einstellungen | Befehle für die anderen |
-|---|---|---|
-| Linus-Mail | `src/core/settings/describe.ts` | `src/core/commands/shared.ts` (`SHARED_COMMANDS`) |
-| Linus-Kalender | `src/core/settings/describe.ts` | `src/core/commands/conversation.ts` (`sharedCommands`) |
-| Linus-Suche | `src/core/settings/describe.ts` | `src/core/commands/conversation.ts` (`OWN_COMMANDS`) |
+| Add-in | Einstellungen | Befehle für die anderen | «Über» |
+|---|---|---|---|
+| Linus-Mail | `src/core/settings/describe.ts` | `src/core/commands/shared.ts` (`SHARED_COMMANDS`) | `src/platform/about.ts` |
+| Linus-Kalender | `src/core/settings/describe.ts` | `src/core/commands/conversation.ts` (`sharedCommands`) | `src/platform/about.ts` |
+| Linus-Mail-Viewer | keine | keine | `src/background/about.ts` |
+| Linus-Suche | `src/core/settings/describe.ts` | `src/core/commands/conversation.ts` (`OWN_COMMANDS`) | `src/background/about.ts` |
+
+## «Über»
+
+Jede Gruppe im Dialog endet mit einem einzigen Eintrag «Über». Darin stehen als Laschen
+«Change-Log», «3rd-Party Libraries» und «Über». Der Dialog zeichnet sie selbst; das Add-in liefert
+nur die Angaben.
+
+Jedes Add-in trägt sie an einer Stelle zusammen (Tabelle oben), mit `buildAbout`: Name, Version,
+Repository, ein Satz zur Lizenz, die Dateien `NOTICE` und `LICENSE`, der mitgelieferte
+Change-Log (`src/changelog.json`) und die Pakete (beim Build aus `package.json` gelesen). Dieselbe
+Beschreibung geht an den eigenen Dialog (`own.about`) und, über `answerAbout`, an die anderen
+Add-ins.
+
+`newer` nennt veröffentlichte neuere Versionen. `null` heisst: Das liess sich nicht prüfen. Fehlt
+die Angabe, sieht das Add-in nicht selbst nach (Linus-Suche und Linus-Mail-Viewer gehen dafür
+nicht ins Netz); dann steht im Dialog nichts dazu.
+
+Ein Add-in, das die Frage `about` noch nicht kennt (ältere Version), bekommt unter «Über» einen
+Hinweis statt der Angaben.
 
 ## Einen Befehl anmelden
 
@@ -75,8 +101,9 @@ import { SettingsDialog } from '…/linus-common/SettingsDialog'
 import '…/linus-common/settings-dialog.css'
 
 <SettingsDialog
-  own={{ id, name, sections, change, hints, extras }}
-  siblings={{ settings, setSetting }}
+  own={{ id, name, sections, change, hints, extras, about }}
+  siblings={{ settings, setSetting, about }}
+  openLink={openInBrowser}
   onClose={close}
 />
 ```
@@ -99,5 +126,6 @@ nicht mehr, verschwindet seine Gruppe.
 1. Kennung, Name und Platz in `addons.ts` eintragen, Version erhöhen.
 2. In allen Add-ins `npm run sync-common` und eine neue Version: Erst dann antworten sie dem
    neuen Add-in.
-3. Im neuen Add-in das Abbild holen, Einstellungen und Befehle beschreiben, die vier Fragen in
-   `runtime.onMessageExternal` beantworten und den Dialog einbauen.
+3. Im neuen Add-in das Abbild holen, Einstellungen, Befehle und «Über» beschreiben, die fünf
+   Fragen in `runtime.onMessageExternal` beantworten und den Dialog einbauen. Ein Add-in ohne
+   eigene Oberfläche beantwortet nur `settings` (mit `sections: []`) und `about`.

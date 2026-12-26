@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2026-12-26",
+    "changes": [
+      "In den Einstellungen hat jedes Linus-Add-in am Ende seiner Gruppe einen einzigen Eintrag «Über». Darin stehen als Laschen «Change-Log», «3rd-Party Libraries» und «Über». Das gilt auch für die Gruppen der anderen Linus-Add-ins (Linus-Editor ab 2.2.8, Linus-Suche ab 0.3.0); die drei einzelnen Einträge entfallen.",
+      "Neu hat auch Linus-Mail-Viewer (ab 0.4.0) eine Gruppe in den Einstellungen. Er hat keine Einstellungen, zeigt dort aber sein «Über».",
+      "Neu steht bei einer verknüpften Mail neben «Mail öffnen» der Knopf «Mail im Ordner anzeigen»: Er zeigt die Mail in Thunderbirds Mail-Tab in ihrem Ordner und wählt sie in der Liste, auch wenn sie inzwischen verschoben wurde. Den Inhalt zeigt dann Thunderbird selbst."
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-26",
     "changes": [

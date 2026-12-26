@@ -69,7 +69,10 @@ interface MailApi {
     }): Promise<{ id?: number }[]>
     update(tabId: number, properties: { active: boolean }): Promise<unknown>
   }
-  calendarData: { hasSender(): Promise<boolean> }
+  calendarData: {
+    hasSender(): Promise<boolean>
+    showMailInFolder(messageIds: number[]): Promise<boolean>
+  }
 }
 const api = () => messenger as unknown as MailApi
 
@@ -97,6 +100,23 @@ export async function openMail(headerMessageId: string): Promise<MailOutcome> {
   } catch (error) {
     const isUnknown = error instanceof Error && error.message.startsWith(UNKNOWN_MAIL)
     return isUnknown ? MAIL_GONE : failedBecause(error)
+  }
+}
+
+/**
+ * Zeigt die Mail dort, wo sie heute liegt: Thunderbird wechselt in ihren Ordner und wählt sie in
+ * der Liste, sodass sie daneben zu lesen ist. Gesucht wird erst jetzt, über alle Konten und Ordner;
+ * eine verschobene Mail wird darum an ihrem neuen Ort gefunden. Den Ordner wechselt das Experiment:
+ * Die Schnittstelle für Add-ins verlangte dafür ein weiteres Recht.
+ */
+export async function showMailInFolder(headerMessageId: string): Promise<MailOutcome> {
+  try {
+    const found = await api().messages.query({ headerMessageId })
+    const ids = found.messages.map((message) => message.id)
+    if (ids.length === 0) return MAIL_GONE
+    return (await api().calendarData.showMailInFolder(ids)) ? MAIL_DONE : MAIL_GONE
+  } catch (error) {
+    return failedBecause(error)
   }
 }
 

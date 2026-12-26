@@ -1,23 +1,14 @@
 // Der Dialog «Einstellungen» (V37, V62, V69) ist der gemeinsame Baustein aller Linus-Add-ins
 // (`src/linus-common`). Hier steht nur, was Linus-Kalender dazugibt: seine Einstellungen, wie
-// `core/settings/describe.ts` sie beschreibt, die Abschnitte «Change-Log», «3rd-Party Libraries»
-// und «Über», seine Texte und der Weg zu den anderen Add-ins (K8.8, K12.3).
+// `core/settings/describe.ts` sie beschreibt, was es unter «Über» von sich sagt
+// (`platform/about.ts`), seine Texte und der Weg zu den anderen Add-ins (K8.8, K12.3).
 import { useMemo } from 'preact/hooks'
 import { LINUS_CALENDAR_ID, LINUS_MAIL_ID } from '../../core/settings/conversation'
 import { describeSettings, withSetting } from '../../core/settings/describe'
-import {
-  type ExtraSection,
-  SettingsDialog as LinusSettings,
-} from '../../linus-common/SettingsDialog'
+import { SettingsDialog as LinusSettings } from '../../linus-common/SettingsDialog'
 import { t, useApp } from '../app-context'
 import { useDraggable } from '../feedback/drag-dialog'
 import '../../linus-common/settings-dialog.css'
-
-const extras = (): ExtraSection[] => [
-  { id: 'changelog', title: t('settingsTabChangelog'), load: () => import('./ChangelogTab') },
-  { id: 'libraries', title: t('settingsTabLibraries'), load: () => import('./LibrariesTab') },
-  { id: 'about', title: t('settingsTabAbout'), load: () => import('./AboutTab') },
-]
 
 /**
  * Ohne eigene Farbe ist der heutige Tag in der Akzentfarbe getönt (hell und dunkel verschieden);
@@ -31,7 +22,21 @@ function defaultTodayColor(): string {
 const MAIL_SECTION = 'mail'
 
 export function SettingsDialog({ onClose }: { onClose(): void }) {
-  const { now, siblings, settings, updateSettings, store, takeover } = useApp()
+  const { about, now, siblings, settings, updateSettings, store, takeover } = useApp()
+  // Erst beim Öffnen von «Über» geholt: Change-Log, Pakete und Lizenz gehören nicht in den Start
+  const describeSelf = useMemo(
+    () => async () => {
+      const { describeAbout } = await import('../../platform/about')
+      return describeAbout({
+        name: t('extensionName'),
+        version: about.version,
+        licenseNote: t('aboutLicenseText'),
+        libraryNote: t('librariesEditor'),
+        loadPublished: about.loadPublishedChangelog,
+      })
+    },
+    [about],
+  )
   // Einmal je Öffnen: Der heutige Tag dient den Datumsformaten nur als Beispiel
   const nowMs = useMemo(() => (now ?? Date.now)(), [])
   const todayColorDefault = useMemo(defaultTodayColor, [])
@@ -56,9 +61,10 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           newItems: t('settingsHint'),
           ...(!hasExcerpts && { [MAIL_SECTION]: t('settingsExcerptLocal') }),
         },
-        extras: useMemo(extras, []),
+        about: describeSelf,
       }}
       siblings={siblings}
+      openLink={about.openLink}
       texts={{
         title: t('settingsTitle'),
         close: t('buttonClose'),

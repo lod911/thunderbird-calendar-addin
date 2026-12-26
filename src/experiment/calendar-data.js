@@ -1454,6 +1454,27 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
        */
       hasSender: async () => Boolean(MailServices.accounts.defaultAccount?.defaultIdentity?.email),
 
+      /**
+       * Wählt die Mail in ihrem Ordner, wie ein Klick in der Nachrichtenliste: Thunderbird wechselt
+       * in den Tab mit den Ordnern, öffnet den Ordner und zeigt die Mail daneben. Von mehreren
+       * Fundorten gilt der erste, der nicht im Papierkorb, bei den unerwünschten Mails oder in
+       * einer gespeicherten Suche liegt. `false`: keine der Mails gibt es mehr, oder es ist kein
+       * Hauptfenster offen.
+       */
+      showMailInFolder: async (messageIds) => {
+        const headers = messageIds
+          .map((messageId) => context.extension.messageManager.get(messageId))
+          .filter((header) => header?.folder)
+        const aside =
+          Ci.nsMsgFolderFlags.Trash | Ci.nsMsgFolderFlags.Junk | Ci.nsMsgFolderFlags.Virtual
+        const header = headers.find((each) => !(each.folder.flags & aside)) ?? headers[0]
+        const window = Services.wm.getMostRecentWindow('mail:3pane')
+        if (!header || !window) return false
+        window.MsgDisplayMessageInFolderTab(header)
+        window.focus()
+        return true
+      },
+
       /** Die fälligen Erinnerungen, die neueste zuoberst */
       getReminders: async () => {
         this.watchAlarms()

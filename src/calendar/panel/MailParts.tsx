@@ -20,7 +20,7 @@ import { Icon } from '../icons'
 import type { PanelMail } from './panel-context'
 
 /**
- * «Mail öffnen», «Antworten», «Weiterleiten»: führt aus und merkt sich den Satz, der danach
+ * «Mail öffnen», «Mail im Ordner anzeigen», «Antworten», «Weiterleiten»: führt aus und merkt sich den Satz, der danach
  * dasteht, falls es nicht ging (V142).
  */
 export function useMailAction(messageId: string) {
@@ -110,6 +110,10 @@ export function MailSection({ draft, source, level, isLocked, onChange }: Sectio
       <button type="button" class="btn sm" data-act="mail-open" onClick={action.run('open')}>
         <Icon name="mail" />
         {t('mailOpen')}
+      </button>
+      <button type="button" class="btn sm" data-act="mail-show" onClick={action.run('show')}>
+        <Icon name="folder" />
+        {t('mailShow')}
       </button>
       {action.note}
     </>
@@ -202,6 +206,10 @@ export function MailQuote({ link }: { link: MailLink }) {
         <button type="button" class="btn sm" data-act="mail-open" onClick={action.run('open')}>
           <Icon name="mail" />
           {t('mailOpen')}
+        </button>
+        <button type="button" class="btn sm" data-act="mail-show" onClick={action.run('show')}>
+          <Icon name="folder" />
+          {t('mailShow')}
         </button>
         {action.note}
       </div>

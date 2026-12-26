@@ -20,6 +20,9 @@ describe('Was nach «Mail öffnen», «Antworten», «Weiterleiten» steht (V142
     expect(mailProblem('open', failed, translate)).toBe(
       'Die Mail liess sich nicht öffnen. (Fenster gesperrt)',
     )
+    expect(mailProblem('show', failed, translate)).toBe(
+      'Die Mail liess sich nicht im Ordner anzeigen. (Fenster gesperrt)',
+    )
     expect(mailProblem('reply', failed, translate)).toBe(
       'Antworten liess sich nicht öffnen. (Fenster gesperrt)',
     )

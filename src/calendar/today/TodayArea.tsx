@@ -273,6 +273,10 @@ function OriginalMail({ link }: { link: MailLink }) {
           <Icon name="mail" />
           {t('mailOpen')}
         </button>
+        <button type="button" class="btn sm" data-act="mail-show" onClick={run('show')}>
+          <Icon name="folder" />
+          {t('mailShow')}
+        </button>
         {note}
       </div>
     </div>

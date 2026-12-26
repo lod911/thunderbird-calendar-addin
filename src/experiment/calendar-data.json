@@ -94,6 +94,12 @@
         "parameters": []
       },
       {
+        "name": "showMailInFolder",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "messageIds", "type": "array", "items": { "type": "integer" } }]
+      },
+      {
         "name": "readInvitation",
         "type": "function",
         "async": true,

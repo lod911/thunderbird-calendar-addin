@@ -37,6 +37,17 @@ async function choose(key: string, label: string): Promise<void> {
   await app.settled()
 }
 
+/** «Über» der eigenen Gruppe, darin einer der drei Tabs; ohne Angabe der erste, «Change-Log» */
+async function openAbout(inner?: string): Promise<void> {
+  await openTab('Über')
+  await expect.poll(() => app.$$(`${DIALOG} .abt [role="tab"]`).length).toBe(3)
+  if (!inner) return
+  const tab = app.$$(`${DIALOG} .abt [role="tab"]`).find((each) => each.textContent === inner)
+  if (!tab) throw new Error(`Tab «${inner}» fehlt`)
+  tab.click()
+  await app.settled()
+}
+
 async function openTab(label: string): Promise<void> {
   const tab = app.$$(`${DIALOG} [role="tab"]`).find((candidate) => candidate.textContent === label)
   if (!tab) throw new Error(`Lasche «${label}» fehlt`)
@@ -79,8 +90,6 @@ describe('Einstellungen öffnen und schliessen', () => {
       'Neue Einträge',
       'Zeit finden',
       'Aus der Mail',
-      'Change-Log',
-      '3rd-Party Libraries',
       'Über',
     ])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected')).indexOf('true')).toBe(0)
@@ -173,8 +182,8 @@ describe('Einstellungen durchsuchen', () => {
     expect(marks('h3')).toEqual(['Allgemein'])
     await type('woche tagesspalten monat')
     expect(marks('.rl')).toEqual(['Woche', 'Tagesspalten', 'Monat'])
-    await type('change')
-    expect(marks('.row.whole')).toEqual(['Change'])
+    await type('über')
+    expect(marks('.row.whole')).toEqual(['Über'])
 
     // Ohne Suche ist nichts hervorgehoben
     await type('')
@@ -206,10 +215,9 @@ describe('Einstellungen durchsuchen', () => {
 
   it('nennt die Abschnitte ohne eigene Zeilen als Treffer zum Öffnen', async () => {
     await opened()
-    await type('change')
-    expect(found()).toEqual([])
-    await app.click(`${DIALOG} [role="tabpanel"] [data-open="changelog"]`)
-    expect(app.$(`${DIALOG} [role="tab"][aria-selected="true"]`)?.textContent).toBe('Change-Log')
+    await type('über')
+    await app.click(`${DIALOG} [role="tabpanel"] [data-open="about"]`)
+    expect(app.$(`${DIALOG} .setn [role="tab"][aria-selected="true"]`)?.textContent).toBe('Über')
     expect(app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)?.value).toBe('')
   })
 
@@ -576,10 +584,10 @@ describe('Zeile «Auszug der Mail je Kalender» (V72, V137)', () => {
   })
 })
 
-describe('Lasche «Change-Log»', () => {
+describe('«Über», Tab «Change-Log»', () => {
   it('zeigt die Neuerungen bis zur installierten Version', async () => {
     await opened({ version: '0.2.0', published: [] })
-    await openTab('Change-Log')
+    await openAbout()
     await expect.poll(() => app.text(`${DIALOG} [role="tabpanel"] h3`)).toContain('Installiert')
     expect(app.text(`${DIALOG} [role="tabpanel"] h3`)).toBe('Installiert: Version 0.2.0')
     const versions = app.$$(`${DIALOG} .clog h4`).map((title) => title.textContent)
@@ -592,7 +600,7 @@ describe('Lasche «Change-Log»', () => {
 
   it('zeigt nichts, was erst nach der installierten Version kam', async () => {
     await opened({ version: '0.1.0', published: [] })
-    await openTab('Change-Log')
+    await openAbout()
     await expect.poll(() => app.$$(`${DIALOG} .clog h4`).length).toBeGreaterThan(0)
     expect(app.$$(`${DIALOG} .clog h4`).map((title) => title.textContent)).toEqual([
       '0.1.0 24.12.2026',
@@ -607,7 +615,7 @@ describe('Lasche «Change-Log»', () => {
         { version: '0.2.0', date: '2026-12-24', changes: ['Schon da'] },
       ],
     })
-    await openTab('Change-Log')
+    await openAbout()
     await expect.poll(() => app.text(`${DIALOG} .upd h3`)).toBe('Version 9.0.0 steht bereit')
     expect(app.text(`${DIALOG} .upd`)).toContain('Etwas Neues')
     expect(app.text(`${DIALOG} .upd`)).not.toContain('Schon da')
@@ -616,25 +624,25 @@ describe('Lasche «Change-Log»', () => {
 
   it('sagt es, wenn sich die neueste Version nicht feststellen lässt', async () => {
     await opened({ version: '0.2.0', published: new Error('kein Netz') })
-    await openTab('Change-Log')
+    await openAbout()
     await expect
       .poll(() => app.text(`${DIALOG} [role="status"]`))
       .toContain('liess sich nicht feststellen')
     expect(app.$$(`${DIALOG} .clog h4`).length).toBeGreaterThan(0)
   })
 
-  it('fragt erst beim Öffnen der Lasche nach der neuesten Version', async () => {
+  it('fragt erst beim Öffnen von «Über» nach der neuesten Version', async () => {
     await opened({ version: '0.2.0', published: [] })
     expect(app.about.asked).toBe(0)
-    await openTab('Change-Log')
+    await openAbout()
     await expect.poll(() => app.about.asked).toBe(1)
   })
 })
 
-describe('Lasche «3rd-Party Libraries»', () => {
+describe('«Über», Tab «3rd-Party Libraries»', () => {
   it('nennt Preact mit Version, Lizenz und Links', async () => {
     await opened()
-    await openTab('3rd-Party Libraries')
+    await openAbout('3rd-Party Libraries')
     await expect.poll(() => app.$$(`${DIALOG} table.libs`).length).toBe(2)
     const row = app
       .$$(`${DIALOG} table.libs tbody tr`)
@@ -650,7 +658,7 @@ describe('Lasche «3rd-Party Libraries»', () => {
 
   it('trennt, was im Add-in steckt, von den Werkzeugen', async () => {
     await opened()
-    await openTab('3rd-Party Libraries')
+    await openAbout('3rd-Party Libraries')
     await expect.poll(() => app.$$(`${DIALOG} table.libs`).length).toBe(2)
     expect(app.$$(`${DIALOG} [role="tabpanel"] h3`).map((title) => title.textContent)).toEqual([
       'Im Add-in enthalten',
@@ -666,7 +674,7 @@ describe('Lasche «3rd-Party Libraries»', () => {
 
   it('ein Link geht im Browser auf, nicht im Kalender-Tab', async () => {
     await opened()
-    await openTab('3rd-Party Libraries')
+    await openAbout('3rd-Party Libraries')
     await expect.poll(() => app.$$(`${DIALOG} table.libs a`).length).toBeGreaterThan(0)
     const link = app.$<HTMLAnchorElement>(`${DIALOG} table.libs a`)
     const click = new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -676,10 +684,10 @@ describe('Lasche «3rd-Party Libraries»', () => {
   })
 })
 
-describe('Lasche «Über»', () => {
+describe('«Über», Tab «Über»', () => {
   it('zeigt Namen, Version, Urhebervermerk und die Ablage des Quellcodes', async () => {
     await opened({ version: '0.2.0' })
-    await openTab('Über')
+    await openAbout('Über')
     await expect.poll(() => app.text(`${DIALOG} [role="tabpanel"] h3`)).toBe('Linus-Kalender')
     const text = app.text(`${DIALOG} [role="tabpanel"]`)
     expect(text).toContain('Version 0.2.0')
@@ -692,7 +700,7 @@ describe('Lasche «Über»', () => {
 
   it('hält Lizenztext und Vermerk zum Aufklappen bereit', async () => {
     await opened()
-    await openTab('Über')
+    await openAbout('Über')
     await expect.poll(() => app.$$(`${DIALOG} details`).length).toBe(2)
     const [notice, license] = app.$$(`${DIALOG} details pre`).map((text) => text.textContent ?? '')
     expect(notice).toContain('Li.O.')
@@ -782,19 +790,19 @@ describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
     await opened()
 
     expect(groups()).toEqual(['Linus-Kalender'])
-    expect(tabs()).toHaveLength(8)
+    expect(tabs()).toHaveLength(6)
   })
 
   it('zeigt mit Linus-Mail eine zweite Gruppe mit dessen Abschnitten', async () => {
     await opened({ mailSettings: MAIL })
 
     expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor'])
-    expect(tabs().slice(8)).toEqual(['Arbeitsweise', 'Text'])
+    expect(tabs().slice(6)).toEqual(['Arbeitsweise', 'Text', 'Über'])
     // Die zweite Gruppe steht unter der ersten
     const [own, other] = app
       .$$(`${DIALOG} .setn .grp`)
       .map((group) => group.getBoundingClientRect())
-    const last = app.$$(`${DIALOG} [role="tab"]`)[7]?.getBoundingClientRect()
+    const last = app.$$(`${DIALOG} [role="tab"]`)[5]?.getBoundingClientRect()
     expect(own && other && last && other.top >= last.bottom && own.top < other.top).toBe(true)
   })
 
@@ -971,22 +979,53 @@ describe('Einstellungen aller Linus-Add-ins im selben Dialog (K12.3)', () => {
     })
 
     expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Mail-Viewer', 'Linus-Suche'])
-    expect(tabs().slice(8)).toEqual(['Text', 'Ansicht', 'Treffer'])
+    expect(tabs().slice(6)).toEqual(['Text', 'Über', 'Ansicht', 'Über', 'Treffer', 'Über'])
   })
 
   it('lässt die Gruppe weg, wenn ein Add-in fehlt oder Unbrauchbares sagt, und meldet nichts', async () => {
     await opened({
       siblings: {
         [MAIL_ID]: new Error('Could not establish connection. Receiving end does not exist.'),
-        [VIEWER_ID]: { name: 'Linus-Mail-Viewer', sections: [{ id: 'x', fields: 'keine' }, 7] },
+        [VIEWER_ID]: { name: 'Linus-Mail-Viewer', sections: 'keine' },
         [SEARCH_ID]: searchAnswer(),
       },
     })
 
     expect(groups()).toEqual(['Linus-Kalender', 'Linus-Suche'])
-    expect(tabs().slice(8)).toEqual(['Treffer'])
+    expect(tabs().slice(6)).toEqual(['Treffer', 'Über'])
     expect(app.text(DIALOG)).not.toContain('Linus-Mail-Viewer')
     expect(app.$$('[role="alert"], [role="status"]').map((note) => note.textContent)).toEqual([])
+  })
+
+  it('zeigt ein Add-in ohne Einstellungen mit «Über» und dem, was es von sich sagt', async () => {
+    await opened({
+      siblings: { [VIEWER_ID]: { name: 'Linus-Mail-Viewer', sections: [] } },
+      siblingAbouts: {
+        [VIEWER_ID]: {
+          name: 'Linus-Mail-Viewer',
+          version: '0.4.0',
+          copyright: 'Copyright (C) 2026 Li.O.',
+          changelog: [{ version: '0.4.0', date: '2026-12-26', changes: ['Neu: Über'] }],
+          newer: [],
+        },
+      },
+    })
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Mail-Viewer'])
+    expect(tabs().slice(6)).toEqual(['Über'])
+    await app.click(`${DIALOG} #settings-tab-viewer-about`)
+    await expect
+      .poll(() => app.text(`${DIALOG} .abt [role="tabpanel"] h3`))
+      .toBe('Installiert: Version 0.4.0')
+    expect(app.text(`${DIALOG} .abt .clog`)).toContain('Neu: Über')
+  })
+
+  it('sagt es, wenn ein anderes Add-in sich noch nicht beschreibt', async () => {
+    await opened({ siblings: { [SEARCH_ID]: searchAnswer() } })
+    await app.click(`${DIALOG} #settings-tab-search-about`)
+    await expect
+      .poll(() => app.text(`${DIALOG} [role="tabpanel"]`))
+      .toContain('erst ab einer neueren Version')
   })
 
   it('fragt nur die drei bekannten Add-ins', async () => {
@@ -1165,13 +1204,17 @@ describe('Einstellungen aller Linus-Add-ins im selben Dialog (K12.3)', () => {
 
   it('erreicht die Abschnitte aller Gruppen mit den Pfeiltasten und kommt wieder oben an', async () => {
     await opened({ siblings: { [VIEWER_ID]: viewerAnswer(), [SEARCH_ID]: searchAnswer() } }, 'Über')
-    app.$$<HTMLElement>(`${DIALOG} [role="tab"]`)[7]?.focus()
+    app.$$<HTMLElement>(`${DIALOG} .setn [role="tab"]`)[5]?.focus()
 
     await press('ArrowDown')
     expect(document.activeElement?.textContent).toBe('Ansicht')
     await press('ArrowDown')
+    expect(document.activeElement?.id).toBe('settings-tab-viewer-about')
+    await press('ArrowDown')
     expect(document.activeElement?.textContent).toBe('Treffer')
     expect(from('search', 'zoom')).not.toBeNull()
+    await press('ArrowDown')
+    expect(document.activeElement?.id).toBe('settings-tab-search-about')
     await press('ArrowDown')
     expect(document.activeElement?.textContent).toBe('Allgemein')
   })

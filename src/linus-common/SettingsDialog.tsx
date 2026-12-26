@@ -5,6 +5,8 @@
 // Einstellung gehört.
 import { type ComponentType, createContext, type RefObject } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { AboutSection, type AboutTexts, GERMAN_ABOUT_TEXTS } from './AboutSection'
+import type { LinusAbout } from './about'
 import { addonOf, siblingsOf } from './addons'
 import { rankQuery, sortedByRank } from './fuzzy'
 import { matchRanges } from './highlight'
@@ -37,7 +39,7 @@ export const GERMAN_TEXTS: SettingsTexts = {
   colorReset: 'Wie vorgegeben',
 }
 
-/** Ein eigener Abschnitt ohne Felder (Change-Log, Über …); erst beim Öffnen geholt */
+/** Ein eigener Abschnitt ohne Felder (etwa «Übertragen»); erst beim Öffnen geholt */
 export interface ExtraSection {
   id: string
   title: string
@@ -56,6 +58,11 @@ export interface OwnSettings {
   hints?: Record<string, string>
   /** Stehen nach den beschriebenen Abschnitten; die anderen Add-ins sehen sie nicht */
   extras?: ExtraSection[]
+  /**
+   * Was das Add-in von sich sagt (`buildAbout`). Steht als «Über» am Ende der Gruppe, mit
+   * Change-Log, verwendeten Paketen und Lizenz in drei Tabs; erst beim Öffnen geholt.
+   */
+  about?(): Promise<LinusAbout>
 }
 
 /**
@@ -65,6 +72,8 @@ export interface OwnSettings {
 export interface SiblingAccess {
   settings(addonId: string): Promise<SiblingSettings | null>
   setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
+  /** Für «Über» in der Gruppe des anderen Add-ins; ohne Angabe fehlt der Eintrag dort */
+  about?(addonId: string): Promise<LinusAbout | null>
 }
 
 export interface SettingsDialogProps {
@@ -73,6 +82,10 @@ export interface SettingsDialogProps {
   onClose(): void
   /** Ohne Angabe deutsch */
   texts?: Partial<SettingsTexts>
+  /** Die Texte von «Über»; ohne Angabe deutsch */
+  aboutTexts?: Partial<AboutTexts>
+  /** Öffnet einen Link aus «Über» im Browser; ohne Angabe in einem neuen Fenster */
+  openLink?(url: string): void
   /** Der Satz unter den Abschnitten eines anderen Add-ins */
   siblingHint?(addonId: string, name: string): string
   /** Der Abschnitt, der beim Öffnen gewählt ist; ohne Angabe der erste */
@@ -95,7 +108,11 @@ interface Section {
   title: string
   hint?: string
   load?: ExtraSection['load']
+  /** Der Abschnitt «Über» dieser Gruppe */
+  about?(): Promise<LinusAbout | null>
 }
+
+const ABOUT = 'about'
 
 interface Row {
   id: string
@@ -273,17 +290,35 @@ function LazyTab({ load, texts }: { load: ExtraSection['load']; texts: SettingsT
 }
 
 const noFrame = () => {}
+const openInWindow = (url: string) => void window.open(url, '_blank', 'noopener')
 
 export function SettingsDialog({
   own,
   siblings,
   onClose,
   texts: givenTexts,
+  aboutTexts: givenAboutTexts,
+  openLink = openInWindow,
   siblingHint,
   initialSection,
   useFrame = noFrame,
 }: SettingsDialogProps) {
   const texts = { ...GERMAN_TEXTS, ...givenTexts }
+  const aboutTexts = { ...GERMAN_ABOUT_TEXTS, ...givenAboutTexts }
+  // Je Gruppe einmal gefragt, solange der Dialog offen ist: Der Wechsel zwischen den Abschnitten
+  // fragt nicht nochmals, und «Über» lädt nicht neu, wenn der Dialog sich neu zeichnet
+  const abouts = useRef(new Map<string, () => Promise<LinusAbout | null>>())
+  const aboutOf = (group: string, ask: () => Promise<LinusAbout | null>) => {
+    const known = abouts.current.get(group)
+    if (known) return known
+    let asked: Promise<LinusAbout | null> | undefined
+    const once = () => {
+      asked ??= ask()
+      return asked
+    }
+    abouts.current.set(group, once)
+    return once
+  }
   const root = useRef<HTMLDivElement>(null)
   useFrame(root)
   const others = siblingsOf(own.id)
@@ -341,15 +376,32 @@ export function SettingsDialog({
       ...(own.hints?.[id] && { hint: own.hints[id] }),
     })),
     ...(own.extras ?? []).map(({ id, title, load }) => ({ id, group: OWN, title, load })),
-    ...groups.flatMap(({ addonId, name, sections: theirs }) =>
-      theirs.map((section) => ({
-        id: siblingSectionId(addonId, section.id),
-        group: addonId,
-        groupName: name,
-        title: section.title,
-        ...(siblingHint && { hint: siblingHint(addonId, name) }),
-      })),
-    ),
+    ...(own.about
+      ? [{ id: ABOUT, group: OWN, title: aboutTexts.section, about: aboutOf(OWN, own.about) }]
+      : []),
+    ...groups.flatMap(({ addonId, name, sections: theirs }) => {
+      const ask = siblings.about?.bind(siblings)
+      return [
+        ...theirs.map((section) => ({
+          id: siblingSectionId(addonId, section.id),
+          group: addonId,
+          groupName: name,
+          title: section.title,
+          ...(siblingHint && { hint: siblingHint(addonId, name) }),
+        })),
+        ...(ask
+          ? [
+              {
+                id: siblingSectionId(addonId, ABOUT),
+                group: addonId,
+                groupName: name,
+                title: aboutTexts.section,
+                about: aboutOf(addonId, () => ask(addonId)),
+              },
+            ]
+          : []),
+      ]
+    }),
   ]
   const rows: Row[] = [
     ...own.sections.flatMap((section) =>
@@ -543,6 +595,13 @@ export function SettingsDialog({
                 rowView={rowView}
                 onOpen={reveal}
               />
+            ) : section?.about ? (
+              <AboutSection
+                key={section.id}
+                load={section.about}
+                texts={aboutTexts}
+                openLink={openLink}
+              />
             ) : section?.load ? (
               <LazyTab key={section.id} load={section.load} texts={texts} />
             ) : section ? (
@@ -577,7 +636,9 @@ function Found({ rows, sections, query, texts, rowView, onOpen }: FoundProps) {
   ])
   // Die Abschnitte in der Reihenfolge ihres besten Treffers
   const hit = [...new Set(found.map((row) => row.section))]
-  const whole = sections.filter((section) => section.load && rankQuery([section.title], query) > 0)
+  const whole = sections.filter(
+    (section) => (section.load || section.about) && rankQuery([section.title], query) > 0,
+  )
   if (found.length === 0 && whole.length === 0) return <p class="hint">{texts.searchNone}</p>
   return (
     <SearchContext.Provider value={query}>
@@ -592,7 +653,7 @@ function Found({ rows, sections, query, texts, rowView, onOpen }: FoundProps) {
       {whole.map((section) => (
         <div key={section.id} class="row whole">
           <span>
-            <Marked text={section.title} />
+            <Marked text={headingOf(section)} />
           </span>
           <button
             type="button"

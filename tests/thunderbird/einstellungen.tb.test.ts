@@ -26,11 +26,17 @@ const openSettings = async () => {
 /** Wählt links den Abschnitt mit diesem Namen */
 const openTab = (label: string) =>
   client.page(
-    `const tab = [...content.document.querySelectorAll('${DIALOG} [role="tab"]')]
+    `const tab = [...content.document.querySelectorAll('${DIALOG} .setn [role="tab"]')]
       .find((entry) => entry.textContent === ${JSON.stringify(label)});
     if (!tab) throw new Error('Kein Abschnitt: ' + ${JSON.stringify(label)});
     tab.click();`,
   )
+/** Öffnet links «Über» und darin eine der drei Laschen */
+const openAbout = async (inner: 'changelog' | 'libraries' | 'about') => {
+  await openTab('Über')
+  await client.waitForElements(`${DIALOG} #about-tab-${inner}`)
+  await client.click(`${DIALOG} #about-tab-${inner}`)
+}
 const closed = () =>
   client.waitFor('Dialog geschlossen', async () => (await client.texts(DIALOG)).length === 0)
 
@@ -50,14 +56,12 @@ describe('Einstellungen im echten Thunderbird', () => {
     await openSettings()
 
     expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender'])
-    expect(await client.texts(`${DIALOG} [role="tab"]`)).toEqual([
+    expect(await client.texts(`${DIALOG} .setn [role="tab"]`)).toEqual([
       'Allgemein',
       'Ansichten',
       'Neue Einträge',
       'Zeit finden',
       'Aus der Mail',
-      'Change-Log',
-      '3rd-Party Libraries',
       'Über',
     ])
     expect(await chosen('startView')).toBe('Woche')
@@ -122,9 +126,14 @@ describe('Einstellungen im echten Thunderbird', () => {
 
   it('zeigt im Change-Log die installierte Version und ihre Neuerungen', async () => {
     const { version } = (await client.addon()) ?? { version: '' }
-    await openTab('Change-Log')
+    await openAbout('changelog')
+    expect(await client.texts(`${DIALOG} .abt [role="tab"]`)).toEqual([
+      'Change-Log',
+      '3rd-Party Libraries',
+      'Über',
+    ])
 
-    const titles = await client.waitForElements(`${DIALOG} [role="tabpanel"] .lsx > h3`)
+    const titles = await client.waitForElements(`${DIALOG} .abt .apan > h3`)
     expect(titles).toContain(`Installiert: Version ${version}`)
     const entries = await client.texts(`${DIALOG} [role="tabpanel"] .clog h4`)
     expect(entries[0]).toMatch(new RegExp(`^${version.replaceAll('.', '\\.')} `))
@@ -138,7 +147,7 @@ describe('Einstellungen im echten Thunderbird', () => {
   })
 
   it('listet die verwendeten Pakete', async () => {
-    await openTab('3rd-Party Libraries')
+    await openAbout('libraries')
 
     await client.waitForElements(`${DIALOG} table.libs`, 2)
     const names = await client.texts(`${DIALOG} table.libs tbody th`)
@@ -148,7 +157,7 @@ describe('Einstellungen im echten Thunderbird', () => {
   })
 
   it('zeigt unter «Über» Urhebervermerk und Lizenz, auch im dunklen Schema', async () => {
-    await openTab('Über')
+    await openAbout('about')
 
     const [text] = await client.waitForElements(`${DIALOG} .copyright`)
     expect(text).toContain('Copyright (C) 2026 Li.O.')

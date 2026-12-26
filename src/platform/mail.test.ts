@@ -10,6 +10,7 @@ import {
   replyWithTable,
   requestFind,
   showInTasks,
+  showMailInFolder,
 } from './mail'
 
 const HTML_BODY = '<html><body><p><br></p><blockquote type="cite">Hallo</blockquote></body></html>'
@@ -27,7 +28,10 @@ const api = {
     setComposeDetails: vi.fn(async (..._args: unknown[]) => undefined),
   },
   messageDisplay: { open: vi.fn(async (..._args: unknown[]) => ({})) },
-  calendarData: { hasSender: vi.fn(async () => true) },
+  calendarData: {
+    hasSender: vi.fn(async () => true),
+    showMailInFolder: vi.fn(async (..._args: unknown[]) => true),
+  },
   runtime: { sendMessage: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined) },
 }
 
@@ -59,6 +63,37 @@ describe('«Mail öffnen» (V136, V142)', () => {
     api.messageDisplay.open.mockRejectedValueOnce(new Error('Kein Fenster'))
 
     expect(await openMail('a@example.com')).toEqual({ status: 'failed', reason: 'Kein Fenster' })
+  })
+})
+
+describe('«Mail im Ordner anzeigen»', () => {
+  it('sucht die Mail über ihre Kennung, wo sie heute liegt, und lässt sie dort wählen', async () => {
+    api.messages.query.mockResolvedValueOnce({ messages: [{ id: 7 }, { id: 9 }] })
+
+    expect(await showMailInFolder('a@example.com')).toEqual({ status: 'done' })
+
+    expect(api.messages.query).toHaveBeenCalledExactlyOnceWith({ headerMessageId: 'a@example.com' })
+    // Alle Fundorte: Das Add-in nimmt den ersten, der nicht im Papierkorb liegt
+    expect(api.calendarData.showMailInFolder).toHaveBeenCalledExactlyOnceWith([7, 9])
+    expect(api.messageDisplay.open).not.toHaveBeenCalled()
+  })
+
+  it('meldet «nicht mehr vorhanden», wenn die Mail nirgends liegt oder sich nicht zeigen lässt', async () => {
+    api.messages.query.mockResolvedValueOnce({ messages: [] })
+    expect(await showMailInFolder('a@example.com')).toEqual({ status: 'gone' })
+    expect(api.calendarData.showMailInFolder).not.toHaveBeenCalled()
+
+    api.calendarData.showMailInFolder.mockResolvedValueOnce(false)
+    expect(await showMailInFolder('a@example.com')).toEqual({ status: 'gone' })
+  })
+
+  it('nennt den Grund, wenn es anders scheitert', async () => {
+    api.messages.query.mockRejectedValueOnce(new Error('Kein Fenster'))
+
+    expect(await showMailInFolder('a@example.com')).toEqual({
+      status: 'failed',
+      reason: 'Kein Fenster',
+    })
   })
 })
 

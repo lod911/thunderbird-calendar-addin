@@ -318,11 +318,12 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     )
 
     expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender', 'Linus-Editor'])
-    expect((await client.texts(`${DIALOG} [role="tab"]`)).slice(8)).toEqual([
+    expect((await client.texts(`${DIALOG} .setn [role="tab"]`)).slice(6)).toEqual([
       'Arbeitsweise',
       'Text',
       'Antworten und Senden',
       'Bilder und Sicherung',
+      'Über',
     ])
     await openSection('Antworten und Senden')
     expect(await client.values(field)).toEqual(['errors'])

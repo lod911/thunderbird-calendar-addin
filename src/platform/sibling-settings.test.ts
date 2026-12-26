@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { changeSiblingSetting, loadSiblingSettings } from './sibling-settings'
+import { changeSiblingSetting, loadSiblingAbout, loadSiblingSettings } from './sibling-settings'
 
 const VIEWER = 'mail-viewer-addin@lod911'
 const check = { key: 'fitWidth', kind: 'check', label: 'An die Breite anpassen', value: false }
@@ -56,9 +56,23 @@ describe('Einstellungs-Gespräch: Linus-Kalender fragt ein Geschwister-Add-in', 
     expect(await loadSiblingSettings(VIEWER)).toBeNull()
   })
 
+  it('fragt für «Über» dasselbe Add-in nach seiner Beschreibung', async () => {
+    sendMessage.mockResolvedValue({ name: 'Linus-Mail-Viewer', version: '0.4.0', changelog: [] })
+
+    const about = await loadSiblingAbout(VIEWER)
+    expect(about).toMatchObject({ name: 'Linus-Mail-Viewer', version: '0.4.0', changelog: [] })
+    // Der Viewer sieht nicht selbst nach Neuerem: Die Angabe fehlt
+    expect(about && 'newer' in about).toBe(false)
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(VIEWER, { type: 'about' })
+
+    sendMessage.mockResolvedValue(undefined)
+    expect(await loadSiblingAbout(VIEWER)).toBeNull()
+  })
+
   it('fragt keine fremde Kennung', async () => {
     sendMessage.mockResolvedValue(answer(false))
 
+    expect(await loadSiblingAbout('fremd@example.com')).toBeNull()
     expect(await loadSiblingSettings('fremd@example.com')).toBeNull()
     expect(await changeSiblingSetting('fremd@example.com', 'fitWidth', true)).toBeNull()
     expect(sendMessage).not.toHaveBeenCalled()

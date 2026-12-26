@@ -1,8 +1,8 @@
-// Wie «Mail öffnen», «Antworten» und «Weiterleiten» ausgehen und was dann dasteht (V142).
+// Wie «Mail öffnen», «Mail im Ordner anzeigen», «Antworten» und «Weiterleiten» ausgehen und was dann dasteht (V142).
 import type { Translate } from '../format/format'
 
 /** `compose`: die neue Mail aus «Zeit finden»; `assign`: die Mail, die eine Aufgabe weitergibt */
-export type MailActionKind = 'open' | 'reply' | 'forward' | 'compose' | 'assign'
+export type MailActionKind = 'open' | 'show' | 'reply' | 'forward' | 'compose' | 'assign'
 
 export type MailOutcome =
   | { status: 'done' }
@@ -23,6 +23,7 @@ export const failedBecause = (error: unknown): MailOutcome => ({
 
 const FAILED: Record<MailActionKind, string> = {
   open: 'mailOpenFailed',
+  show: 'mailShowFailed',
   reply: 'mailReplyFailed',
   forward: 'mailForwardFailed',
   compose: 'mailComposeFailed',
@@ -30,6 +31,7 @@ const FAILED: Record<MailActionKind, string> = {
 }
 const NO_SENDER: Record<MailActionKind, string> = {
   open: 'mailNoSenderReply',
+  show: 'mailNoSenderReply',
   reply: 'mailNoSenderReply',
   forward: 'mailNoSenderForward',
   compose: 'mailNoSenderCompose',

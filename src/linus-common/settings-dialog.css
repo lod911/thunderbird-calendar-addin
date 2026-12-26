@@ -328,8 +328,155 @@
   margin-top: 8px;
 }
 
-/* Die eigenen Abschnitte eines Add-ins ohne Felder (Change-Log, Bausteine, Über): Vorgaben, die
-   jede Regel des Add-ins überstimmt */
+/* «Über», einer je Add-in: oben drei Tabs, darunter Change-Log, Pakete oder Vermerk und Lizenz */
+.lsd .setd .tabp .abt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lsd .setd .abt .atabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--lsd-line);
+}
+
+.lsd .setd .abt .atabs [role="tab"] {
+  margin: 0 0 -1px;
+  padding: 5px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lsd .setd .abt .atabs [role="tab"]:hover {
+  background: var(--lsd-hover);
+}
+
+.lsd .setd .abt .atabs [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  border-bottom-color: var(--lsd-accent);
+}
+
+.lsd .setd .abt :focus-visible {
+  outline: 2px solid var(--lsd-accent);
+  outline-offset: 1px;
+}
+
+.lsd .setd .abt .apan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 6px;
+  user-select: text;
+}
+
+.lsd .setd .abt .apan p {
+  margin: 0;
+}
+
+.lsd .setd .abt .apan h3 {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.lsd .setd .abt .apan h4 {
+  font-size: 13px;
+  margin: 6px 0 2px;
+}
+
+.lsd .setd .abt .apan h4 time {
+  margin-left: 6px;
+  color: var(--lsd-muted);
+  font-weight: 400;
+}
+
+.lsd .setd .abt .apan ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.lsd .setd .abt .apan li {
+  margin: 2px 0;
+}
+
+.lsd .setd .abt .apan a {
+  color: var(--lsd-accent);
+}
+
+.lsd .setd .abt .apan .hint {
+  color: var(--lsd-muted);
+  font-size: 12px;
+}
+
+.lsd .setd .abt .apan .upd {
+  padding: 6px 10px 8px;
+  border: 1px solid var(--lsd-accent);
+  border-radius: 8px;
+  background: var(--lsd-accent-soft);
+}
+
+.lsd .setd .abt .apan .upd h3 {
+  margin-top: 0;
+}
+
+.lsd .setd .abt .apan .libs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.lsd .setd .abt .apan .libs :is(th, td) {
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--lsd-line-soft);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.lsd .setd .abt .apan .libs thead th {
+  color: var(--lsd-muted);
+}
+
+.lsd .setd .abt .apan .libs tbody th {
+  font-weight: 600;
+}
+
+.lsd .setd .abt .apan .libs a + a {
+  margin-left: 8px;
+}
+
+.lsd .setd .abt .apan .copyright {
+  line-height: 1.6;
+}
+
+.lsd .setd .abt .apan summary {
+  cursor: pointer;
+}
+
+.lsd .setd .abt .apan .legal {
+  max-height: 220px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  border: 1px solid var(--lsd-line-soft);
+  border-radius: 6px;
+  font:
+    11px / 1.45 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+}
+
+/* Die eigenen Abschnitte eines Add-ins ohne Felder (etwa «Übertragen»): Vorgaben, die jede Regel
+   des Add-ins überstimmt */
 :where(.lsd .setd .lsx) {
   display: flex;
   flex-direction: column;

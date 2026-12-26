@@ -194,6 +194,30 @@ describe('Aufgabe und Termin aus der Mail im echten Thunderbird', () => {
     await client.waitFor('Mail-Tab offen', async () => (await client.messageTabCount()) === 1)
   })
 
+  it('zeigt die Mail in ihrem Ordner, auch nachdem sie verschoben wurde', async () => {
+    await client.moveMail(MAIL.subject, 'Abgelegt')
+    await client.openCalendarTab()
+    await client.waitForElements('.panel [data-act="mail-show"]')
+    const tabsBefore = await client.messageTabCount()
+
+    await client.click('.panel [data-act="mail-show"]')
+
+    await client.waitFor(
+      'Mail in ihrem Ordner gewählt und daneben gezeigt',
+      async () => (await client.selectedMail())?.shown === MAIL.subject,
+    )
+    expect(await client.selectedMail()).toEqual({
+      folder: 'Abgelegt',
+      subject: MAIL.subject,
+      shown: MAIL.subject,
+    })
+    // Kein weiterer Tab mit der Mail: Sie steht in der Liste ihres Ordners
+    expect(await client.messageTabCount()).toBe(tabsBefore)
+
+    await client.moveMail(MAIL.subject, 'Post')
+    await client.openCalendarTab()
+  })
+
   it('öffnet für «Aufgabe» das Fenster im dunklen Farbschema und schliesst es mit «Abbrechen»', async () => {
     await client.setDark(true)
     await client.showMail(MAIL.subject)

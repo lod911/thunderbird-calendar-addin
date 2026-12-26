@@ -224,7 +224,11 @@ describe('Einstellungs-Gespräch: Linus-Kalender zeigt die Einstellungen eines a
     await openGroup()
 
     expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender', 'Test-Viewer'])
-    expect((await client.texts(`${DIALOG} [role="tab"]`)).slice(8)).toEqual(['Ansicht'])
+    // Jede Gruppe endet mit «Über», auch die eines Add-ins, das die Frage noch nicht kennt
+    expect((await client.texts(`${DIALOG} .setn [role="tab"]`)).slice(6)).toEqual([
+      'Ansicht',
+      'Über',
+    ])
     expect(await client.texts(`${DIALOG} [role="tabpanel"] .row .rl`)).toEqual([
       'Vergrösserung beim Öffnen',
       'Farbe der Fundstellen',

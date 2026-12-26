@@ -98,13 +98,20 @@ describe('Einstellungs-Gespräch: was ein Geschwister-Add-in über seine Einstel
     ).toEqual([{ ...check, disabled: true, hint: 'Gesperrt in dieser Version.' }, select, color])
   })
 
-  it('ist ohne Antwort oder ohne Abschnitte «nicht vorhanden»', () => {
+  it('ist ohne Antwort oder ohne Liste von Abschnitten «nicht vorhanden»', () => {
     expect(parseSiblingSettings(MAIL, null)).toBeNull()
     expect(parseSiblingSettings(MAIL, undefined)).toBeNull()
     expect(parseSiblingSettings(MAIL, 'ja')).toBeNull()
     expect(parseSiblingSettings(MAIL, { version: '2.2.2' })).toBeNull()
     expect(parseSiblingSettings(MAIL, { sections: 'viele' })).toBeNull()
-    expect(parseSiblingSettings(MAIL, { sections: [] })).toBeNull()
+  })
+
+  it('ist auch ohne Einstellungen da: Seine Gruppe zeigt dann nur «Über»', () => {
+    expect(parseSiblingSettings(MAIL, { sections: [] })).toEqual({
+      addonId: MAIL,
+      name: 'Linus-Editor',
+      sections: [],
+    })
   })
 
   it('lässt weg, was es nicht zeichnen kann', () => {

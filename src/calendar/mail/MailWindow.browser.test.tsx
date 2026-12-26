@@ -160,6 +160,7 @@ describe('Aufgabe und Termin aus der Mail (V39, V135)', () => {
     expect(app.text('.panel .exc [data-note="attachments"]')).toBe('Plan.pdf bleibt in der Mail')
     expect(app.$$('.panel .exc button').map((button) => button.textContent)).toEqual([
       'Mail öffnen',
+      'Mail im Ordner anzeigen',
       'Auszug entfernen',
     ])
   })
@@ -206,6 +207,30 @@ describe('Aufgabe und Termin aus der Mail (V39, V135)', () => {
 
     expect(app.mail.opened).toEqual(['offerte-17@example.com'])
     expect(app.$('.panel [data-note="mail-gone"]')).toBeNull()
+  })
+
+  it('hat rechts neben «Mail öffnen» den Knopf «Mail im Ordner anzeigen»', async () => {
+    app = await fromMail('task')
+    const [open, show] = ['mail-open', 'mail-show'].map((name) =>
+      element(`.panel [data-act="${name}"]`),
+    )
+    expect(show?.textContent?.trim()).toBe('Mail im Ordner anzeigen')
+    expect(open?.nextElementSibling).toBe(show)
+
+    await act('mail-show')
+
+    expect(app.mail.shown).toEqual(['offerte-17@example.com'])
+    expect(app.mail.opened).toEqual([])
+    expect(app.$('.panel [data-note="mail-gone"]')).toBeNull()
+  })
+
+  it('sagt auch dort «Mail nicht mehr vorhanden», wenn sie nirgends mehr liegt', async () => {
+    app = await fromMail('task')
+    app.mail.isGone = true
+
+    await act('mail-show')
+
+    expect(app.text('.panel [data-note="mail-gone"]')).toBe('Mail nicht mehr vorhanden')
   })
 
   it('sagt «Mail nicht mehr vorhanden», wenn sie nirgends mehr liegt', async () => {
@@ -684,7 +709,7 @@ describe('Ein Eintrag mit Mail im Kalender-Tab', () => {
     })
   })
 
-  it('zeigt bei einem Eintrag mit blossem Verweis nur «Mail öffnen»', async () => {
+  it('zeigt bei einem Eintrag mit blossem Verweis nur die zwei Knöpfe zur Mail', async () => {
     app = await renderApp({
       items: [offer({ mail: { messageId: 'offerte-17@example.com', excerpt: null } })],
     })
@@ -696,6 +721,7 @@ describe('Ein Eintrag mit Mail im Kalender-Tab', () => {
     )
     expect(app.$$('.panel [data-part="mail-link"] button').map((b) => b.textContent)).toEqual([
       'Mail öffnen',
+      'Mail im Ordner anzeigen',
     ])
   })
 

@@ -1,6 +1,9 @@
 import type { ItemType } from '../core/calendar/types'
 import { noticeQuery } from '../core/mail/request'
 import { NOT_TAKEN_OVER } from '../core/takeover/state'
+import { answerAbout } from '../linus-common/about'
+import { LINUS_CALENDAR_ID } from '../linus-common/addons'
+import { describeAbout } from '../platform/about'
 import {
   answerInvitation,
   applyInvitation,
@@ -31,6 +34,7 @@ import {
   rememberTakeover,
   takeOver,
 } from '../platform/old-calendar'
+import { loadPublishedChangelog } from '../platform/published-changelog'
 import { storedReminderFailures, storeReminderFailures } from '../platform/reminder-work'
 import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange, saveSettings } from '../platform/storage'
@@ -372,10 +376,20 @@ const showBridge: ShowBridgeApi = {
     openInCalendar({ calendarId, id, recurrenceId }, startMs),
   showInTasks,
 }
+// Was die anderen Linus-Add-ins unter «Über» in der Gruppe von Linus-Kalender zeigen
+const describeSelf = () =>
+  describeAbout({
+    name: getMessage('extensionName'),
+    version: getAddonVersion(),
+    licenseNote: getMessage('aboutLicenseText'),
+    libraryNote: getMessage('librariesEditor'),
+    loadPublished: loadPublishedChangelog,
+  })
 messenger.runtime.onMessageExternal.addListener(
   (message: unknown, sender) =>
     answerLinusMail(mailBridge, message, sender.id) ??
     answerSettings(message, sender.id) ??
+    answerAbout(LINUS_CALENDAR_ID, describeSelf, message, sender.id) ??
     answerCommands(commandBridge, message, sender.id) ??
     answerShowItem(showBridge, message, sender.id),
 )

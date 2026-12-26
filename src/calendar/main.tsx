@@ -34,6 +34,7 @@ import {
   requestTabCommand,
   resizeWindow,
   showInCalendar,
+  showMailInFolder,
 } from '../platform/mail'
 import { runMailAction } from '../platform/mail-action'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
@@ -47,7 +48,11 @@ import {
 } from '../platform/reminder-work'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import { loadSiblingCommands, runSiblingCommand } from '../platform/sibling-commands'
-import { changeSiblingSetting, loadSiblingSettings } from '../platform/sibling-settings'
+import {
+  changeSiblingSetting,
+  loadSiblingAbout,
+  loadSiblingSettings,
+} from '../platform/sibling-settings'
 import {
   loadRecents,
   loadSettings,
@@ -116,6 +121,7 @@ if (root) {
   }
   const mail: MailServices = {
     open: openMail,
+    show: showMailInFolder,
     reply: replyToMail,
     forward: forwardMail,
     composeTable,
@@ -126,6 +132,7 @@ if (root) {
   const siblings: SiblingServices = {
     settings: loadSiblingSettings,
     setSetting: changeSiblingSetting,
+    about: loadSiblingAbout,
     commands: loadSiblingCommands,
     runCommand: runSiblingCommand,
   }

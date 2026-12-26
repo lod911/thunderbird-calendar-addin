@@ -1,7 +1,8 @@
 // Der gemeinsame Dialog «Einstellungen», für sich allein: ohne die Stile und Dienste eines Add-ins.
 import { render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LINUS_CALENDAR_ID, LINUS_MAIL_ID, LINUS_SEARCH_ID } from './addons'
+import type { LinusAbout } from './about'
+import { LINUS_CALENDAR_ID, LINUS_MAIL_ID, LINUS_SEARCH_ID, LINUS_VIEWER_ID } from './addons'
 import {
   CLOSED_GROUPS_KEY,
   type OwnSettings,
@@ -100,6 +101,7 @@ interface Shown {
 async function show(
   answers: SiblingSettings[] = [mail(), search()],
   own: Partial<OwnSettings> = {},
+  more: { about?: SiblingAccess['about']; openLink?(url: string): void } = {},
 ): Promise<Shown> {
   const changed: Shown['changed'] = []
   const set = vi.fn(async (addonId: string) => answers.find((each) => each.addonId === addonId))
@@ -107,6 +109,7 @@ async function show(
   const siblings: SiblingAccess = {
     settings: async (addonId) => answers.find((each) => each.addonId === addonId) ?? null,
     setSetting: set as unknown as SiblingAccess['setSetting'],
+    ...(more.about && { about: more.about }),
   }
   render(
     <SettingsDialog
@@ -119,6 +122,7 @@ async function show(
       }}
       siblings={siblings}
       siblingHint={(_, name) => `Gehört zu ${name}.`}
+      {...(more.openLink && { openLink: more.openLink })}
       onClose={onClose}
     />,
     host,
@@ -374,6 +378,218 @@ describe('Gleich in jedem Add-in', () => {
       })
       await settled()
       expect(getComputedStyle($('.mine') as Element).marginLeft).toBe('37px')
+    } finally {
+      style.remove()
+    }
+  })
+})
+
+const aboutOf = (name: string, over: Partial<LinusAbout> = {}): LinusAbout => ({
+  name,
+  version: '1.2.0',
+  copyright: 'Copyright (C) 2026 Li.O.',
+  repository: 'https://github.com/lod911/beispiel',
+  licenseNote: `${name} ist freie Software.`,
+  notice: `NOTICE von ${name}`,
+  license: 'LICENSE-Text',
+  changelog: [
+    { version: '1.2.0', date: '2026-12-20', changes: ['Neu: Zweites'] },
+    { version: '1.0.0', date: '2026-12-01', changes: ['Erstes'] },
+  ],
+  newer: [],
+  libraries: {
+    bundled: [
+      {
+        name: 'preact',
+        version: '11.3.0',
+        license: 'MIT',
+        npmUrl: 'https://www.npmjs.com/package/preact',
+        sourceUrl: 'https://github.com/preactjs/preact',
+      },
+    ],
+    tools: [
+      {
+        name: 'vite',
+        version: '8.0.0',
+        license: 'MIT',
+        npmUrl: 'https://www.npmjs.com/package/vite',
+        sourceUrl: null,
+      },
+    ],
+    note: 'Dazu kommt der Editor.',
+  },
+  ...over,
+})
+
+describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Libraries und Über', () => {
+  const viewer = (): SiblingSettings => ({
+    addonId: LINUS_VIEWER_ID,
+    name: 'Linus-Mail-Viewer',
+    sections: [],
+  })
+  const names: Record<string, string> = {
+    [LINUS_MAIL_ID]: 'Linus-Editor',
+    [LINUS_VIEWER_ID]: 'Linus-Mail-Viewer',
+  }
+  const asked = vi.fn(async (addonId: string) => aboutOf(names[addonId] ?? addonId))
+  const sideTabs = () => $$('.setn [role="tab"]').map((tab) => tab.textContent)
+  const innerTabs = () => $$('.abt [role="tab"]').map((tab) => tab.textContent)
+  const panel = () => $('.abt [role="tabpanel"]')?.textContent ?? ''
+  const openAbout = async (id = 'about') => {
+    $(`#settings-tab-${id}`)?.click()
+    await settled()
+  }
+  const openInner = async (name: string) => {
+    $(`.abt [role="tab"][data-about="${name}"]`)?.click()
+    await settled()
+  }
+  const withAbout = (over: Partial<LinusAbout> = {}, openLink?: (url: string) => void) =>
+    show(
+      [mail(), viewer()],
+      { about: async () => aboutOf('Linus-Kalender', over) },
+      { about: asked, ...(openLink && { openLink }) },
+    )
+
+  beforeEach(() => asked.mockClear())
+
+  it('steht als letzter Eintrag in jeder Gruppe, auch bei einem Add-in ohne Einstellungen', async () => {
+    await withAbout()
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Mail-Viewer'])
+    expect(sideTabs()).toEqual(['Allgemein', 'Ansichten', 'Über', 'Text', 'Über', 'Über'])
+  })
+
+  it('fehlt, wo das Add-in keine Angaben dazu macht', async () => {
+    await show([mail()])
+    expect(sideTabs()).toEqual(['Allgemein', 'Ansichten', 'Text'])
+  })
+
+  it('zeigt drei Tabs und zuerst den Change-Log bis zur installierten Version', async () => {
+    await withAbout()
+    await openAbout()
+    expect(innerTabs()).toEqual(['Change-Log', '3rd-Party Libraries', 'Über'])
+    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('Change-Log')
+    expect(panel()).toContain('Installiert: Version 1.2.0')
+    expect($$('.abt .clog h4').map((heading) => heading.textContent)).toEqual([
+      '1.2.0 20.12.2026',
+      '1.0.0 01.12.2026',
+    ])
+    expect(panel()).toContain('Neu: Zweites')
+    expect(panel()).toContain('Du hast die neueste Version.')
+  })
+
+  it('meldet eine neuere Version mit dem, was dazukommt', async () => {
+    await withAbout({
+      newer: [{ version: '1.3.0', date: '2026-12-26', changes: ['Neu: Drittes'] }],
+    })
+    await openAbout()
+    expect($('.abt .upd h3')?.textContent).toBe('Version 1.3.0 steht bereit')
+    expect($('.abt .upd')?.textContent).toContain('Neu: Drittes')
+  })
+
+  it('sagt, wenn sich nicht prüfen liess, ob es Neueres gibt', async () => {
+    await withAbout({ newer: null })
+    await openAbout()
+    expect(panel()).toContain('liess sich nicht feststellen')
+    expect(panel()).toContain('Neu: Zweites')
+  })
+
+  it('schweigt zu Neuerem bei einem Add-in, das nicht selbst nachsieht', async () => {
+    await withAbout({ newer: undefined })
+    await openAbout()
+    expect($('.abt [role="status"]')).toBeNull()
+    expect(panel()).toContain('Neu: Zweites')
+  })
+
+  it('listet die Pakete; ihre Links gehen im Browser auf', async () => {
+    const openLink = vi.fn()
+    await withAbout({}, openLink)
+    await openAbout()
+    await openInner('libraries')
+    expect($$('.abt .libs tbody th').map((cell) => cell.textContent)).toEqual(['preact', 'vite'])
+    expect(panel()).toContain('Dazu kommt der Editor.')
+    const links = $$('.abt .libs a')
+    expect(links.map((link) => link.textContent)).toEqual(['npm', 'Quellcode', 'npm'])
+    links[1]?.click()
+    expect(openLink).toHaveBeenCalledWith('https://github.com/preactjs/preact')
+  })
+
+  it('nennt unter «Über» Name, Version, Vermerk und Lizenz', async () => {
+    await withAbout()
+    await openAbout()
+    await openInner('about')
+    expect($('.abt [role="tabpanel"] h3')?.textContent).toBe('Linus-Kalender')
+    expect(panel()).toContain('Version 1.2.0')
+    expect(panel()).toContain('Copyright (C) 2026 Li.O.')
+    expect(panel()).toContain('Linus-Kalender ist freie Software.')
+    expect($$('.abt details pre').map((text) => text.textContent)).toEqual([
+      'NOTICE von Linus-Kalender',
+      'LICENSE-Text',
+    ])
+    expect(getComputedStyle($('.abt .ver') as Element).userSelect).not.toBe('none')
+  })
+
+  it('wechselt die Tabs auch mit den Pfeiltasten', async () => {
+    await withAbout()
+    await openAbout()
+    $('.abt [role="tablist"]')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await settled()
+    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('3rd-Party Libraries')
+    expect(document.activeElement?.textContent).toBe('3rd-Party Libraries')
+  })
+
+  it('fragt für die Gruppe eines anderen Add-ins dieses Add-in', async () => {
+    await withAbout()
+    expect(asked).not.toHaveBeenCalled()
+    await openAbout('viewer-about')
+    expect(asked).toHaveBeenCalledWith(LINUS_VIEWER_ID)
+    await openInner('about')
+    expect($('.abt [role="tabpanel"] h3')?.textContent).toBe('Linus-Mail-Viewer')
+  })
+
+  it('sagt es, wenn ein Add-in sich noch nicht beschreibt', async () => {
+    await show([mail()], {}, { about: async () => null })
+    await openAbout('editor-about')
+    expect($('#settings-panel')?.textContent).toContain('erst ab einer neueren Version')
+  })
+
+  it('findet «Über» jedes Add-ins über die Suche', async () => {
+    await withAbout()
+    const field = $<HTMLInputElement>('input[type="search"]')
+    if (!field) throw new Error('Suchfeld fehlt')
+    field.value = 'über'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await settled()
+    expect($$('.row.whole > span').map((name) => name.textContent)).toEqual([
+      'Über',
+      'Linus-Editor · Über',
+      'Linus-Mail-Viewer · Über',
+    ])
+    $('[data-open="viewer-about"]')?.click()
+    await settled()
+    expect($('.setn [role="tab"][aria-selected="true"]')?.id).toBe('settings-tab-viewer-about')
+  })
+
+  it('sieht mit den Regeln eines Add-ins genau so aus wie ohne', async () => {
+    const measure = async () => {
+      await withAbout()
+      await openAbout()
+      const box = (selector: string) => {
+        const rect = ($(selector) as Element).getBoundingClientRect()
+        return [Math.round(rect.width), Math.round(rect.height)]
+      }
+      const result = [box('.abt [role="tab"]'), box('.abt .clog'), box('.abt .clog h4')]
+      render(null, host)
+      return result
+    }
+    const plain = await measure()
+    const style = document.createElement('style')
+    style.textContent =
+      'button { padding: 20px; font-size: 30px; } h4 { margin: 40px; } ul { padding: 50px; }'
+    document.head.append(style)
+    try {
+      expect(await measure()).toEqual(plain)
     } finally {
       style.remove()
     }
