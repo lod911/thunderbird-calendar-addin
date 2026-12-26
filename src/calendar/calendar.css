@@ -2843,7 +2843,7 @@ button.gap:focus-visible {
   font-weight: 700;
 }
 
-/* Auswahl mit Hinweis darunter (Einstellungen von Linus-Mail, K8.8) */
+/* Auswahl oder Farbe mit Hinweis darunter (Einstellungen der anderen Linus-Add-ins, K8.8) */
 .setd .row.wrap {
   flex-wrap: wrap;
 }
@@ -2877,6 +2877,17 @@ button.gap:focus-visible {
   border-radius: 6px;
   background: var(--surface);
   cursor: pointer;
+}
+
+/* Farbe eines anderen Linus-Add-ins ohne eigene Wahl: Welche dann gilt, weiss nur das Add-in */
+.setd input[type="color"].unset {
+  opacity: 0.35;
+}
+
+.setd input[type="color"]:disabled,
+.setd select:disabled,
+.setd input[type="checkbox"]:disabled {
+  cursor: not-allowed;
 }
 
 /* In einem schmalen Fenster stehen die Abschnitte über dem Inhalt */

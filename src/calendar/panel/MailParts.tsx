@@ -4,7 +4,13 @@ import { useRef, useState } from 'preact/hooks'
 import type { MailLink } from '../../core/calendar/types'
 import { findReason } from '../../core/detect/detect'
 import { formatDateLong, formatMinutes, formatTime } from '../../core/format/format'
-import { atLevel, EXCERPT_LEVELS, type ExcerptLevel, senderName } from '../../core/mail/excerpt'
+import {
+  atLevel,
+  EXCERPT_LEVEL_LABELS,
+  EXCERPT_LEVELS,
+  type ExcerptLevel,
+  senderName,
+} from '../../core/mail/excerpt'
 import { findLabel } from '../../core/mail/mail-draft'
 import { type MailActionKind, mailProblem } from '../../core/mail/outcome'
 import type { Draft, DraftContext } from '../../core/panel/draft'
@@ -209,12 +215,7 @@ interface DialogProps {
   onAnswer(level: ExcerptLevel | null): void
 }
 
-const LEVEL_LABELS: Record<ExcerptLevel, string> = {
-  full: 'excerptLevelFull',
-  headers: 'excerptLevelHeaders',
-  link: 'excerptLevelLink',
-}
-export const excerptLevelLabel = (level: ExcerptLevel): string => t(LEVEL_LABELS[level])
+export const excerptLevelLabel = (level: ExcerptLevel): string => t(EXCERPT_LEVEL_LABELS[level])
 
 /** Beim ersten Eintrag aus einer Mail in einen Kalender auf einem Server (V72) */
 export function ExcerptDialog({ calendarName, onAnswer }: DialogProps) {

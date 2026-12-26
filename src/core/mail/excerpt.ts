@@ -20,6 +20,13 @@ export const EXCERPT_LEVELS = ['full', 'headers', 'link'] as const
 export type ExcerptLevel = (typeof EXCERPT_LEVELS)[number]
 export type ExcerptLevels = Record<string, ExcerptLevel>
 
+/** Unter diesen Schlüsseln stehen die Namen der Stufen in `_locales` */
+export const EXCERPT_LEVEL_LABELS: Record<ExcerptLevel, string> = {
+  full: 'excerptLevelFull',
+  headers: 'excerptLevelHeaders',
+  link: 'excerptLevelLink',
+}
+
 export const MAX_EXCERPT_LENGTH = 10_000
 
 /** So liegen Verweis und Auszug am Eintrag in Thunderbird (`X-LINUS-MAIL-ID`, `-EXCERPT`) */

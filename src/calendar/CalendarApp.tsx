@@ -27,6 +27,7 @@ import {
   type MailWindowServices,
   type PlaceServices,
   type ShowRequest,
+  type SiblingServices,
   t,
   useApp,
   useAreas,
@@ -58,6 +59,7 @@ export interface ShellProps {
   onSettingsChange(settings: Settings): void
   about: AboutServices
   mail: MailServices
+  siblings: SiblingServices
   /** Vorschläge für das Feld «Ort» (K10.4); ohne das schlägt es nichts vor */
   places?: PlaceServices
   now?: () => number
@@ -238,6 +240,7 @@ export function AppShell({
   onSettingsChange,
   about,
   mail,
+  siblings,
   places,
   mailWindow = null,
   now = Date.now,
@@ -253,12 +256,25 @@ export function AppShell({
       now,
       about,
       mail,
+      siblings,
       places: places ?? null,
       mailWindow,
       takeover,
       setUp: setUp ?? null,
     }),
-    [store, settings, onSettingsChange, now, about, mail, places, mailWindow, takeover, setUp],
+    [
+      store,
+      settings,
+      onSettingsChange,
+      now,
+      about,
+      mail,
+      siblings,
+      places,
+      mailWindow,
+      takeover,
+      setUp,
+    ],
   )
   return (
     <AppContext.Provider value={services}>

@@ -29,11 +29,11 @@ import {
   showInCalendar,
 } from '../platform/mail'
 import { runMailAction } from '../platform/mail-action'
-import { changeMailSetting, loadMailSettings } from '../platform/mail-settings'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { localPlaces, onlinePlaces } from '../platform/places'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import { getAddonVersion, openLink } from '../platform/runtime'
+import { changeSiblingSetting, loadSiblingSettings } from '../platform/sibling-settings'
 import {
   loadRecents,
   loadSettings,
@@ -51,6 +51,7 @@ import type {
   MailWindowServices,
   PlaceServices,
   ReminderServices,
+  SiblingServices,
 } from './app-context'
 import { CalendarApp } from './CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from './mail/MailWindow'
@@ -107,8 +108,10 @@ if (root) {
     replyWithTable,
     insertTable: insertTableInEditor,
     assign: assignByMail,
-    settings: loadMailSettings,
-    setSetting: changeMailSetting,
+  }
+  const siblings: SiblingServices = {
+    settings: loadSiblingSettings,
+    setSetting: changeSiblingSetting,
   }
   // Die Orte ohne Netz gelten ein paar Minuten; so liest nicht jedes Öffnen des Felds alles neu
   let knownPlaces: { atMs: number; list: ReturnType<typeof localPlaces> } | null = null
@@ -128,6 +131,7 @@ if (root) {
     onSettingsChange: change,
     about,
     mail,
+    siblings,
     places,
     takeover,
   })

@@ -7,6 +7,7 @@ import type {
   ReminderServices,
   ShowArea,
   ShowRequest,
+  SiblingServices,
 } from '../../src/calendar/app-context'
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from '../../src/calendar/mail/MailWindow'
@@ -25,7 +26,11 @@ import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outc
 import type { NoticeRequest } from '../../src/core/mail/request'
 import type { Place } from '../../src/core/places/places'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
-import type { MailSettingSection } from '../../src/core/settings/mail-settings'
+import {
+  LINUS_MAIL_ID,
+  parseSiblingSettings,
+  type SettingSection,
+} from '../../src/core/settings/conversation'
 import { DEFAULT_SETTINGS, type Settings } from '../../src/core/settings/settings'
 import { CalendarStore } from '../../src/core/store/calendar-store'
 import type { TakeoverState } from '../../src/core/takeover/state'
@@ -47,6 +52,8 @@ export interface RenderedApp {
   mail: FakeMail
   win: FakeMailWindow
   reminders: FakeReminders
+  /** Was im Dialog «Einstellungen» bei einem anderen Linus-Add-in geändert worden wäre */
+  siblingChanges: [addonId: string, key: string, value: string | boolean][]
   /** Was das Feld «Ort» im Netz gefragt hat (K10.4) */
   placeQueries: string[]
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
@@ -101,8 +108,13 @@ export interface AppOptions {
   setUpError?: string
   /** So viele Kalender gleicht Thunderbird bei «Mit Server synchronisieren» ab */
   refreshed?: number
-  /** Linus-Mail ist installiert und beschreibt diese Einstellungen (K8.8) */
-  mailSettings?: MailSettingSection[]
+  /** Linus-Mail ist installiert und beschreibt diese Einstellungen, noch ohne seinen Namen (K8.8) */
+  mailSettings?: SettingSection[]
+  /**
+   * Was die anderen Linus-Add-ins auf die Frage nach ihren Einstellungen antworten, je Kennung und
+   * ungeprüft. Ein Fehler: nicht installiert. Eine Funktion: Sie liefert die Antwort, wann sie will.
+   */
+  siblings?: Record<string, unknown>
   /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
   places?: { local?: Place[]; online?: Place[] | Error }
 }
@@ -134,9 +146,16 @@ export interface FakeMail extends MailServices {
   isGone: boolean
   /** So geht jeder Aufruf aus; `null`: Es geht, ausser die Mail ist weg */
   outcome: MailOutcome | null
-  /** Was im Dialog «Einstellungen» an Linus-Mail geändert worden wäre */
-  settingChanges: [key: string, value: string | boolean][]
 }
+
+/** Die Antworten als eigene Kopie; Fehler und Funktionen bleiben, was sie sind */
+const structuredCloneAnswers = (answers: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(answers).map(([addonId, answer]) => [
+      addonId,
+      answer instanceof Error || typeof answer === 'function' ? answer : structuredClone(answer),
+    ]),
+  )
 
 /** Attrappe des kleinen Fensters bei der Mail */
 export interface FakeMailWindow extends MailWindowServices {
@@ -183,6 +202,7 @@ export async function renderApp({
   setUpError,
   refreshed = 1,
   mailSettings,
+  siblings: siblingsSaid = {},
   places: placeAnswers = {},
 }: AppOptions = {}): Promise<RenderedApp> {
   const placeQueries: string[] = []
@@ -194,7 +214,11 @@ export async function renderApp({
       return placeAnswers.online ?? []
     },
   }
-  let mailSections: MailSettingSection[] | null = mailSettings ?? null
+  // Eigene Kopie: Eine Änderung im einen Test gilt nicht im nächsten
+  const siblingAnswers: Record<string, unknown> = structuredCloneAnswers({
+    ...(mailSettings && { [LINUS_MAIL_ID]: { sections: mailSettings } }),
+    ...siblingsSaid,
+  })
   const setUps: SetupCommand[] = []
   const setUp = async (command: SetupCommand) => {
     setUps.push(command)
@@ -264,16 +288,27 @@ export async function renderApp({
       if (outcome.status === 'done') mail.assigned.push({ id: task.id, ...request })
       return outcome
     },
-    settingChanges: [],
-    settings: async () => mailSections,
-    setSetting: async (key, value) => {
-      mail.settingChanges.push([key, value])
-      mailSections =
-        mailSections?.map((section) => ({
-          ...section,
-          fields: section.fields.map((field) => (field.key === key ? { ...field, value } : field)),
-        })) ?? null
-      return mailSections
+  }
+  // Was die Geschwister-Add-ins antworten, geht durch dieselbe Prüfung wie im Add-in
+  const said = async (addonId: string): Promise<unknown> => {
+    const answer = siblingAnswers[addonId]
+    if (answer instanceof Error) throw answer
+    return typeof answer === 'function' ? answer() : answer
+  }
+  const siblingChanges: RenderedApp['siblingChanges'] = []
+  const siblings: SiblingServices = {
+    settings: async (addonId) => parseSiblingSettings(addonId, await said(addonId)),
+    setSetting: async (addonId, key, value) => {
+      siblingChanges.push([addonId, key, value])
+      const answer = await said(addonId)
+      // Wie das echte Add-in: Es merkt sich den Wert und beschreibt den Stand danach
+      type Described = { sections?: { fields?: { key?: unknown; value?: unknown }[] }[] } | null
+      for (const section of (answer as Described)?.sections ?? []) {
+        for (const field of section?.fields ?? []) {
+          if (field?.key === key) field.value = value
+        }
+      }
+      return parseSiblingSettings(addonId, answer)
     },
   }
   function mailOutcome(): MailOutcome {
@@ -341,6 +376,7 @@ export async function renderApp({
       now,
       about,
       mail,
+      siblings,
       places,
       takeover: takeoverState,
       ...(canSetUp && { setUp }),
@@ -406,6 +442,7 @@ export async function renderApp({
     mail,
     win,
     reminders,
+    siblingChanges,
     placeQueries,
     setUps,
     taskView: () => taskView,

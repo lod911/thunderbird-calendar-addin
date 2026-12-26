@@ -27,7 +27,7 @@ export type SectionId = 'general' | 'views' | 'newItems' | 'findTime' | 'mail'
 
 export interface SettingsRow {
   id: string
-  /** Ein eigener Abschnitt (`SectionId`) oder einer von Linus-Mail */
+  /** Ein eigener Abschnitt (`SectionId`) oder einer eines anderen Linus-Add-ins */
   section: string
   title: string
   /** Weitere Wörter, unter denen die Suche die Zeile findet */
@@ -244,6 +244,7 @@ function ShowOldRow() {
       <label class="chk">
         <input
           type="checkbox"
+          data-k="showOld"
           checked={settings.showOld || isLocked}
           disabled={isLocked}
           aria-describedby={isLocked ? 'show-old-locked' : 'show-old-hint'}

@@ -2,8 +2,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { calendar } from '../../../tests/support/items'
-import { type AppOptions, type RenderedApp, renderApp } from '../../../tests/support/render-app'
-import type { MailSettingSection } from '../../core/settings/mail-settings'
+import {
+  type AppOptions,
+  NOW,
+  type RenderedApp,
+  renderApp,
+} from '../../../tests/support/render-app'
+import type { SettingSection } from '../../core/settings/conversation'
+import { describeSettings } from '../../core/settings/describe'
+import { DEFAULT_SETTINGS } from '../../core/settings/settings'
+import { t } from '../app-context'
 
 let app: RenderedApp
 
@@ -695,8 +703,12 @@ describe('Dialog in einem niedrigen Fenster (V198)', () => {
   })
 })
 
+const MAIL_ID = 'mail-addin@lod911'
+const VIEWER_ID = 'mail-viewer-addin@lod911'
+const SEARCH_ID = 'search-addin@lod911'
+
 describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
-  const MAIL: MailSettingSection[] = [
+  const MAIL: SettingSection[] = [
     {
       id: 'work',
       title: 'Arbeitsweise',
@@ -789,7 +801,7 @@ describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
     select.dispatchEvent(new Event('change', { bubbles: true }))
     await app.settled()
 
-    expect(app.mail.settingChanges).toEqual([['workMode', 'sideBySide']])
+    expect(app.siblingChanges).toEqual([[MAIL_ID, 'workMode', 'sideBySide']])
     expect(mailField<HTMLSelectElement>('workMode')?.value).toBe('sideBySide')
     // Das Feld bleibt dasselbe: Der Fokus geht nicht verloren
     expect(document.activeElement).toBe(select)
@@ -801,7 +813,7 @@ describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
     mailField<HTMLInputElement>('hideOriginalButtons')?.click()
     await app.settled()
 
-    expect(app.mail.settingChanges).toEqual([['hideOriginalButtons', true]])
+    expect(app.siblingChanges).toEqual([[MAIL_ID, 'hideOriginalButtons', true]])
     expect(mailField<HTMLInputElement>('hideOriginalButtons')?.checked).toBe(true)
   })
 
@@ -830,4 +842,380 @@ describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
     expect(document.activeElement?.textContent).toBe('Arbeitsweise')
     expect(document.activeElement?.getAttribute('aria-selected')).toBe('true')
   })
+})
+
+describe('Einstellungen aller Linus-Add-ins im selben Dialog (K12.3)', () => {
+  const PANEL = `${DIALOG} [role="tabpanel"]`
+  const mailAnswer = () => ({
+    sections: [
+      {
+        id: 'text',
+        title: 'Text',
+        fields: [
+          {
+            key: 'font',
+            kind: 'select',
+            label: 'Schriftart',
+            value: 'Arial',
+            options: [
+              { value: 'Arial', label: 'Arial' },
+              { value: 'Verdana', label: 'Verdana' },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const zoom = {
+    key: 'zoom',
+    kind: 'select',
+    label: 'Vergrösserung beim Öffnen',
+    value: '100',
+    options: [
+      { value: '100', label: '100 %' },
+      { value: 'fit', label: 'Ganze Seite' },
+    ],
+  }
+  const mark = { key: 'mark', kind: 'color', label: 'Farbe der Fundstellen', value: '#ffe08a' }
+  const winmail = { key: 'winmail', kind: 'check', label: 'winmail.dat auspacken', value: true }
+  const LOCKED = 'Gesperrt: In dieser Version immer an.'
+  const viewerAnswer = (name = 'Linus-Mail-Viewer') => ({
+    name,
+    sections: [
+      {
+        id: 'view',
+        title: 'Ansicht',
+        fields: [
+          zoom,
+          mark,
+          { ...mark, key: 'frame', label: 'Farbe des Rahmens', value: '' },
+          { ...winmail, hint: LOCKED, disabled: true },
+          { key: 'tomorrow', kind: 'slider', label: 'Eine Feldart von morgen', value: 3 },
+        ],
+      },
+    ],
+  })
+  // Derselbe Abschnitt und derselbe Schlüssel wie beim Viewer: Jedes Add-in zählt für sich
+  const searchAnswer = () => ({
+    name: 'Linus-Suche',
+    sections: [
+      {
+        id: 'view',
+        title: 'Treffer',
+        fields: [
+          {
+            key: 'zoom',
+            kind: 'select',
+            label: 'Treffer je Seite',
+            value: '20',
+            options: [
+              { value: '20', label: '20' },
+              { value: '50', label: '50' },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const groups = () => app.$$(`${DIALOG} .setn .grp`).map((group) => group.textContent)
+  const tabs = () => app.$$(`${DIALOG} [role="tab"]`).map((tab) => tab.textContent)
+  const from = <T extends HTMLElement>(slug: string, key: string) =>
+    app.$<T>(`${PANEL} [data-from="${slug}"] [data-mk="${key}"]`)
+  const reset = (key: string) =>
+    app.$<HTMLButtonElement>(`${PANEL} [data-from="viewer"] [data-reset="${key}"]`)
+  const hintOf = (field: HTMLElement | null) =>
+    document.getElementById(field?.getAttribute('aria-describedby') ?? '')?.textContent
+  const type = async (text: string) => {
+    const field = app.$<HTMLInputElement>(`${DIALOG} input[type="search"]`)
+    if (!field) throw new Error('Suchfeld fehlt')
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+  }
+  const change = async (field: HTMLInputElement | HTMLSelectElement | null, value: string) => {
+    if (!field) throw new Error('Feld fehlt')
+    field.value = value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    await app.settled()
+  }
+
+  it('zeigt jedes Add-in, das antwortet, als eigene Gruppe in fester Reihenfolge', async () => {
+    await opened({
+      siblings: {
+        [SEARCH_ID]: searchAnswer(),
+        [VIEWER_ID]: viewerAnswer(),
+        [MAIL_ID]: mailAnswer(),
+      },
+    })
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Mail-Viewer', 'Linus-Suche'])
+    expect(tabs().slice(8)).toEqual(['Text', 'Ansicht', 'Treffer'])
+  })
+
+  it('lässt die Gruppe weg, wenn ein Add-in fehlt oder Unbrauchbares sagt, und meldet nichts', async () => {
+    await opened({
+      siblings: {
+        [MAIL_ID]: new Error('Could not establish connection. Receiving end does not exist.'),
+        [VIEWER_ID]: { name: 'Linus-Mail-Viewer', sections: [{ id: 'x', fields: 'keine' }, 7] },
+        [SEARCH_ID]: searchAnswer(),
+      },
+    })
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Suche'])
+    expect(tabs().slice(8)).toEqual(['Treffer'])
+    expect(app.text(DIALOG)).not.toContain('Linus-Mail-Viewer')
+    expect(app.$$('[role="alert"], [role="status"]').map((note) => note.textContent)).toEqual([])
+  })
+
+  it('fragt nur die drei bekannten Add-ins', async () => {
+    await opened({
+      siblings: { 'fremd@example.com': { ...searchAnswer(), name: 'Fremd' } },
+    })
+
+    expect(groups()).toEqual(['Linus-Kalender'])
+  })
+
+  it('ein Add-in, das nicht antwortet, hält die anderen nicht auf', async () => {
+    await opened({
+      siblings: { [MAIL_ID]: () => new Promise(() => {}), [SEARCH_ID]: searchAnswer() },
+    })
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Suche'])
+  })
+
+  it('eine späte Antwort reiht sich an ihrem Platz ein; der gewählte Abschnitt bleibt gewählt', async () => {
+    let arrive: (answer: unknown) => void = () => {}
+    const late = new Promise((resolve) => {
+      arrive = resolve
+    })
+    await opened({ siblings: { [MAIL_ID]: () => late, [SEARCH_ID]: searchAnswer() } }, 'Treffer')
+
+    arrive(mailAnswer())
+    await app.settled()
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Suche'])
+    expect(app.text(`${DIALOG} [role="tab"][aria-selected="true"]`)).toBe('Treffer')
+    expect(from('search', 'zoom')).not.toBeNull()
+  })
+
+  it('nennt die Gruppe so, wie das Add-in sich selbst nennt', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer('Linus-Betrachter') } }, 'Ansicht')
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Betrachter'])
+    expect(app.text(`${PANEL} .hint`)).toBe(
+      'Diese Einstellungen gehören zum Add-in Linus-Betrachter und gelten sofort.',
+    )
+  })
+
+  it('zeichnet Auswahl, Farbe und Haken; eine Feldart, die es nicht kennt, fällt weg', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer() } }, 'Ansicht')
+
+    expect(app.$$(`${PANEL} .row .rl`).map((row) => row.textContent)).toEqual([
+      'Vergrösserung beim Öffnen',
+      'Farbe der Fundstellen',
+      'Farbe des Rahmens',
+      'winmail.dat auspacken',
+    ])
+    expect(from<HTMLSelectElement>('viewer', 'zoom')?.selectedOptions[0]?.textContent).toBe('100 %')
+    expect(from<HTMLInputElement>('viewer', 'mark')?.type).toBe('color')
+    expect(from<HTMLInputElement>('viewer', 'winmail')?.type).toBe('checkbox')
+  })
+
+  it('Farbe: zeigt den Wert, ändert ihn beim Add-in und stellt mit «Wie vorgegeben» die Vorgabe her', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer() } }, 'Ansicht')
+    const color = () => from<HTMLInputElement>('viewer', 'mark')
+    expect(color()?.value).toBe('#ffe08a')
+    expect(reset('mark')?.textContent).toBe('Wie vorgegeben')
+    expect(reset('mark')?.disabled).toBe(false)
+
+    await change(color(), '#112233')
+
+    expect(app.siblingChanges).toEqual([[VIEWER_ID, 'mark', '#112233']])
+    expect(color()?.value).toBe('#112233')
+
+    reset('mark')?.click()
+    await app.settled()
+
+    expect(app.siblingChanges.at(-1)).toEqual([VIEWER_ID, 'mark', ''])
+    expect(reset('mark')?.disabled).toBe(true)
+    expect(color()?.classList.contains('unset')).toBe(true)
+  })
+
+  it('Farbe ohne eigene Wahl: nichts zurückzustellen, und das Farbfeld gibt sich als leer zu erkennen', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer() } }, 'Ansicht')
+
+    expect(reset('frame')?.disabled).toBe(true)
+    expect(from('viewer', 'frame')?.classList.contains('unset')).toBe(true)
+    expect(from('viewer', 'mark')?.classList.contains('unset')).toBe(false)
+    expect(from('viewer', 'frame')?.getAttribute('aria-label')).toBeNull()
+    expect(app.$(`${PANEL} label[for="${from('viewer', 'frame')?.id}"]`)?.textContent).toBe(
+      'Farbe des Rahmens',
+    )
+  })
+
+  it('ein gesperrtes Feld lässt sich nicht ändern und sagt, warum', async () => {
+    await opened(
+      {
+        siblings: {
+          [VIEWER_ID]: {
+            sections: [
+              {
+                id: 'view',
+                title: 'Ansicht',
+                fields: [
+                  { ...zoom, disabled: true, hint: LOCKED },
+                  { ...mark, disabled: true, hint: LOCKED },
+                  { ...winmail, disabled: true, hint: LOCKED },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      'Ansicht',
+    )
+    const fields = ['zoom', 'mark', 'winmail'].map((key) =>
+      from<HTMLInputElement | HTMLSelectElement>('viewer', key),
+    )
+
+    expect(fields.map((field) => field?.disabled)).toEqual([true, true, true])
+    expect(fields.map(hintOf)).toEqual([LOCKED, LOCKED, LOCKED])
+    expect(reset('mark')?.disabled).toBe(true)
+    expect(from<HTMLInputElement>('viewer', 'winmail')?.checked).toBe(true)
+    from('viewer', 'winmail')?.click()
+    reset('mark')?.click()
+    await app.settled()
+    expect(app.siblingChanges).toEqual([])
+  })
+
+  it('ein Feld ohne Sperre ist frei, auch neben einem gesperrten', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer() } }, 'Ansicht')
+
+    expect(from<HTMLInputElement>('viewer', 'winmail')?.disabled).toBe(true)
+    expect(from<HTMLSelectElement>('viewer', 'zoom')?.disabled).toBe(false)
+    expect(from<HTMLInputElement>('viewer', 'mark')?.disabled).toBe(false)
+  })
+
+  it('gleiche Schlüssel und Abschnitte zweier Add-ins kommen sich nicht in die Quere', async () => {
+    await opened(
+      { siblings: { [VIEWER_ID]: viewerAnswer(), [SEARCH_ID]: searchAnswer() } },
+      'Treffer',
+    )
+    expect(app.$$(`${PANEL} .row .rl`).map((row) => row.textContent)).toEqual(['Treffer je Seite'])
+
+    await change(from<HTMLSelectElement>('search', 'zoom'), '50')
+
+    expect(app.siblingChanges).toEqual([[SEARCH_ID, 'zoom', '50']])
+    expect(from<HTMLSelectElement>('search', 'zoom')?.value).toBe('50')
+    await openTab('Ansicht')
+    expect(from<HTMLSelectElement>('viewer', 'zoom')?.value).toBe('100')
+  })
+
+  it('die Suche findet Felder aller Add-ins und nennt Gruppe und Abschnitt', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer(), [SEARCH_ID]: searchAnswer() } })
+
+    // «Ganze Seite» steht beim Viewer zur Wahl, «Treffer je Seite» heisst ein Feld der Suche
+    await type('seite')
+
+    expect(
+      app
+        .$$(`${PANEL} h3`)
+        .map((head) => head.textContent)
+        .sort(),
+    ).toEqual(['Linus-Mail-Viewer · Ansicht', 'Linus-Suche · Treffer'])
+    const found = [from('viewer', 'zoom'), from('search', 'zoom')]
+    expect(found.every((field) => field !== null)).toBe(true)
+    expect(found[0]?.id).not.toBe(found[1]?.id)
+    // Ein gefundenes Feld lässt sich gleich ändern, beim richtigen Add-in
+    await change(from<HTMLSelectElement>('viewer', 'zoom'), 'fit')
+    expect(app.siblingChanges).toEqual([[VIEWER_ID, 'zoom', 'fit']])
+  })
+
+  it('die Suche findet ein Add-in auch über seinen Namen', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer(), [SEARCH_ID]: searchAnswer() } })
+
+    await type('viewer')
+
+    expect(app.$$(`${PANEL} h3`).map((head) => head.textContent)).toEqual([
+      'Linus-Mail-Viewer · Ansicht',
+    ])
+  })
+
+  it('erreicht die Abschnitte aller Gruppen mit den Pfeiltasten und kommt wieder oben an', async () => {
+    await opened({ siblings: { [VIEWER_ID]: viewerAnswer(), [SEARCH_ID]: searchAnswer() } }, 'Über')
+    app.$$<HTMLElement>(`${DIALOG} [role="tab"]`)[7]?.focus()
+
+    await press('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Ansicht')
+    await press('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Treffer')
+    expect(from('search', 'zoom')).not.toBeNull()
+    await press('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Allgemein')
+  })
+
+  it('zeigt die Gruppen auch im Dialog des Tabs «Linus-Aufgaben»', async () => {
+    app = await renderApp({ tasksTab: {}, siblings: { [VIEWER_ID]: viewerAnswer() } })
+    await app.click('.tb [data-act="table-menu"]')
+    await app.click('.tmenu [data-cmd="settings"]')
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Mail-Viewer'])
+  })
+})
+
+describe('Was der eigene Dialog zur Wahl stellt, beschreibt Linus-Kalender auch den anderen (K12.1)', () => {
+  const PANEL = `${DIALOG} [role="tabpanel"]`
+  const calendars = () => [calendar(), calendar({ id: 'team', name: 'Team', type: 'caldav' })]
+
+  it('nennt dieselben Einstellungen, Abschnitt für Abschnitt', async () => {
+    await opened({ calendars: calendars() })
+    const described = describeSettings(DEFAULT_SETTINGS, {
+      t,
+      nowMs: NOW,
+      calendars: calendars(),
+      takeover: null,
+    })
+
+    for (const section of described) {
+      await openTab(section.title)
+      const inDialog = [
+        ...app.$$(`${PANEL} [data-k]`).map((field) => field.dataset.k),
+        ...app.$$(`${PANEL} [data-excerpt]`).map((field) => `excerpt:${field.dataset.excerpt}`),
+      ]
+      expect(inDialog, section.title).toEqual(section.fields.map((field) => field.key))
+    }
+    // Und kein Abschnitt mit Zeilen fehlt in der Beschreibung
+    expect(tabs().slice(0, 5)).toEqual(described.map((section) => section.title))
+  })
+
+  it('bietet je Auswahl dieselben Möglichkeiten in derselben Reihenfolge', async () => {
+    await opened({ calendars: calendars() })
+    const described = describeSettings(DEFAULT_SETTINGS, {
+      t,
+      nowMs: NOW,
+      calendars: calendars(),
+      takeover: null,
+    })
+
+    for (const section of described) {
+      await openTab(section.title)
+      for (const field of section.fields) {
+        if (field.kind !== 'select') continue
+        const own = app.$<HTMLSelectElement>(
+          field.key.startsWith('excerpt:')
+            ? `${PANEL} [data-excerpt="${field.key.slice(8)}"]`
+            : `${PANEL} select[data-k="${field.key}"]`,
+        )
+        expect(
+          [...(own?.options ?? [])].map((option) => option.textContent),
+          field.key,
+        ).toEqual(field.options.map((option) => option.label))
+        expect(own?.selectedOptions[0]?.textContent, field.key).toBe(
+          field.options.find((option) => option.value === field.value)?.label,
+        )
+      }
+    }
+  })
+
+  const tabs = () => app.$$(`${DIALOG} [role="tab"]`).map((tab) => tab.textContent)
 })

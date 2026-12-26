@@ -1,109 +1,130 @@
 // Der Dialog «Einstellungen» (V37, V62, V69): links Suchfeld und Abschnitte, rechts der gewählte
 // Abschnitt oder die Treffer der Suche. «Change-Log», «3rd-Party Libraries» und «Über» werden
-// erst beim Öffnen geholt. Ist das Add-in Linus-Mail installiert, stehen seine Einstellungen als
-// zweite Gruppe darunter (K8.8).
+// erst beim Öffnen geholt. Jedes andere Linus-Add-in, das installiert ist und seine Einstellungen
+// beschreibt, steht als eigene Gruppe darunter (K8.8, K12.3).
 import type { ComponentType, TargetedKeyboardEvent } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { rankQuery, sortedByRank } from '../../core/search/fuzzy'
-import type { MailSettingSection } from '../../core/settings/mail-settings'
+import { LINUS_MAIL_ID, SIBLINGS, type SiblingSettings } from '../../core/settings/conversation'
 import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { Icon } from '../icons'
 import { Marked, SearchProvider } from './Marked'
-import { EDITOR_PREFIX, MailSettingsContext, mailRows } from './mail-rows'
 import { type SectionId, type SettingsRow, settingsRows } from './rows'
+import { SiblingSettingsContext, siblingRows, siblingSectionId } from './sibling-rows'
 
-type Group = 'calendar' | 'editor'
+/** Die eigene Gruppe; die anderen heissen wie die Kennung ihres Add-ins */
+const OWN_GROUP = 'calendar'
 
 interface Section {
   id: string
-  group: Group
+  group: string
+  /** Nur bei einem anderen Add-in: sein Name, für die Treffer der Suche */
+  groupName?: string
   title: string
   /** Steht unter den Zeilen des Abschnitts */
   hint?: string
   load?: () => Promise<{ default: ComponentType }>
 }
 
-const GROUPS: readonly { id: Group; label: string }[] = [
-  { id: 'calendar', label: 'settingsGroupCalendar' },
-  { id: 'editor', label: 'settingsGroupMail' },
-]
-
 const ownSections = (): Section[] => [
-  { id: 'general' satisfies SectionId, group: 'calendar', title: t('settingsTabGeneral') },
-  { id: 'views' satisfies SectionId, group: 'calendar', title: t('settingsTabViews') },
+  { id: 'general' satisfies SectionId, group: OWN_GROUP, title: t('settingsTabGeneral') },
+  { id: 'views' satisfies SectionId, group: OWN_GROUP, title: t('settingsTabViews') },
   {
     id: 'newItems' satisfies SectionId,
-    group: 'calendar',
+    group: OWN_GROUP,
     title: t('settingsTabNewItems'),
     hint: t('settingsHint'),
   },
-  { id: 'findTime' satisfies SectionId, group: 'calendar', title: t('areaFindTime') },
-  { id: 'mail' satisfies SectionId, group: 'calendar', title: t('settingsTabMail') },
+  { id: 'findTime' satisfies SectionId, group: OWN_GROUP, title: t('areaFindTime') },
+  { id: 'mail' satisfies SectionId, group: OWN_GROUP, title: t('settingsTabMail') },
   {
     id: 'changelog',
-    group: 'calendar',
+    group: OWN_GROUP,
     title: t('settingsTabChangelog'),
     load: () => import('./ChangelogTab'),
   },
   {
     id: 'libraries',
-    group: 'calendar',
+    group: OWN_GROUP,
     title: t('settingsTabLibraries'),
     load: () => import('./LibrariesTab'),
   },
   {
     id: 'about',
-    group: 'calendar',
+    group: OWN_GROUP,
     title: t('settingsTabAbout'),
     load: () => import('./AboutTab'),
   },
 ]
 
-const editorSections = (sections: MailSettingSection[]): Section[] =>
-  sections.map((section) => ({
-    id: `${EDITOR_PREFIX}${section.id}`,
-    group: 'editor',
-    title: section.title,
-    hint: t('settingsMailHint'),
-  }))
+const siblingSections = (groups: SiblingSettings[]): Section[] =>
+  groups.flatMap(({ addonId, name, sections }) =>
+    sections.map((section) => ({
+      id: siblingSectionId(addonId, section.id),
+      group: addonId,
+      groupName: name,
+      title: section.title,
+      // Linus-Mail kann seine Einstellungen auf einen anderen Computer übertragen; der Satz sagt, wo
+      hint: addonId === LINUS_MAIL_ID ? t('settingsMailHint') : t('settingsSiblingHint', name),
+    })),
+  )
 
-/** In den Treffern der Suche: Abschnitte von Linus-Mail nennen ihre Gruppe */
+/** Die Add-ins in ihrer festen Reihenfolge, gleich in welcher sie geantwortet haben */
+const inOrder = (groups: SiblingSettings[]): SiblingSettings[] =>
+  SIBLINGS.flatMap(({ id }) => groups.filter((group) => group.addonId === id))
+
+/** In den Treffern der Suche: Abschnitte eines anderen Add-ins nennen ihre Gruppe */
 const headingOf = (section: Section | undefined): string =>
-  section?.group === 'editor'
-    ? `${t('settingsGroupMail')} · ${section.title}`
-    : (section?.title ?? '')
+  section?.groupName ? `${section.groupName} · ${section.title}` : (section?.title ?? '')
 
 export function SettingsDialog({ onClose }: { onClose(): void }) {
-  const { now, mail } = useApp()
+  const { now, siblings } = useApp()
   const root = useRef<HTMLDivElement>(null)
   const onDialogKey = useDialog(root, onClose)
-  const [selected, setSelected] = useState(0)
+  // Nach Kennung, nicht nach Platz: Eine späte Antwort schiebt ihre Abschnitte dazwischen
+  const [selectedId, setSelectedId] = useState<string>('general' satisfies SectionId)
   const [query, setQuery] = useState('')
-  const [mailSections, setMailSections] = useState<MailSettingSection[]>([])
+  const [groups, setGroups] = useState<SiblingSettings[]>([])
+  const keep = (found: SiblingSettings) =>
+    setGroups((known) =>
+      inOrder([...known.filter((group) => group.addonId !== found.addonId), found]),
+    )
   useEffect(() => {
     let isCurrent = true
-    mail.settings().then(
-      (found) => isCurrent && found && setMailSections(found),
-      (error: unknown) => console.error('[Linus-Kalender] Linus-Mail nicht gefragt', error),
-    )
+    // Jedes für sich: Ein Add-in, das fehlt oder nicht antwortet, hält die anderen nicht auf
+    for (const { id, name } of SIBLINGS) {
+      siblings.settings(id).then(
+        (found) => isCurrent && found && keep(found),
+        (error: unknown) => console.error(`[Linus-Kalender] ${name} nicht gefragt`, error),
+      )
+    }
     return () => {
       isCurrent = false
     }
   }, [])
-  const changeMail = (key: string, value: string | boolean) => {
-    mail.setSetting(key, value).then(
-      (found) => found && setMailSections(found),
-      (error: unknown) => console.error('[Linus-Kalender] Linus-Mail nicht geändert', error),
+  const changeSibling = (addonId: string, key: string, value: string | boolean) => {
+    siblings.setSetting(addonId, key, value).then(
+      (found) => found && keep(found),
+      (error: unknown) => console.error('[Linus-Kalender] Einstellung nicht geändert', error),
     )
   }
   // Einmal je Öffnen: Sonst wären die Zeilen bei jeder Änderung neue Bausteine und verlören den Fokus
   const ownRows = useMemo(() => settingsRows(t, (now ?? Date.now)()), [])
-  const rows = [...ownRows, ...mailRows(mailSections)]
-  const sections = [...ownSections(), ...editorSections(mailSections)]
+  const rows = [...ownRows, ...siblingRows(groups)]
+  const sections = [...ownSections(), ...siblingSections(groups)]
+  const shownGroups = [
+    { id: OWN_GROUP, name: t('settingsGroupCalendar') },
+    ...groups.map(({ addonId, name }) => ({ id: addonId, name })),
+  ]
+  // Verschwindet der gewählte Abschnitt (ein Feld kann andere verschwinden lassen), gilt der erste
+  const selected = Math.max(
+    0,
+    sections.findIndex((candidate) => candidate.id === selectedId),
+  )
   const open = (index: number) => {
     setQuery('')
-    setSelected(index)
+    setSelectedId(sections[index]?.id ?? ('general' satisfies SectionId))
   }
   const onTabKey = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
     const target = {
@@ -117,7 +138,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
     open(target)
     event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[target]?.focus()
   }
-  const section = sections[Math.min(selected, sections.length - 1)] as Section
+  const section = sections[selected] as Section
   const isSearching = query.trim() !== ''
 
   return (
@@ -167,12 +188,12 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               aria-label={t('settingsTitle')}
               onKeyDown={onTabKey}
             >
-              {GROUPS.map((group) => {
+              {shownGroups.map((group) => {
                 const own = sections.filter((candidate) => candidate.group === group.id)
                 if (own.length === 0) return null
                 return [
                   <div key={group.id} class="grp" role="presentation">
-                    {t(group.label)}
+                    {group.name}
                   </div>,
                   ...own.map(({ id, title }) => {
                     const index = sections.findIndex((candidate) => candidate.id === id)
@@ -203,7 +224,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
             aria-labelledby={isSearching ? undefined : `settings-tab-${section.id}`}
             aria-label={isSearching ? t('settingsSearch') : undefined}
           >
-            <MailSettingsContext.Provider value={{ sections: mailSections, change: changeMail }}>
+            <SiblingSettingsContext.Provider value={{ groups, change: changeSibling }}>
               {isSearching ? (
                 <Found
                   rows={rows}
@@ -223,7 +244,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
                   {section.hint && <p class="hint">{section.hint}</p>}
                 </>
               )}
-            </MailSettingsContext.Provider>
+            </SiblingSettingsContext.Provider>
           </div>
         </div>
       </div>

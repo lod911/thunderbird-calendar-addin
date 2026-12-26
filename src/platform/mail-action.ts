@@ -1,8 +1,9 @@
 // Thunderbirds eigene Befehle an einer Mail, ausgelöst aus dem Befehlsmenü. Antworten und
 // Weiterleiten gehen an Linus-Mail, wenn es installiert ist; sonst öffnet Thunderbird sein Fenster.
 import type { MailAction } from '../core/commands/commands'
+import { LINUS_MAIL_ID } from '../core/settings/conversation'
 
-export const LINUS_MAIL_ID = 'mail-addin@lod911'
+export { LINUS_MAIL_ID }
 
 interface ActionApi {
   messages: { get(messageId: number): Promise<{ headerMessageId: string }> }
@@ -16,16 +17,20 @@ interface ActionApi {
 const api = () => messenger as unknown as ActionApi
 
 /**
- * Fragt das Add-in Linus-Mail. `null`: Es ist nicht installiert, abgeschaltet, oder seine Version
+ * Fragt ein anderes Add-in. `null`: Es ist nicht installiert, abgeschaltet, oder seine Version
  * kennt die Frage nicht.
  */
-export async function askLinusMail<T>(message: { type: string }): Promise<T | null> {
+export async function askAddon<T>(addonId: string, message: { type: string }): Promise<T | null> {
   try {
-    return ((await api().runtime.sendMessage(LINUS_MAIL_ID, message)) as T | undefined) ?? null
+    return ((await api().runtime.sendMessage(addonId, message)) as T | undefined) ?? null
   } catch {
     return null
   }
 }
+
+/** Fragt das Add-in Linus-Mail; `null` wie bei `askAddon` */
+export const askLinusMail = <T>(message: { type: string }): Promise<T | null> =>
+  askAddon<T>(LINUS_MAIL_ID, message)
 
 // Nicht `cmd_delete`: Das löscht den Ordner, wenn der Fokus im Ordnerbaum steht
 const COMMANDS = { junk: 'cmd_markAsJunk', delete: 'cmd_deleteMessage' } as const

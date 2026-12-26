@@ -12,7 +12,7 @@ import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
 import type { Place } from '../core/places/places'
 import type { RecentQuick } from '../core/quick/quick'
-import type { MailSettingSection } from '../core/settings/mail-settings'
+import type { SiblingSettings } from '../core/settings/conversation'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
@@ -51,13 +51,17 @@ export interface MailServices {
    * der User sie abschickt (V172).
    */
   assign(task: Item, request: AssignRequest): Promise<MailOutcome>
+}
+
+/** Das Einstellungs-Gespräch mit den anderen Linus-Add-ins, für den Dialog «Einstellungen» */
+export interface SiblingServices {
   /**
-   * Die Einstellungen des Add-ins Linus-Mail für den Dialog «Einstellungen» (K8.8).
+   * Die Einstellungen des Add-ins mit dieser Kennung, wie es sie beschreibt.
    * `null`: Es ist nicht installiert, oder seine Version beschreibt sie nicht.
    */
-  settings(): Promise<MailSettingSection[] | null>
-  /** Ändert ein Feld bei Linus-Mail; die Antwort ist der Stand danach */
-  setSetting(key: string, value: string | boolean): Promise<MailSettingSection[] | null>
+  settings(addonId: string): Promise<SiblingSettings | null>
+  /** Ändert ein Feld bei diesem Add-in; die Antwort ist der Stand danach */
+  setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
 }
 
 /** Woher das Feld «Ort» seine Vorschläge nimmt (K10.4) */
@@ -109,6 +113,7 @@ export interface AppServices {
   now(): number
   about: AboutServices
   mail: MailServices
+  siblings: SiblingServices
   /** `null`: Hier gibt es keine Vorschläge für das Feld «Ort» */
   places: PlaceServices | null
   /** `null` im Kalender-Tab */

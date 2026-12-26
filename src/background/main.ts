@@ -22,7 +22,7 @@ import {
   takeOver,
 } from '../platform/old-calendar'
 import { getAddonVersion } from '../platform/runtime'
-import { loadRecents, loadSettings, onSettingsChange } from '../platform/storage'
+import { loadRecents, loadSettings, onSettingsChange, saveSettings } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
 import { ensureCalendarSpace, ensureTasksSpace, type SpacesApi } from './calendar-space'
 import {
@@ -60,6 +60,7 @@ import {
   showQuickMenu,
 } from './quick-menu'
 import { type ReminderWindowApi, showReminders } from './reminder-window'
+import { createSettingsBridge } from './settings-bridge'
 import { applyTakeover, followRequest, type TakeoverApi } from './takeover'
 
 interface MenuEvent<Info> {
@@ -308,8 +309,22 @@ const mailBridge: MailBridgeApi = {
   requestFind,
   now: () => Date.now(),
 }
-messenger.runtime.onMessageExternal.addListener((message: unknown, sender) =>
-  answerLinusMail(mailBridge, message, sender.id),
+// Die anderen Linus-Add-ins zeigen und ändern die Einstellungen von Linus-Kalender in ihrem Dialog
+const answerSettings = createSettingsBridge({
+  name: () => getMessage('extensionName'),
+  loadSettings,
+  saveSettings,
+  context: async () => ({
+    t: (key, ...values) => getMessage(key, values.map(String)),
+    nowMs: Date.now(),
+    // Ohne lesbare Kalender fehlt nur der Auszug je Kalender
+    calendars: await listCalendars().catch(() => []),
+    takeover: await takeoverReady,
+  }),
+})
+messenger.runtime.onMessageExternal.addListener(
+  (message: unknown, sender) =>
+    answerLinusMail(mailBridge, message, sender.id) ?? answerSettings(message, sender.id),
 )
 // Die Übernahme von Thunderbirds Kalender (V175 bis V182): Bei jedem Start des Hintergrunds gilt,
 // was in den Einstellungen steht; ein zweites Übernehmen ändert nichts. Was den alten Kalender
