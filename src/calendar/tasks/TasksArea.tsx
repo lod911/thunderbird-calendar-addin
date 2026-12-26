@@ -154,6 +154,7 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
     findItem: (key) => table.tasks.find((task) => itemKey(task) === key),
     onEdit: (task) => panel.openItem(task),
     onSelect: () => {},
+    showInCalendar,
   })
 
   const hidden = settings.hiddenCalendarIds
@@ -387,17 +388,6 @@ export function TasksArea({ view, onView, showInCalendar }: Props) {
             </span>
             {table.lateCount > 0 && <span class="bad">{t('tasksLateCount', table.lateCount)}</span>}
             <span class="sp" />
-            {opened && dueOf(opened) !== null && (
-              <button
-                type="button"
-                class="tlink"
-                data-act="show-in-calendar"
-                title={t('tasksShowInCalendarHint')}
-                onClick={() => showInCalendar(opened)}
-              >
-                {t('tasksShowInCalendar')}
-              </button>
-            )}
             <span>{t('tasksFootHint')}</span>
           </div>
         </div>

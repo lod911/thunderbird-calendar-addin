@@ -863,14 +863,54 @@ describe('Tab «Linus-Aufgaben»: mit Aufgaben arbeiten', () => {
     expect(app.$$('.ttable tr.trow.sel')).toEqual([])
   })
 
-  it('zeigt die offene Aufgabe auf Wunsch im Kalender', async () => {
-    await open()
-    expect(app.$('.tfoot [data-act="show-in-calendar"]')).toBeNull()
+  describe('«Im Kalender zeigen» (K12.8)', () => {
+    async function rightClick(id: string): Promise<void> {
+      row(id)
+        ?.querySelector('td[data-col="title"]')
+        ?.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 300,
+            clientY: 200,
+          }),
+        )
+      await app.settled()
+    }
+    const lines = () =>
+      app.$$('.ctx[role="menu"] [role="menuitem"]').map((line) => line.textContent)
 
-    await app.click('.ttable tr.trow[data-id="muster"] td[data-col="title"]')
-    await app.click('.tfoot [data-act="show-in-calendar"]')
+    it('steht nicht mehr in der Fusszeile, auch wenn eine Aufgabe offen ist', async () => {
+      await open()
 
-    expect(app.calendarShown.map((shown) => shown.id)).toEqual(['muster'])
+      await app.click('.ttable tr.trow[data-id="muster"] td[data-col="title"]')
+
+      expect(app.$('.panel')).not.toBeNull()
+      expect(app.$('.tfoot [data-act="show-in-calendar"]')).toBeNull()
+      expect(app.$$('.tfoot button')).toEqual([])
+    })
+
+    it('steht im Menü der Zeile und zeigt die Aufgabe im Kalender', async () => {
+      await open()
+
+      await rightClick('muster')
+      expect(lines()).toContain('Im Kalender zeigen')
+      await app.click('.ctx[role="menu"] [data-cmd="showInCalendar"]')
+
+      expect(app.calendarShown.map((shown) => shown.id)).toEqual(['muster'])
+      expect(app.$('.ctx[role="menu"]')).toBeNull()
+      // Gezeigt wird drüben: Hier geht dafür kein Feld auf
+      expect(app.$('.panel')).toBeNull()
+    })
+
+    it('fehlt im Menü einer Aufgabe ohne Termin', async () => {
+      await open()
+
+      await rightClick('bericht')
+
+      expect(lines()).toContain('Bearbeiten …')
+      expect(lines()).not.toContain('Im Kalender zeigen')
+    })
   })
 
   it('öffnet mit einem Rechtsklick das Menü des Eintrags', async () => {

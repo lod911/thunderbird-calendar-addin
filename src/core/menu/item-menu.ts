@@ -13,6 +13,8 @@ export type ItemCommand =
   | { id: 'edit' }
   /** Zeigt das Duplikat im seitlichen Feld; geschrieben wird es erst beim Speichern */
   | { id: 'duplicate' }
+  /** Aus dem Tab der Aufgaben: holt den Kalender-Tab nach vorn und zeigt dort den Tag */
+  | { id: 'showInCalendar' }
   | { id: 'delete' }
 
 export interface MenuEntry {
@@ -33,13 +35,33 @@ export interface ItemMenu {
 
 const otherType = (item: Item): ItemType => (item.type === 'task' ? 'event' : 'task')
 
-export function itemMenu(item: Item, context: DraftContext, t: Translate): ItemMenu {
+/** Was der Ort des Menüs über die Befehle am Eintrag hinaus anbietet */
+export interface MenuPlace {
+  /** Der Tab der Aufgaben: Ein Eintrag mit Termin lässt sich im Kalender zeigen */
+  showsInCalendar?: boolean
+}
+
+/** «Im Kalender zeigen» gibt es nur für einen Eintrag, der im Kalender einen Tag hat */
+export const canShowInCalendar = (item: Item, place: MenuPlace): boolean =>
+  place.showsInCalendar === true && (item.endMs ?? item.startMs) !== null
+
+export function itemMenu(
+  item: Item,
+  context: DraftContext,
+  t: Translate,
+  place: MenuPlace = {},
+): ItemMenu {
   const isTask = item.type === 'task'
   const title = t(isTask ? 'menuTask' : 'menuEvent', item.title)
+  const show: MenuEntry[] = canShowInCalendar(item, place)
+    ? [{ command: { id: 'showInCalendar' }, label: t('tasksShowInCalendar'), icon: 'cal' }]
+    : []
   if (item.isReadOnly) {
     return {
       title,
-      groups: [{ entries: [{ command: { id: 'edit' }, label: t('menuShow'), icon: 'list' }] }],
+      groups: [
+        { entries: [{ command: { id: 'edit' }, label: t('menuShow'), icon: 'list' }, ...show] },
+      ],
     }
   }
   const type = otherType(item)
@@ -73,6 +95,7 @@ export function itemMenu(item: Item, context: DraftContext, t: Translate): ItemM
       entries: [
         { command: { id: 'edit' }, label: t('menuEdit'), icon: 'list' },
         { command: { id: 'duplicate' }, label: t('menuDuplicate'), icon: 'copy' },
+        ...show,
       ],
     },
     { entries: [{ command: { id: 'delete' }, label: t('buttonDelete'), icon: 'trash' }] },

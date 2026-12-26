@@ -8,8 +8,14 @@ import { useActions } from '../actions'
 import { t, useApp } from '../app-context'
 import { useDraftContext, usePanel } from '../panel/panel-context'
 
-/** @param onEdit «Bearbeiten …» und «Anzeigen …» öffnen das seitliche Feld */
-export function useItemCommand(onEdit: (item: Item) => void) {
+/**
+ * @param onEdit «Bearbeiten …» und «Anzeigen …» öffnen das seitliche Feld
+ * @param showInCalendar nur im Tab der Aufgaben: holt den Kalender-Tab nach vorn
+ */
+export function useItemCommand(
+  onEdit: (item: Item) => void,
+  showInCalendar?: (item: Item) => void,
+) {
   const actions = useActions()
   const context = useDraftContext()
   const panel = usePanel()
@@ -21,6 +27,10 @@ export function useItemCommand(onEdit: (item: Item) => void) {
     run(item: Item, command: ItemCommand): void {
       if (command.id === 'edit') {
         onEdit(item)
+        return
+      }
+      if (command.id === 'showInCalendar') {
+        showInCalendar?.(item)
         return
       }
       if (command.id === 'duplicate') return void panel.openDuplicate(item)

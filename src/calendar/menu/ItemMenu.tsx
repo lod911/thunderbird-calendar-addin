@@ -20,6 +20,8 @@ interface Options {
   findItem(key: string): Item | undefined
   onEdit(item: Item): void
   onSelect(item: Item): void
+  /** Nur im Tab der Aufgaben: Das Menü bietet «Im Kalender zeigen» an */
+  showInCalendar?(item: Item): void
 }
 
 /** Hört auf Rechtsklicks an Einträgen und liefert das offene Menü zum Zeichnen */
@@ -61,6 +63,7 @@ export function useItemMenu(options: Options) {
         if (keepsFocus && opened.origin.isConnected) opened.origin.focus()
       }}
       onEdit={current.current.onEdit}
+      showInCalendar={current.current.showInCalendar}
     />
   )
 }
@@ -69,11 +72,14 @@ interface Props extends Opened {
   /** @param keepsFocus Der Fokus geht zurück auf den Eintrag */
   onClose(keepsFocus: boolean): void
   onEdit(item: Item): void
+  showInCalendar: ((item: Item) => void) | undefined
 }
 
-function ItemMenu({ item, x, y, onClose, onEdit }: Props) {
-  const commands = useItemCommand(onEdit)
-  const menu = itemMenu(item, useDraftContext(), t)
+function ItemMenu({ item, x, y, onClose, onEdit, showInCalendar }: Props) {
+  const commands = useItemCommand(onEdit, showInCalendar)
+  const menu = itemMenu(item, useDraftContext(), t, {
+    showsInCalendar: showInCalendar !== undefined,
+  })
   return (
     <PopMenu
       title={menu.title}

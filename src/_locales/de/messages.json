@@ -852,8 +852,5 @@
   "tasksBulkFailed": { "message": "$1 von $2 Aufgaben liessen sich nicht ändern. ($3)" },
   "tasksSeriesDone": { "message": "«$1» erledigt · nächste Fälligkeit $2" },
   "tasksShowInCalendar": { "message": "Im Kalender zeigen" },
-  "tasksShowInCalendarHint": {
-    "message": "Wechselt zu Linus-Kalender und zeigt den Tag der Aufgabe"
-  },
   "tasksUnreadable": { "message": "Die Aufgaben liessen sich nicht lesen. ($1)" }
 }

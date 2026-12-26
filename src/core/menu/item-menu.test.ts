@@ -50,6 +50,43 @@ describe('Rechtsklick-Menü am Eintrag (V36)', () => {
     expect(menu.groups[1]?.entries[2]?.command).toEqual({ id: 'shift', key: 'week' })
   })
 
+  describe('«Im Kalender zeigen», wo der Ort es anbietet: im Tab der Aufgaben (K12.8)', () => {
+    const here = { showsInCalendar: true }
+    const edit = (entry: ReturnType<typeof item>) =>
+      itemMenu(entry, context(), t, here).groups.find((group) =>
+        group.entries.some((line) => line.command.id === 'edit'),
+      )
+
+    it('steht bei einer Aufgabe mit Termin nach «Bearbeiten» und «Duplizieren»', () => {
+      expect(edit(chore())?.entries.map((line) => [line.label, line.command])).toEqual([
+        ['Bearbeiten …', { id: 'edit' }],
+        ['Duplizieren …', { id: 'duplicate' }],
+        ['Im Kalender zeigen', { id: 'showInCalendar' }],
+      ])
+    })
+
+    it('fehlt bei einer Aufgabe ohne Termin: Sie hat im Kalender keinen Tag', () => {
+      expect(
+        edit(chore({ startMs: null, endMs: null }))?.entries.map((line) => line.label),
+      ).toEqual(['Bearbeiten …', 'Duplizieren …'])
+    })
+
+    it('steht auch bei einem Eintrag, der sich nicht ändern lässt, neben «Anzeigen …»', () => {
+      expect(edit(chore({ isReadOnly: true }))?.entries.map((line) => line.label)).toEqual([
+        'Anzeigen …',
+        'Im Kalender zeigen',
+      ])
+    })
+
+    it('fehlt, wo der Ort es nicht anbietet: im Kalender-Tab', () => {
+      const commands = itemMenu(chore(), context(), t).groups.flatMap((group) =>
+        group.entries.map((line) => line.command.id),
+      )
+
+      expect(commands).not.toContain('showInCalendar')
+    })
+  })
+
   it('bietet bei einem Termin kein Abhaken und nennt eine erledigte Aufgabe «Wieder offen»', () => {
     expect(itemMenu(meeting(), context(), t).title).toBe('Termin «Sitzung»')
     expect(labels(meeting())[0]).toEqual(['', 'In Aufgabe umwandeln'])
