@@ -12,6 +12,7 @@ import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
 import type { Place } from '../core/places/places'
 import type { RecentQuick } from '../core/quick/quick'
+import type { ReminderWork, WorkOutcome } from '../core/reminder/work'
 import type { SiblingSettings } from '../core/settings/conversation'
 import type { Settings } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
@@ -97,10 +98,14 @@ export interface MailWindowServices {
 
 /** Nur im Fenster der Erinnerungen (V77) */
 export interface ReminderServices {
-  /** Verwirft die Erinnerung in Thunderbird; sie verschwindet aus der Liste */
-  dismiss(item: Item): Promise<void>
+  /**
+   * Übergibt dem Hintergrundskript, was geklickt wurde: ändern und die Erinnerung verwerfen. Die
+   * Arbeit läuft weiter, wenn das Fenster schliesst; der Ausgang kommt nur an, solange es offen ist.
+   */
+  settle(work: ReminderWork): Promise<WorkOutcome>
   /** Holt den Kalender-Tab nach vorn und zeigt den Eintrag im Bereich Heute oder Planen */
   show(item: Item, area: ShowArea): void
+  /** Schliesst, sobald alles Übergebene beim Hintergrundskript angekommen ist */
   close(): void
 }
 

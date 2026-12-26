@@ -734,6 +734,32 @@ export class CalendarClient {
     )
   }
 
+  /**
+   * Stört das Ändern von Einträgen in diesem Kalender, wie es ein Server täte: Jede Änderung
+   * dauert `delayMs` und scheitert danach mit `error`, wenn einer angegeben ist. `null` stellt
+   * Thunderbirds eigenes Verhalten wieder her.
+   */
+  tamperWrites(
+    calendarId: string,
+    how: { delayMs?: number; error?: string } | null,
+  ): Promise<void> {
+    return this.chrome(
+      `${PRELUDE}
+      const [calendarId, how] = arguments;
+      const found = cal.manager.getCalendarById(calendarId);
+      const calendar = found.wrappedJSObject ?? found;
+      delete calendar.modifyItem;
+      if (!how) return;
+      const original = calendar.modifyItem;
+      calendar.modifyItem = async function (...args) {
+        if (how.delayMs) await pause(how.delayMs);
+        if (how.error) throw new Error(how.error);
+        return original.apply(this, args);
+      };`,
+      [calendarId, how],
+    )
+  }
+
   /** Setzt eine Eigenschaft des Kalenders, wie es Thunderbirds eigene Oberfläche täte */
   setCalendarProperty(calendarId: string, name: string, value: unknown): Promise<void> {
     return this.chrome(

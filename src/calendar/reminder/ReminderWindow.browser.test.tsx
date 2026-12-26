@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
+import { rule } from '../../core/calendar/repeat-rule'
 import type { Item } from '../../core/calendar/types'
+import { itemKey } from '../../core/view-cache/view-cache'
 
 let app: RenderedApp
 afterEach(() => app?.unmount())
@@ -161,30 +163,30 @@ describe('Knöpfe der Erinnerung', () => {
     expect(app.reminders.closed).toBe(1)
   })
 
-  it('«Erledigt» hakt die Aufgabe ab und nimmt die Erinnerung weg', async () => {
-    app = await remind([chore()])
+  it('«Erledigt» hakt die Aufgabe ab und nimmt die Erinnerung weg; die anderen bleiben, mit Meldung', async () => {
+    app = await remind([meeting(), chore()])
 
-    await act('done')
+    await act('done', 1)
 
     expect(app.source.items.find((entry) => entry.id === 'belege')?.isCompleted).toBe(true)
-    expect(cards()).toEqual([])
+    expect(app.reminders.dismissed.map((entry) => entry.id)).toEqual(['belege'])
+    expect(app.$$('.rem .rt').map((title) => title.textContent)).toEqual(['Sitzung'])
     expect(app.text('.toast .msg')).toBe('Erledigt: Belege einreichen')
-    // Solange die Meldung «Rückgängig» anbietet, bleibt das Fenster offen
     expect(app.reminders.closed).toBe(0)
   })
 
-  it('«Rückgängig» macht die Aufgabe wieder offen; das leere Fenster schliesst', async () => {
-    app = await remind([chore()])
-    await act('done')
+  it('«Rückgängig» macht die Aufgabe wieder offen', async () => {
+    app = await remind([meeting(), chore()])
+    await act('done', 1)
 
     await app.click('.toast [data-act="undo"]')
 
     expect(app.source.items.find((entry) => entry.id === 'belege')?.isCompleted).toBe(false)
-    expect(app.reminders.closed).toBe(1)
+    expect(app.reminders.closed).toBe(0)
   })
 
   it('«Nächster Tag, 08:00» verlegt den Eintrag; die Dauer bleibt (V126)', async () => {
-    app = await remind([meeting({ startMs: at(12, 10), endMs: at(12, 11, 30) })])
+    app = await remind([meeting({ startMs: at(12, 10), endMs: at(12, 11, 30) }), chore()])
 
     await act('shift-next')
 
@@ -192,7 +194,7 @@ describe('Knöpfe der Erinnerung', () => {
       startMs: at(13, 8),
       endMs: at(13, 9, 30),
     })
-    expect(cards()).toEqual([])
+    expect(app.$$('.rem .rt').map((title) => title.textContent)).toEqual(['Belege einreichen'])
     expect(app.text('.toast .msg')).toContain('Mi. 13. Januar')
   })
 
@@ -210,14 +212,21 @@ describe('Knöpfe der Erinnerung', () => {
     })
   })
 
-  it('lässt die Erinnerung stehen, wenn das Verlegen scheitert', async () => {
-    app = await remind([meeting()])
+  it('lässt die Erinnerung stehen, wenn das Verlegen scheitert: Die Karte kommt wieder, mit Fehlermeldung', async () => {
+    app = await remind([meeting(), chore()])
     app.source.failNextWrite('Server nicht erreichbar')
 
     await act('shift-next')
 
-    expect(cards()).toHaveLength(1)
+    expect(app.$$('.rem .rt').map((title) => title.textContent)).toEqual([
+      'Sitzung',
+      'Belege einreichen',
+    ])
     expect(app.reminders.dismissed).toEqual([])
+    expect(app.text('.toast.bad .msg')).toBe(
+      '«Sitzung» liess sich nicht speichern; die Änderung ist zurückgenommen. (Server nicht erreichbar)',
+    )
+    expect(app.reminders.closed).toBe(0)
   })
 
   it('«Öffnen» zeigt Heutiges im Bereich Heute und nimmt die Erinnerung weg', async () => {
@@ -244,5 +253,150 @@ describe('Knöpfe der Erinnerung', () => {
     })
 
     expect(buttons()).toEqual(['Öffnen'])
+  })
+})
+
+describe('Das Fenster wartet nicht auf die Arbeit (K12.13)', () => {
+  const completed = (id: string) => app.source.items.find((entry) => entry.id === id)?.isCompleted
+  const shownTitles = () => app.$$('.rem .rt').map((title) => title.textContent)
+  const occurrence = () =>
+    meeting({ isSeries: true, recurrenceId: '2027-01-12', repeat: 'weekly', repeatRule: rule() })
+
+  it('nimmt die Karte sofort weg, auch wenn das Schreiben noch läuft; die Meldung kommt danach', async () => {
+    app = await remind([meeting(), chore()])
+    const release = app.source.holdWrites()
+
+    await act('done', 1)
+
+    expect(shownTitles()).toEqual(['Sitzung'])
+    expect(completed('belege')).toBe(false)
+    expect(app.$('.toast')).toBeNull()
+    expect(app.reminders.closed).toBe(0)
+
+    release()
+    await app.settled()
+
+    expect(completed('belege')).toBe(true)
+    expect(app.text('.toast .msg')).toBe('Erledigt: Belege einreichen')
+  })
+
+  it('schliesst mit der letzten Karte sofort; die Arbeit ist übergeben und läuft weiter', async () => {
+    app = await remind([chore()])
+    const release = app.source.holdWrites()
+
+    await act('done')
+
+    expect(cards()).toEqual([])
+    expect(app.reminders.closed).toBe(1)
+    expect(completed('belege')).toBe(false)
+    expect(app.reminders.settled).toMatchObject([
+      { item: { id: 'belege' }, changes: { isCompleted: true }, options: {} },
+    ])
+
+    release()
+    await app.settled()
+
+    expect(completed('belege')).toBe(true)
+    expect(app.reminders.dismissed.map((entry) => entry.id)).toEqual(['belege'])
+    // Ohne Meldung mit «Rückgängig»: Sie hielte das Fenster nur offen
+    expect(app.$('.toast')).toBeNull()
+    expect(app.reminders.closed).toBe(1)
+  })
+
+  it('schliesst auch beim Verlegen und beim Kreuz der letzten Karte sofort', async () => {
+    app = await remind([meeting()])
+    const release = app.source.holdWrites()
+
+    await act('shift-next')
+
+    expect(app.reminders.closed).toBe(1)
+    release()
+    app.unmount()
+
+    app = await remind([meeting()])
+    await act('dismiss')
+
+    expect(app.reminders.closed).toBe(1)
+    expect(app.reminders.settled).toMatchObject([{ item: { id: 'sitzung' }, changes: null }])
+  })
+
+  it('lässt sich von der Meldung mit «Rückgängig» nicht mehr offen halten', async () => {
+    app = await remind([meeting(), chore()])
+    await act('done', 1)
+    expect(app.text('.toast .msg')).toBe('Erledigt: Belege einreichen')
+
+    await act('dismiss')
+
+    expect(app.reminders.closed).toBe(1)
+  })
+
+  it('bleibt mit Karte und Fenster, bis die Rückfrage beantwortet ist', async () => {
+    app = await remind([occurrence()])
+
+    await act('shift-next')
+
+    expect(app.$('.dlg [data-answer="this"]')).not.toBeNull()
+    expect(cards()).toHaveLength(1)
+    expect(app.reminders.closed).toBe(0)
+    expect(app.reminders.settled).toEqual([])
+
+    await app.click('.dlg [data-answer="this"]')
+
+    expect(cards()).toEqual([])
+    expect(app.reminders.closed).toBe(1)
+    expect(app.reminders.settled).toMatchObject([
+      { item: { id: 'sitzung' }, options: { scope: 'this' } },
+    ])
+  })
+
+  it('lässt nach «Abbrechen» in der Rückfrage alles, wie es war', async () => {
+    app = await remind([occurrence()])
+
+    await act('shift-next')
+    await app.click('.dlg [data-answer="cancel"]')
+
+    expect(cards()).toHaveLength(1)
+    expect(app.reminders.closed).toBe(0)
+    expect(app.reminders.settled).toEqual([])
+    expect(app.source.callsOf('modifyItem')).toEqual([])
+  })
+
+  it('meldet beim Öffnen, was im Hintergrund gescheitert ist, während das Fenster zu war', async () => {
+    const task = chore()
+    app = await remind([task], {
+      reminderFailures: [
+        { key: itemKey(task), title: 'Belege einreichen', error: 'Server nicht erreichbar' },
+      ],
+    })
+
+    expect(shownTitles()).toEqual(['Belege einreichen'])
+    expect(app.text('.toast.bad .msg')).toBe(
+      '«Belege einreichen» liess sich nicht speichern; die Änderung ist zurückgenommen. (Server nicht erreichbar)',
+    )
+    expect(app.reminders.closed).toBe(0)
+  })
+
+  it('zeigt eine weggenommene Karte wieder, wenn der Eintrag nach einer Änderung erneut fällig wird', async () => {
+    const first = meeting({ lastModifiedMs: at(12, 9) })
+    app = await remind([first, chore()])
+    await act('dismiss')
+    expect(shownTitles()).toEqual(['Belege einreichen'])
+
+    await app.reminders.arrive({ ...first, lastModifiedMs: at(12, 9, 30) })
+
+    expect(shownTitles()).toEqual(['Sitzung', 'Belege einreichen'])
+  })
+
+  it('lässt die Karte weg, wenn Thunderbird die Alarme neu lädt, während die Arbeit noch läuft', async () => {
+    app = await remind([meeting(), chore()])
+    const release = app.source.holdWrites()
+    await act('done', 1)
+
+    await app.reminders.reload()
+
+    expect(shownTitles()).toEqual(['Sitzung'])
+    release()
+    await app.settled()
+    expect(completed('belege')).toBe(true)
   })
 })

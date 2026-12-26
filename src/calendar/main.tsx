@@ -7,9 +7,11 @@ import { type MenuRequest, parseCommandsRequest, type TabCommand } from '../core
 import type { FindRequest } from '../core/find-time/request'
 import { parseMailRequest, parseNoticeRequest, type ShowRequest } from '../core/mail/request'
 import { isReminderRequest } from '../core/reminder/reminder'
+import { type ReminderFailure, readSettled } from '../core/reminder/work'
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import { startView, type TaskView } from '../core/tasks/task-view'
+import { itemKey } from '../core/view-cache/view-cache'
 import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
@@ -36,6 +38,12 @@ import { runMailAction } from '../platform/mail-action'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
 import { localPlaces, onlinePlaces } from '../platform/places'
 import { loadPublishedChangelog } from '../platform/published-changelog'
+import {
+  onReminderFailures,
+  reminderWorkSent,
+  sendReminderWork,
+  takeReminderFailures,
+} from '../platform/reminder-work'
 import { getAddonVersion, openLink } from '../platform/runtime'
 import { changeSiblingSetting, loadSiblingSettings } from '../platform/sibling-settings'
 import {
@@ -240,26 +248,62 @@ if (root) {
     // Das Fenster der Erinnerungen: Die Liste führt Thunderbird, hier wird sie nur gezeigt
     document.title = getMessage('reminderWindowTitle')
     let list: Item[] = []
+    let failures: ReminderFailure[] = []
     let showing: Promise<void> | null = null
+    let isClosing = false
     const reminders: ReminderServices = {
-      dismiss: (item) =>
-        calendarData.dismissReminder(item).catch(failed('Erinnerung nicht verworfen')),
+      settle: async (work) => {
+        const outcome = await sendReminderWork(work)
+        // Nicht einmal übergeben: Dann merkt auch niemand den Fehler; das Fenster bleibt und meldet ihn
+        if (!outcome.ok && outcome.isUnsent) {
+          isClosing = false
+          failures = [{ key: itemKey(work.item), title: work.item.title, error: outcome.error }]
+          draw()
+        }
+        return outcome
+      },
       show: (item, area) => {
         showing = showInCalendar(item, area).catch(failed('Kalender-Tab nicht geöffnet'))
       },
-      close: () => void (showing ?? Promise.resolve()).finally(() => closeWindow()),
+      // Erst wenn das Hintergrundskript alle Arbeit hat: Sie läuft dort weiter
+      close: () => {
+        isClosing = true
+        void Promise.all([showing, reminderWorkSent()]).then(
+          () => (isClosing ? closeWindow() : undefined),
+          (error: unknown) => {
+            isClosing = false
+            failed('Arbeit nicht übergeben')(error)
+          },
+        )
+      },
     }
     draw = () => {}
+    const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
     const refresh = async () => {
-      list = await calendarData.getReminders()
+      list = await readSettled(calendarData.getReminders, pause, list.length === 0)
+      draw()
+    }
+    // Was im Hintergrund gescheitert ist, meldet das Fenster, das offen ist. Ein Fenster, das
+    // gerade schliesst, lässt die Fehler liegen: Das Hintergrundskript zeigt dann ein neues.
+    const showFailures = async () => {
+      if (isClosing) return
+      const taken = await takeReminderFailures()
+      if (taken.length === 0) return
+      failures = taken
       draw()
     }
     calendarData.onReminder(() => void refresh().catch(failed('Erinnerungen nicht lesbar')))
+    onReminderFailures(() => void showFailures().catch(failed('Fehler nicht lesbar')))
     await Promise.all([
       refresh().catch(failed('Erinnerungen nicht lesbar')),
+      showFailures().catch(failed('Fehler nicht lesbar')),
       store.start().catch(failed('Kalender nicht lesbar')),
     ])
-    draw = () => render(<ReminderWindow {...shared()} window={reminders} list={list} />, root)
+    draw = () =>
+      render(
+        <ReminderWindow {...shared()} window={reminders} list={list} failures={failures} />,
+        root,
+      )
     draw()
     markShown()
   } else if (root.dataset.page === 'tasks') {

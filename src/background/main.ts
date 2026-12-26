@@ -4,6 +4,7 @@ import { NOT_TAKEN_OVER } from '../core/takeover/state'
 import {
   answerInvitation,
   applyInvitation,
+  dismissReminder,
   getItems,
   getReminders,
   listCalendars,
@@ -28,6 +29,7 @@ import {
   rememberTakeover,
   takeOver,
 } from '../platform/old-calendar'
+import { storedReminderFailures, storeReminderFailures } from '../platform/reminder-work'
 import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange, saveSettings } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
@@ -67,6 +69,7 @@ import {
   showQuickMenu,
 } from './quick-menu'
 import { type ReminderWindowApi, showReminders } from './reminder-window'
+import { afterWindowClosed, answerReminderWindow, type ReminderWorkApi } from './reminder-work'
 import { createSettingsBridge } from './settings-bridge'
 import { applyTakeover, followRequest, type TakeoverApi } from './takeover'
 
@@ -185,6 +188,14 @@ const remind = () =>
   showReminders(reminderWindow).catch((error: unknown) => {
     console.error('[Linus-Kalender] Fenster der Erinnerungen nicht geöffnet', error)
   })
+// Was im Fenster der Erinnerungen geklickt wird, läuft hier weiter, auch wenn es schon zu ist
+const reminderWork: ReminderWorkApi = {
+  modify: modifyItem,
+  dismiss: dismissReminder,
+  failures: storedReminderFailures,
+  saveFailures: storeReminderFailures,
+  showWindow: remind,
+}
 
 const invitation: InvitationApi = {
   displayedMail,
@@ -311,10 +322,18 @@ compose.onAfterSend.addListener((tab, info) => {
     console.error('[Linus-Kalender] «wartet auf …» nicht gesetzt', error)
   })
 })
-// Die Karte in der Mail fragt und wünscht; alles andere überhört das Hintergrundskript
-messenger.runtime.onMessage.addListener((request: unknown, sender) =>
-  answerCard(invitation, request, sender.tab?.id),
+// Die Karte in der Mail fragt und wünscht, das Fenster der Erinnerungen übergibt seine Arbeit;
+// alles andere überhört das Hintergrundskript
+messenger.runtime.onMessage.addListener(
+  (request: unknown, sender) =>
+    answerCard(invitation, request, sender.tab?.id) ?? answerReminderWindow(reminderWork, request),
 )
+// Ging das Fenster der Erinnerungen zu, bevor es einen Fehler melden konnte, kommt es wieder
+messenger.windows.onRemoved.addListener(() => {
+  afterWindowClosed(reminderWork).catch((error: unknown) => {
+    console.error('[Linus-Kalender] Fehler der Erinnerung nicht gemeldet', error)
+  })
+})
 // Linus-Mail fragt von aussen: «Zeit finden» für die Mail, die im Editor offen ist (K8.9)
 const mailBridge: MailBridgeApi = {
   version: getAddonVersion,

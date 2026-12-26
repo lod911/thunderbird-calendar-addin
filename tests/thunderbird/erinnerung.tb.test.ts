@@ -70,6 +70,8 @@ const inCard = (title: string, selector: string) =>
     `),
   )
 const setTakeover = (isOn: boolean) => client.setTakeover(isOn)
+/** «Sofort» im echten Thunderbird: samt der Zeit, die das Nachsehen von aussen braucht */
+const SOON_MS = 2000
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 beforeAll(async () => {
@@ -157,28 +159,37 @@ describe('Fenster der Erinnerungen im echten Thunderbird', () => {
 
     await client.waitFor('eine Erinnerung', async () => (await titles()).length === 1)
     expect(await titles()).toEqual(['Sitzung'])
-    expect((await stored('belege'))?.isCompleted).toBe(true)
+    await client.waitFor('erledigt', async () => (await stored('belege'))?.isCompleted === true)
+    await client.waitFor('eine fällig', async () => (await due()).length === 1)
     expect((await due()).map((entry) => entry.id)).toEqual(['sitzung'])
+    await client.waitFor(
+      'Meldung',
+      async () => (await client.inReminderWindow(() => client.texts('.toast .msg'))).length === 1,
+    )
+    // Dasselbe Fenster wie zuvor: Es ging dazwischen nicht zu und wieder auf
+    expect(await client.reminderWindowCount()).toBe(1)
     expect(await client.inReminderWindow(() => client.texts('.toast .msg'))).toEqual([
       'Erledigt: Belege einreichen',
     ])
   })
 
-  it('«Nächster Tag, 08:00» verlegt den Termin; die Dauer bleibt, das Fenster schliesst', async () => {
+  it('«Nächster Tag, 08:00» auf der letzten Karte: Das Fenster schliesst sofort; der Termin ist danach verlegt, die Dauer bleibt', async () => {
+    const from = Date.now()
     expect(await inCard('Sitzung', '[data-act="shift-next"]')).toBe(true)
 
+    await windowClosed(20_000)
+    // Keine Meldung mit «Rückgängig» hält das Fenster mehr offen (K12.13)
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
     await client.waitFor('Termin verlegt', async () => (await stored('sitzung'))?.startMs !== soon)
     const moved = atMinutes(addDays(soonDay, 1), 8 * 60)
     expect(await stored('sitzung')).toMatchObject({
       startMs: moved,
       endMs: moved + 90 * MINUTE_MS,
     })
-    expect(await due()).toEqual([])
-    // Leer und die Meldung vorbei: Das Fenster hat nichts mehr zu zeigen
-    await windowClosed(20_000)
+    await client.waitFor('keine Erinnerung', async () => (await due()).length === 0)
   })
 
-  it('das Kreuz verwirft die Erinnerung in Thunderbird', async () => {
+  it('das Kreuz verwirft die Erinnerung in Thunderbird; das Fenster schliesst sofort', async () => {
     await client.addIcs(calendarId, ics(TASK.replace('UID:belege', 'UID:spesen')))
     await windowOpen()
     await client.waitFor('Erinnerung im Fenster', async () => (await titles()).length === 1)
@@ -186,12 +197,69 @@ describe('Fenster der Erinnerungen im echten Thunderbird', () => {
     await client.screenshotReminderWindow('erinnerung-dunkel.png')
     await client.setDark(false)
 
+    const from = Date.now()
     expect(await inCard('Belege einreichen', '[data-act="dismiss"]')).toBe(true)
 
     await windowClosed()
-    expect(await due()).toEqual([])
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
+    await client.waitFor('keine Erinnerung', async () => (await due()).length === 0)
     expect(await client.storedIcs(calendarId, 'spesen')).toContain('X-MOZ-LASTACK')
     expect((await stored('spesen'))?.isCompleted).toBe(false)
+  })
+
+  it('«Erledigt» auf der letzten Karte wartet nicht auf das Schreiben: Das Fenster ist zu, danach ist die Aufgabe erledigt und die Erinnerung weg (K12.13)', async () => {
+    await client.addIcs(calendarId, ics(TASK.replace('UID:belege', 'UID:quittung')))
+    await windowOpen()
+    await client.waitFor('Erinnerung im Fenster', async () => (await titles()).length === 1)
+    // Wie ein Kalender auf einem langsamen Server: Das Schreiben dauert vier Sekunden
+    await client.tamperWrites(calendarId, { delayMs: 4000 })
+
+    const from = Date.now()
+    expect(await inCard('Belege einreichen', '[data-act="done"]')).toBe(true)
+
+    await windowClosed()
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
+    // Das Schreiben ist noch unterwegs; es läuft im Hintergrund weiter
+    expect((await stored('quittung'))?.isCompleted).toBe(false)
+    await client.waitFor('erledigt', async () => (await stored('quittung'))?.isCompleted === true)
+    await client.waitFor('keine Erinnerung', async () => (await due()).length === 0)
+    await client.tamperWrites(calendarId, null)
+    expect(await client.isReminderWindowOpen()).toBe(false)
+  })
+
+  it('scheitert das Schreiben im Hintergrund, bleibt die Erinnerung, und das Fenster kommt mit der Fehlermeldung wieder (K12.13)', async () => {
+    await client.addIcs(calendarId, ics(TASK.replace('UID:belege', 'UID:rechnung')))
+    await windowOpen()
+    await client.waitFor('Erinnerung im Fenster', async () => (await titles()).length === 1)
+    await client.tamperWrites(calendarId, { delayMs: 2500, error: 'Server nicht erreichbar' })
+
+    const from = Date.now()
+    expect(await inCard('Belege einreichen', '[data-act="done"]')).toBe(true)
+    await windowClosed()
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
+
+    await windowOpen()
+    const message = await client.waitFor('Fehlermeldung', async () => {
+      const [text] = await client.inReminderWindow(() => client.texts('.toast .msg'))
+      return text ?? null
+    })
+    expect(message).toContain('Belege einreichen')
+    // Der Satz für den User; was der Server sagte, steht im Protokoll
+    expect(message).toContain('Thunderbird konnte die Änderung nicht speichern.')
+    expect(await titles()).toEqual(['Belege einreichen'])
+    expect((await stored('rechnung'))?.isCompleted).toBe(false)
+    expect((await due()).map((entry) => entry.id)).toEqual(['rechnung'])
+    await client.screenshotReminderWindow('erinnerung-gescheitert.png')
+  })
+
+  it('geht nach dem Fehler beim zweiten Versuch durch', async () => {
+    await client.tamperWrites(calendarId, null)
+
+    expect(await inCard('Belege einreichen', '[data-act="done"]')).toBe(true)
+
+    await windowClosed()
+    await client.waitFor('erledigt', async () => (await stored('rechnung'))?.isCompleted === true)
+    await client.waitFor('keine Erinnerung', async () => (await due()).length === 0)
   })
 
   it('«Öffnen» zeigt Späteres im Bereich Planen, in seiner Woche und gewählt (V139)', async () => {

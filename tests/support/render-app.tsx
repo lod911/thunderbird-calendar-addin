@@ -1,5 +1,6 @@
 // Stellt den Kalender-Tab mit einer Attrappe von calendarData in den Browser der Tests.
 import { render } from 'preact'
+import { type ReminderWorkApi, settleReminder } from '../../src/background/reminder-work'
 import type {
   AboutServices,
   MailServices,
@@ -26,6 +27,7 @@ import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outc
 import type { NoticeRequest } from '../../src/core/mail/request'
 import type { Place } from '../../src/core/places/places'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
+import type { ReminderFailure, ReminderWork } from '../../src/core/reminder/work'
 import {
   LINUS_MAIL_ID,
   parseSiblingSettings,
@@ -100,6 +102,8 @@ export interface AppOptions {
   commandsFor?: { source: MailSource | Error | null; recents?: RecentQuick[] }
   /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
   reminders?: Item[]
+  /** Was im Hintergrund gescheitert ist, während kein Fenster der Erinnerungen offen war */
+  reminderFailures?: ReminderFailure[]
   /** Statt des Kalender-Tabs das niedrige Fenster mit einer Meldung des Hintergrunds */
   notice?: NoticeRequest
   /** Statt des Kalender-Tabs der Tab der Aufgaben, mit der gemerkten Ansicht */
@@ -126,10 +130,16 @@ export interface AppOptions {
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
 export interface FakeReminders extends ReminderServices {
   dismissed: Item[]
+  /** Was das Fenster dem Hintergrundskript übergeben hat */
+  settled: ReminderWork[]
   shown: { id: string; area: ShowArea }[]
   closed: number
+  /** Thunderbird verwirft die Erinnerung; sie verschwindet aus der Liste */
+  dismiss(item: Item): Promise<void>
   /** Thunderbird meldet eine weitere fällige Erinnerung */
   arrive(item: Item): Promise<void>
+  /** Thunderbird lädt die Alarme neu: dieselben Erinnerungen, frisch gelesen */
+  reload(): Promise<void>
 }
 
 /** Attrappe von Thunderbirds Mails */
@@ -199,6 +209,7 @@ export async function renderApp({
   fromMail,
   commandsFor,
   reminders: due,
+  reminderFailures,
   notice,
   tasksTab,
   takeover = null,
@@ -230,8 +241,26 @@ export async function renderApp({
     return command.id === 'refresh' ? refreshed : null
   }
   let dueList = due ?? []
+  let failureList = reminderFailures ?? []
+  // Das Hintergrundskript der Prüfung: der echte Ablauf, vor der Attrappe des Kalenders
+  let keptFailures: ReminderFailure[] = []
+  const reminderWork: ReminderWorkApi = {
+    modify: (entry, changes, options) => source.modifyItem(entry, changes, options),
+    dismiss: (entry) => reminders.dismiss(entry),
+    failures: async () => keptFailures,
+    saveFailures: async (list) => {
+      keptFailures = list
+    },
+    // Das Fenster der Prüfung ist offen: Es holt die Fehler gleich ab
+    showWindow: async () => {
+      failureList = keptFailures
+      keptFailures = []
+      draw()
+    },
+  }
   const reminders: FakeReminders = {
     dismissed: [],
+    settled: [],
     shown: [],
     closed: 0,
     dismiss: async (entry) => {
@@ -239,12 +268,21 @@ export async function renderApp({
       dueList = dueList.filter((candidate) => candidate.id !== entry.id)
       draw()
     },
+    settle: (work) => {
+      reminders.settled.push(work)
+      return settleReminder(reminderWork, work)
+    },
     show: (entry, area) => void reminders.shown.push({ id: entry.id, area }),
     close: () => {
       reminders.closed += 1
     },
     arrive: async (entry) => {
       dueList = [entry, ...dueList]
+      draw()
+      await settled()
+    },
+    reload: async () => {
+      dueList = dueList.map((entry) => ({ ...entry }))
       draw()
       await settled()
     },
@@ -394,7 +432,7 @@ export async function renderApp({
     }
     render(
       due ? (
-        <ReminderWindow {...shared} window={reminders} list={dueList} />
+        <ReminderWindow {...shared} window={reminders} list={dueList} failures={failureList} />
       ) : notice ? (
         <NoticeWindow {...shared} window={win} notice={notice} />
       ) : fromMail ? (

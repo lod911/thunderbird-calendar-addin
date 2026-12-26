@@ -24,12 +24,26 @@ export interface ToastOptions {
   isError?: boolean
 }
 
+/** Wie eine Änderung geschrieben wird, nachdem die Rückfrage beantwortet ist */
+export interface Prepared {
+  options: WriteOptions
+  /** Eine Mitteilung geht hinaus: Dann lässt sich die Änderung nicht still zurücknehmen */
+  isNotified: boolean
+}
+
 export interface Actions {
   /** Ein Eintrag, der schon am neuen Ort steht, während noch gefragt wird */
   pending: Item | null
   isToastShown: boolean
   toast(message: string, options?: ToastOptions): void
   ask(question: Question): Promise<Answer | null>
+  /**
+   * Der erste Teil von `change`: fragt, wenn die Änderung eine Rückfrage braucht (Serie,
+   * Mitteilung an Eingeladene). `null`: Der User hat abgebrochen.
+   */
+  prepare(item: Item, changes: ItemChanges): Promise<Prepared | null>
+  /** Der letzte Teil von `change`: meldet die gespeicherte Änderung, wenn möglich mit «Rückgängig» */
+  report(item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string): void
   /** Ändert den Eintrag. `false`: Der User hat abgebrochen oder das Speichern ist gescheitert. */
   change(item: Item, changes: ItemChanges, message: string): Promise<boolean>
   /** Hakt eine Aufgabe ab oder öffnet sie wieder */
@@ -107,40 +121,60 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [],
   )
 
-  const change = useCallback(
-    async (item: Item, changes: ItemChanges, message: string): Promise<boolean> => {
-      const failed = (error: unknown) =>
-        toast(t('saveFailed', item.title, errorText(error)), { isError: true })
+  const prepare = useCallback(
+    async (item: Item, changes: ItemChanges): Promise<Prepared | null> => {
       const question = questionFor(item, store.calendar(item.calendarId), 'change', changes)
       let answer: Answer = {}
       if (question) {
         setPending({ ...item, ...changes })
         const given = await ask(question)
         setPending(null)
-        if (!given) return false
+        if (!given) return null
         answer = given
       }
       const scope = impliedScope(item, changes)
-      const options = { ...writeOptions(question, answer), ...(scope && { scope }) }
+      return {
+        options: { ...writeOptions(question, answer), ...(scope && { scope }) },
+        isNotified: wasNotified(question, answer),
+      }
+    },
+    [store, ask],
+  )
+
+  const report = useCallback(
+    (item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string) => {
+      if (prepared.isNotified) {
+        toast(message + t('toastNotified'))
+        return
+      }
+      const undo = undoChanges(item, changes, saved, prepared.options)
+      toast(message, {
+        undo: () => {
+          store
+            .modify(undo.item, undo.changes, undo.options)
+            .catch((error: unknown) =>
+              toast(t('saveFailed', item.title, errorText(error)), { isError: true }),
+            )
+        },
+      })
+    },
+    [store, toast],
+  )
+
+  const change = useCallback(
+    async (item: Item, changes: ItemChanges, message: string): Promise<boolean> => {
+      const prepared = await prepare(item, changes)
+      if (!prepared) return false
       try {
-        const saved = await store.modify(item, changes, options)
-        if (wasNotified(question, answer)) {
-          toast(message + t('toastNotified'))
-        } else {
-          const undo = undoChanges(item, changes, saved, options)
-          toast(message, {
-            undo: () => {
-              store.modify(undo.item, undo.changes, undo.options).catch(failed)
-            },
-          })
-        }
+        const saved = await store.modify(item, changes, prepared.options)
+        report(item, changes, saved, prepared, message)
         return true
       } catch (error) {
-        failed(error)
+        toast(t('saveFailed', item.title, errorText(error)), { isError: true })
         return false
       }
     },
-    [store, toast, ask],
+    [store, toast, prepare, report],
   )
 
   const toggleDone = useCallback(
@@ -237,13 +271,15 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       isToastShown: toastState !== null,
       toast,
       ask,
+      prepare,
+      report,
       change,
       toggleDone,
       create,
       remove,
       move,
     }),
-    [pending, toastState, toast, ask, change, toggleDone, create, remove, move],
+    [pending, toastState, toast, ask, prepare, report, change, toggleDone, create, remove, move],
   )
 
   return (
