@@ -1447,13 +1447,60 @@ body.dragging * {
 
 /* Seitliches Feld */
 .panel {
-  width: 372px;
+  /* Die Breite stellt der Mensch am Griff ein (PanelGrip.tsx); der Ansicht daneben bleibt Platz */
+  width: var(--panel-w, 372px);
+  max-width: calc(100% - 480px);
+  min-width: 300px;
   flex: none;
+  position: relative;
   border-left: 1px solid var(--line);
   background: var(--surface);
   display: flex;
   flex-direction: column;
   animation: in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Griff an der linken Kante: liegt halb auf der Kante, zeigt sich unter der Maus und mit Fokus */
+.panel .prz {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel .prz::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.panel .prz:hover::after,
+.panel .prz:focus-visible::after,
+body.resizing .panel .prz::after {
+  opacity: 1;
+}
+
+.panel .prz:focus-visible {
+  outline: none;
+}
+
+/* Solange die Breite gezogen wird, markiert die Maus keinen Text */
+body.resizing,
+body.resizing * {
+  /* biome-ignore lint/complexity/noImportantStyles: gilt vor dem Zeiger jedes Elements darunter */
+  cursor: col-resize !important;
+  /* biome-ignore lint/complexity/noImportantStyles: gilt vor jeder Regel darunter */
+  user-select: none !important;
 }
 
 @keyframes in {
@@ -1890,6 +1937,7 @@ body.dragging * {
   position: static;
   box-shadow: none;
   width: auto;
+  max-width: none;
   flex: 1;
   min-width: 0;
   border-left: 0;
@@ -3274,7 +3322,9 @@ button.gap:focus-visible {
     top: 0;
     bottom: 0;
     right: 0;
-    width: min(372px, 100%);
+    width: min(var(--panel-w, 372px), 100%);
+    max-width: 100%;
+    min-width: 0;
     box-shadow: var(--shadow);
   }
 

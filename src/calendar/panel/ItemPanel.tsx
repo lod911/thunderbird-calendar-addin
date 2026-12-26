@@ -50,6 +50,7 @@ import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
 import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
+import { usePanelGrip } from './PanelGrip'
 import { PlaceField } from './PlaceField'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
 import { RepeatDialog } from './RepeatDialog'
@@ -111,6 +112,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     wasPicking.current = isPicking
   }, [isPicking, mailWindow])
   const root = useRef<HTMLElement>(null)
+  const { width, grip } = usePanelGrip(root)
   const titleInput = useRef<HTMLInputElement>(null)
   const attendeesInput = useRef<HTMLInputElement>(null)
 
@@ -335,6 +337,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       <aside
         ref={root}
         class="panel"
+        style={{ '--panel-w': `${width}px` }}
         tabIndex={-1}
         aria-label={t(isTask ? 'panelEditTask' : 'panelEditEvent')}
         onKeyDown={onKeyDown}
@@ -729,6 +732,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             </>
           )}
         </div>
+        {grip}
       </aside>
       {picking && (
         <WhenPicker

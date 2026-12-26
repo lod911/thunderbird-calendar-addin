@@ -1,5 +1,6 @@
 import { TABLE_DATE_FORMATS, type TableDateFormat } from '../find-time/table'
 import { EXCERPT_LEVELS, type ExcerptLevel, type ExcerptLevels } from '../mail/excerpt'
+import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, PANEL_WIDTH } from '../panel/width'
 
 /** Die Bereiche des Kalender-Tabs, in der Reihenfolge der Kopfzeile */
 export const AREAS = ['plan', 'findTime', 'today'] as const
@@ -55,6 +56,8 @@ export interface Settings {
   sidebarShown: boolean
   /** Wie viele Monate die Monatsleiste zeigt */
   miniMonths: number
+  /** Breite des seitlichen Felds in Pixeln, im Kalender-Tab und im Tab der Aufgaben */
+  panelWidth: number
   /** Kalender, deren Einträge der Kalender-Tab nicht zeigt */
   hiddenCalendarIds: string[]
   /** Thunderbirds eigene Haken sind einmal übernommen; seither gelten nur die eigenen */
@@ -117,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taskListShown: true,
   sidebarShown: true,
   miniMonths: 2,
+  panelWidth: PANEL_WIDTH,
   hiddenCalendarIds: [],
   calendarsInherited: false,
   defaultCalendarId: null,
@@ -194,6 +198,7 @@ export function parseSettings(value: unknown): Settings {
       stored.miniMonths,
       DEFAULT_SETTINGS.miniMonths,
     ),
+    panelWidth: between(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH, stored.panelWidth, PANEL_WIDTH),
     hiddenCalendarIds: Array.isArray(stored.hiddenCalendarIds)
       ? stored.hiddenCalendarIds.filter((id): id is string => typeof id === 'string')
       : [],

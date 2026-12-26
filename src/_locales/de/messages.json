@@ -131,6 +131,10 @@
   "toolbarNewTask": { "message": "Neue Aufgabe" },
   "toolbarNewEventHint": { "message": "Neuen Termin im seitlichen Feld anlegen" },
   "toolbarNewTaskHint": { "message": "Neue Aufgabe im seitlichen Feld anlegen" },
+  "panelWidthLabel": { "message": "Breite des Felds" },
+  "panelWidthHint": {
+    "message": "Breite ziehen oder mit Pfeil links und Pfeil rechts ändern · Doppelklick: Standardbreite"
+  },
   "panelEditEvent": { "message": "Termin bearbeiten" },
   "panelEditTask": { "message": "Aufgabe bearbeiten" },
   "panelTypeLabel": { "message": "Art" },
