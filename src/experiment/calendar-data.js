@@ -617,6 +617,55 @@ async function findItem(calendar, { id, recurrenceId }, scope) {
   return { parent, occurrence: info.getOccurrenceFor(date) }
 }
 
+/**
+ * Der eine Eintrag, wie `getItems` ihn beschriebe (K12.15). Eine Serie ohne genanntes Vorkommen:
+ * bei Aufgaben das Vorkommen, das der Tab «Linus-Aufgaben» als ihre Zeile zeigt; bei Terminen
+ * das nächste ab jetzt, sonst das letzte.
+ * @returns `null`: Den Kalender oder den Eintrag gibt es nicht, oder der Kalender ist abgeschaltet
+ */
+async function lookUpItem({ calendarId, id, recurrenceId }) {
+  const calendar = cal.manager.getCalendarById(calendarId)
+  if (!calendar || calendar.getProperty('disabled')) return null
+  const parent = await calendar.getItem(id)
+  if (!parent) return null
+  const info = parent.recurrenceInfo
+  if (!info) return describeItem(parent)
+  if (recurrenceId) {
+    try {
+      const { occurrence } = await findItem(calendar, { id, recurrenceId })
+      return describeItem(occurrence ?? parent)
+    } catch {
+      // Dieses Vorkommen gibt es nicht, oder seine Kennung ist kein Zeitpunkt
+      return null
+    }
+  }
+  if (parent.isTodo()) return describeItem(seriesRow(parent))
+  const from = cal.dtz.now()
+  return describeItem(
+    nextOccurrence(info, from) ??
+      info.getOccurrences(parent.recurrenceStartDate, from, 0).at(-1) ??
+      parent,
+  )
+}
+
+/** So weit voraus wird das nächste Vorkommen gesucht: erst nah, dann weiter (Tage) */
+const NEXT_WITHIN_DAYS = [45, 400, 4000]
+
+/**
+ * Das nächste Vorkommen ab `from`, gezählt wie `getItems` zählt: `getNextOccurrence` verschiebt
+ * Serien ohne Zeitzone um deren Abstand zur Weltzeit, und ohne Ende des Zeitraums zählt
+ * Thunderbird gar nicht.
+ */
+function nextOccurrence(info, from) {
+  for (const days of NEXT_WITHIN_DAYS) {
+    const until = from.clone()
+    until.day += days
+    const [next] = info.getOccurrences(from, until, 1)
+    if (next) return next
+  }
+  return null
+}
+
 /** Für «alle Vorkommen»: der Schritt, um den das Vorkommen wandert, gilt für die ganze Serie */
 function shiftToSeries(changes, occurrence, parent) {
   const [from, to] = [describeItem(occurrence), describeItem(parent)]
@@ -1410,6 +1459,8 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
         this.watchAlarms()
         return [...this.reminders.values()].reverse().map(describeItem)
       },
+
+      lookUpItem,
 
       /** Verwirft die Erinnerung, wie es das Kreuz in Thunderbirds eigenem Fenster tut */
       dismissReminder: async ({ calendarId, id, recurrenceId }) => {

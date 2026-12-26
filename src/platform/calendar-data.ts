@@ -58,6 +58,7 @@ interface CalendarDataApi {
   ): Promise<StoredItem>
   restoreItem(ref: ItemRef, replacement: ItemRef | null): Promise<StoredItem>
   getReminders(): Promise<StoredItem[]>
+  lookUpItem(ref: ItemRef): Promise<StoredItem | null>
   dismissReminder(ref: ItemRef): Promise<void>
   readInvitation(messageId: number, ics: string): Promise<StoredInvitation>
   answerInvitation(
@@ -207,6 +208,15 @@ const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
 /** Ein Eintrag wurde angelegt, geändert oder gelöscht, gleich von wem */
 export const onChange = (listener: (change: Change) => void) =>
   listen(api().onChange, ({ what, item }) => listener({ what, item: toItem(item) }))
+
+/**
+ * Der eine Eintrag, wie er heute im Kalender steht (K12.15); `null`: Es gibt ihn nicht (mehr).
+ * Eine Serie ohne Vorkommen kommt als ihr nächstes Vorkommen, sonst als ihr letztes.
+ */
+export const lookUpItem = (ref: ItemRef): Promise<Item | null> =>
+  api()
+    .lookUpItem(toRef(ref))
+    .then((found) => (found ? toItem(found) : null))
 
 /** Die fälligen Erinnerungen, wie Thunderbird sie gemeldet hat; die neueste zuoberst (V139) */
 export const getReminders = (): Promise<Item[]> =>

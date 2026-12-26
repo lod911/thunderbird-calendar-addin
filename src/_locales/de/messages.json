@@ -856,6 +856,9 @@
   "tasksBulkDone": { "message": "$1 Aufgaben erledigt." },
   "tasksBulkReopened": { "message": "$1 Aufgaben wieder offen." },
   "tasksBulkFailed": { "message": "$1 von $2 Aufgaben liessen sich nicht ändern. ($3)" },
+  "tasksRevealed": {
+    "message": "Ansicht «Alle Aufgaben» ohne Suche und Filter: So ist die Aufgabe zu sehen."
+  },
   "tasksSeriesDone": { "message": "«$1» erledigt · nächste Fälligkeit $2" },
   "tasksShowInCalendar": { "message": "Im Kalender zeigen" },
   "tasksUnreadable": { "message": "Die Aufgaben liessen sich nicht lesen. ($1)" }

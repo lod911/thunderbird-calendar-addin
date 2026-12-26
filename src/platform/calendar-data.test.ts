@@ -14,6 +14,7 @@ import {
   getTaskRows,
   getTasks,
   listCalendars,
+  lookUpItem,
   modifyItem,
   moveItem,
   onCalendarChange,
@@ -48,6 +49,7 @@ const api = {
   getDoneTasks: vi.fn(async (..._args: unknown[]) => []),
   getTaskRows: vi.fn(async () => []),
   getReminders: vi.fn(async () => []),
+  lookUpItem: vi.fn(async (..._args: unknown[]): Promise<unknown> => null),
   dismissReminder: vi.fn(async (..._args: unknown[]) => undefined),
   readInvitation: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
   answerInvitation: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({})),
@@ -257,6 +259,33 @@ describe('Hülle um calendarData', () => {
 
     expect((await getTaskRows())[0]?.items).toEqual([{ id: 'a', mail: null, waiting: null }])
     expect(api.getTaskRows).toHaveBeenCalledOnce()
+  })
+
+  describe('Ein einzelner Eintrag (K12.15)', () => {
+    it('sucht nur mit der Kennung und liefert den Eintrag, Notiz und Mail getrennt', async () => {
+      api.lookUpItem.mockResolvedValueOnce({
+        id: 'a',
+        descriptionText: 'Notiz',
+        descriptionHtml: '',
+        mailId: 'm@example.com',
+      } as never)
+
+      const wanted = { calendarId: 'k1', id: 'a', recurrenceId: null, title: 'Sitzung' }
+
+      const found = await lookUpItem(wanted)
+
+      expect(api.lookUpItem).toHaveBeenCalledExactlyOnceWith({
+        calendarId: 'k1',
+        id: 'a',
+        recurrenceId: null,
+      })
+      expect(found).toMatchObject({ id: 'a', descriptionText: 'Notiz', waiting: null })
+      expect(found?.mail?.messageId).toBe('m@example.com')
+    })
+
+    it('liefert nichts, wenn es den Eintrag nicht gibt', async () => {
+      expect(await lookUpItem({ calendarId: 'k1', id: 'fehlt', recurrenceId: null })).toBeNull()
+    })
   })
 
   describe('Erinnerungen (V139)', () => {

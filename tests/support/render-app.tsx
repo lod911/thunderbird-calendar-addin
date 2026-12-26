@@ -478,6 +478,7 @@ export async function renderApp({
           }}
           showInCalendar={(entry) => void calendarShown.push(entry)}
           menuRequest={menuRequest}
+          shown={shown}
         />
       ) : (
         <CalendarApp {...shared} shown={shown} findRequest={findRequest} command={command} />

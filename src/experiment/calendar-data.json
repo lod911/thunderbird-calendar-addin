@@ -139,6 +139,12 @@
         "parameters": []
       },
       {
+        "name": "lookUpItem",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "ref", "type": "object", "additionalProperties": true }]
+      },
+      {
         "name": "dismissReminder",
         "type": "function",
         "async": true,

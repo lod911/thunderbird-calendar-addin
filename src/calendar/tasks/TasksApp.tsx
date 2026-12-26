@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import type { MenuRequest } from '../../core/commands/request'
 import type { TaskView } from '../../core/tasks/task-view'
+import type { ShowRequest } from '../app-context'
 import { AppShell, type ShellProps } from '../CalendarApp'
 import { TasksArea } from './TasksArea'
 
@@ -14,6 +15,8 @@ interface Props extends ShellProps {
   showInCalendar(task: Item): void
   /** Das Kürzel für das Befehlsmenü wurde ausserhalb der Seite gedrückt */
   menuRequest?: MenuRequest | null
+  /** Eine Aufgabe, die ein anderes Linus-Add-in zeigen will (K12.15) */
+  shown?: ShowRequest | null
 }
 
 export function TasksApp({
@@ -21,6 +24,7 @@ export function TasksApp({
   onViewChange,
   showInCalendar,
   menuRequest = null,
+  shown = null,
   ...shell
 }: Props) {
   const [view, setView] = useState(start)
@@ -36,6 +40,7 @@ export function TasksApp({
           onView={change}
           showInCalendar={showInCalendar}
           menuRequest={menuRequest}
+          shown={shown}
         />
       </main>
     </AppShell>

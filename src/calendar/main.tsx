@@ -22,6 +22,7 @@ import {
   insertTableInEditor,
   onFindRequest,
   onShowRequest,
+  onShowTask,
   onTabCommand,
   onTasksMenu,
   openCalendarTab,
@@ -314,6 +315,7 @@ if (root) {
     document.title = getMessage('tasksName')
     const view = await loadTaskView().catch(() => startView())
     let menuRequest: MenuRequest | null = null
+    let shownTask: ShowRequest | null = null
     let saving: ReturnType<typeof setTimeout> | undefined
     const remember = (next: TaskView) => {
       clearTimeout(saving)
@@ -333,6 +335,7 @@ if (root) {
             void showInCalendar(item).catch(failed('Kalender-Tab nicht geöffnet'))
           }
           menuRequest={menuRequest}
+          shown={shownTask}
         />,
         root,
       )
@@ -340,6 +343,11 @@ if (root) {
     // Das Kürzel für das Befehlsmenü, ausserhalb der Seite gedrückt
     onTasksMenu((request) => {
       menuRequest = request
+      draw()
+    })
+    // Ein anderes Linus-Add-in will eine Aufgabe sehen (K12.15)
+    onShowTask((request) => {
+      shownTask = request
       draw()
     })
     markShown()

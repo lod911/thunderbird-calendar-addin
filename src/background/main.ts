@@ -8,6 +8,7 @@ import {
   getItems,
   getReminders,
   listCalendars,
+  lookUpItem,
   modifyItem,
   onReminder,
   readInvitation,
@@ -21,6 +22,7 @@ import {
   requestFind,
   requestTabCommand,
   requestTasksMenu,
+  showInTasks,
 } from '../platform/mail'
 import {
   isTakenOver,
@@ -72,6 +74,7 @@ import {
 import { type ReminderWindowApi, showReminders } from './reminder-window'
 import { afterWindowClosed, answerReminderWindow, type ReminderWorkApi } from './reminder-work'
 import { createSettingsBridge } from './settings-bridge'
+import { answerShowItem, type ShowBridgeApi } from './show-bridge'
 import { applyTakeover, followRequest, type TakeoverApi } from './takeover'
 
 interface MenuEvent<Info> {
@@ -362,11 +365,19 @@ const commandBridge: CommandBridgeApi = {
   askCalendarTab: (command) => requestTabCommand(command),
   now: () => Date.now(),
 }
+// Ein anderes Linus-Add-in will einen Eintrag sehen, etwa einen Treffer seiner Suche
+const showBridge: ShowBridgeApi = {
+  lookUp: lookUpItem,
+  showInCalendar: ({ calendarId, id, recurrenceId, startMs }) =>
+    openInCalendar({ calendarId, id, recurrenceId }, startMs),
+  showInTasks,
+}
 messenger.runtime.onMessageExternal.addListener(
   (message: unknown, sender) =>
     answerLinusMail(mailBridge, message, sender.id) ??
     answerSettings(message, sender.id) ??
-    answerCommands(commandBridge, message, sender.id),
+    answerCommands(commandBridge, message, sender.id) ??
+    answerShowItem(showBridge, message, sender.id),
 )
 // Die Übernahme von Thunderbirds Kalender (V175 bis V182): Bei jedem Start des Hintergrunds gilt,
 // was in den Einstellungen steht; ein zweites Übernehmen ändert nichts. Was den alten Kalender

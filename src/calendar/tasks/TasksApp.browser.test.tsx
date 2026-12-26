@@ -1378,6 +1378,117 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
   })
 })
 
+describe('Tab «Linus-Aufgaben»: eine Aufgabe von aussen zeigen (K12.15)', () => {
+  const NOTE = 'Ansicht «Alle Aufgaben» ohne Suche und Filter: So ist die Aufgabe zu sehen.'
+  const found = (id: string) => {
+    const wanted = tasks().find((entry) => entry.id === id)
+    if (!wanted) throw new Error(`Keine Aufgabe: ${id}`)
+    return wanted
+  }
+  const show = (wanted: Item) => app.show(wanted, 'plan', true)
+  const fieldTitle = () => app.$<HTMLInputElement>('.panel [data-f="title"]')?.value ?? null
+
+  it('öffnet das Feld der Aufgabe und hebt ihre Zeile hervor; die Ansicht bleibt', async () => {
+    await open()
+
+    await show(found('offerte'))
+
+    expect(fieldTitle()).toBe('Offerte Beispiel AG senden')
+    expect(row('offerte')?.classList.contains('open')).toBe(true)
+    expect(app.text('.tb .vw')).toBe('Offen')
+    expect(app.$('.toast')).toBeNull()
+  })
+
+  it('wechselt auf «Alle Aufgaben», wenn die Ansicht die Aufgabe verdeckt, und sagt es', async () => {
+    await open()
+    expect(row('rueckruf')).toBeNull()
+
+    await show(found('rueckruf'))
+
+    expect(app.text('.tb .vw')).toBe('Alle Aufgaben')
+    expect(row('rueckruf')?.classList.contains('open')).toBe(true)
+    expect(fieldTitle()).toBe('Rückruf Muster')
+    expect(app.text('.toast .msg')).toBe(NOTE)
+    expect(app.taskView().side.view).toBe('all')
+  })
+
+  it('leert Suche und Spaltenfilter, wenn sie die Aufgabe verdecken', async () => {
+    await open(withView({ search: 'bericht', filter: { title: 'lesen' } }))
+    expect(titles()).toEqual(['Bericht lesen'])
+
+    await show(found('offerte'))
+
+    expect(app.$<HTMLInputElement>('.tsearch')?.value).toBe('')
+    expect(app.$<HTMLInputElement>('.tfl input[data-filter="title"]')?.value).toBe('')
+    expect(row('offerte')?.classList.contains('open')).toBe(true)
+    expect(app.text('.toast .msg')).toBe(NOTE)
+  })
+
+  it('klappt die Gruppe auf, unter der die Aufgabe liegt; Suche und Ansicht bleiben', async () => {
+    await open(withView({ collapsed: ['due:today'] }))
+    expect(row('offerte')).toBeNull()
+
+    await show(found('offerte'))
+
+    expect(row('offerte')?.classList.contains('open')).toBe(true)
+    expect(app.text('.tb .vw')).toBe('Offen')
+    expect(app.$('.toast')).toBeNull()
+    expect(app.taskView().collapsed).toEqual([])
+  })
+
+  it('zeigt bei einer Serie ihre eine Zeile, gleich welches Vorkommen verlangt ist', async () => {
+    await open()
+    const last = tasks().find((entry) => entry.recurrenceId === '2027-01-22')
+    if (!last) throw new Error('Vorkommen fehlt')
+
+    await show(last)
+
+    expect(row('serie')?.classList.contains('open')).toBe(true)
+    expect(fieldTitle()).toBe('Wochenbericht')
+  })
+
+  it('rollt die Zeile ins Bild', async () => {
+    const many = Array.from({ length: 120 }, (_, index) =>
+      task(`Ablage ${String(index).padStart(3, '0')}`, { id: `ablage-${index}`, ...due(20) }),
+    )
+    await open({ items: [...tasks(), ...many], ...flat() })
+    const wanted = many.at(-1)
+    if (!wanted) throw new Error('Aufgabe fehlt')
+    expect(row(wanted.id)?.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight)
+
+    await show(wanted)
+
+    const box = row(wanted.id)?.getBoundingClientRect()
+    expect(box?.top).toBeGreaterThanOrEqual(0)
+    expect(box?.bottom).toBeLessThanOrEqual(window.innerHeight)
+  })
+
+  it('wartet auf eine Aufgabe, die der Tab noch nicht gelesen hat, und zeigt sie dann', async () => {
+    await open()
+    const fresh = task('Angebot nachfassen', { id: 'angebot', ...due(13) })
+
+    await show(fresh)
+    expect(app.$('.panel')).toBeNull()
+    app.source.items.push(fresh)
+    app.source.emit({ what: 'added', item: fresh })
+    await app.settled()
+
+    expect(fieldTitle()).toBe('Angebot nachfassen')
+    expect(row('angebot')?.classList.contains('open')).toBe(true)
+  })
+
+  it('zeigt jede Aufgabe nur einmal: Das geschlossene Feld bleibt zu', async () => {
+    await open()
+    await show(found('offerte'))
+
+    await app.click('.panel [data-act="cancel"]')
+    app.source.emit({ what: 'modified', item: found('belege') })
+    await app.settled()
+
+    expect(app.$('.panel')).toBeNull()
+  })
+})
+
 describe('Tab «Linus-Aufgaben»: gemerkte Ansicht und Störungen', () => {
   it('beginnt mit der gemerkten Ansicht', async () => {
     const start = startView()

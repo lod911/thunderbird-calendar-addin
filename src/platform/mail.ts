@@ -343,6 +343,33 @@ export const openInCalendar = (
     windowId,
   )
 
+const SHOW_TASK_KEY = 'showTask'
+
+/**
+ * Ein anderes Linus-Add-in will eine Aufgabe sehen (K12.15): den Tab «Linus-Aufgaben» nach vorn
+ * holen; dort wird ihre Zeile sichtbar, und ihr Feld geht auf.
+ */
+export async function showInTasks({
+  calendarId,
+  id,
+  recurrenceId,
+  startMs,
+}: ItemRef & Pick<Item, 'startMs'>): Promise<void> {
+  const request: ShowRequest = {
+    ref: { calendarId, id, recurrenceId },
+    startMs,
+    at: Date.now(),
+    area: 'plan',
+    isOpen: true,
+  }
+  await messenger.storage.local.set({ [SHOW_TASK_KEY]: request })
+  await openTasksTab()
+}
+
+/** Im Tab «Linus-Aufgaben»: meldet jede Aufgabe, die gezeigt werden soll */
+export const onShowTask = (listener: (request: ShowRequest) => void): (() => void) =>
+  onRequest(SHOW_TASK_KEY, parseShowRequest, listener)
+
 /** Im Kalender-Tab: meldet jeden Wunsch «Im Kalender zeigen» */
 export const onShowRequest = (listener: (request: ShowRequest) => void): (() => void) =>
   onRequest(SHOW_KEY, parseShowRequest, listener)

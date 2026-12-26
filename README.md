@@ -44,6 +44,7 @@ Das Befehlsmenü (Ctrl+Shift+P) zeigt hinter den eigenen Befehlen die der andere
 
 - **Linus-Kalender bietet an:** Linus-Kalender öffnen, Linus-Aufgaben öffnen, Neuer Termin, Neue Aufgabe, Gehe zu Planen, Zeit finden und Heute, Mit Server synchronisieren, Einstellungen von Linus-Kalender.
 - **Frage und Antwort:** `{ type: 'commands' }` ergibt `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }`, `{ type: 'runCommand', id }` ergibt `{ ok }`. Es gelten dieselben Kennungen wie bei den Einstellungen; wer fehlt, fehlt still.
+- **Eintrag zeigen:** `{ type: 'showItem', calendarId, id, recurrenceId?, target?: 'calendar' | 'tasks' }` ergibt `{ handled }`. Ohne `target` zeigt Linus-Kalender Termine im Kalender-Tab (Woche, gewählt, Feld offen) und Aufgaben in «Linus-Aufgaben» (Zeile im Bild, Feld offen). Einen Eintrag, den es nicht gibt, beantwortet er mit `handled: false` und öffnet nichts.
 
 ## Entwickeln
 

@@ -7,6 +7,7 @@ import type { CommandRun, CommandTarget, TableAction } from '../../core/commands
 import type { MenuRequest } from '../../core/commands/request'
 import { formatDateNumeric } from '../../core/format/format'
 import { rowKey } from '../../core/store/calendar-store'
+import { reveal } from '../../core/tasks/reveal'
 import {
   buildTable,
   columnTitle,
@@ -29,7 +30,7 @@ import {
 import { itemKey } from '../../core/view-cache/view-cache'
 import { impliedScope, undoChanges } from '../../core/write/question'
 import { useActions } from '../actions'
-import { t, useApp, useNow, useStoreVersion } from '../app-context'
+import { type ShowRequest, t, useApp, useNow, useStoreVersion } from '../app-context'
 import { CommandMenu } from '../commands/CommandMenu'
 import { isDialogOpen, useCommandsShortcut } from '../commands/shortcut'
 import { useSiblingCommand } from '../commands/sibling-command'
@@ -53,12 +54,14 @@ interface Props {
   showInCalendar(task: Item): void
   /** Das Kürzel für das Befehlsmenü wurde ausserhalb der Seite gedrückt */
   menuRequest: MenuRequest | null
+  /** Eine Aufgabe, die ein anderes Linus-Add-in zeigen will (K12.15) */
+  shown: ShowRequest | null
 }
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-export function TasksArea({ view, onView, showInCalendar, menuRequest }: Props) {
+export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: shownTask }: Props) {
   const { store, now, settings, openTab } = useApp()
   const actions = useActions()
   const panel = usePanel()
@@ -115,6 +118,27 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest }: Props) 
       },
     })
   }, [all])
+
+  // Eine Aufgabe, die ein anderes Linus-Add-in zeigen will (K12.15): einmal, sobald sie gelesen
+  // ist. Ihr Feld geht auf, und nur was ihre Zeile verdeckt, ändert sich an der Ansicht.
+  const [toShow, setToShow] = useState<ShowRequest | null>(null)
+  const [revealed, setRevealed] = useState<string | null>(null)
+  useEffect(() => setToShow(shownTask), [shownTask])
+  useEffect(() => {
+    const found = toShow && reveal(all, view, context, rowKey(toShow.ref))
+    if (!found) return
+    setToShow(null)
+    if (found.change !== 'none') onView(found.view)
+    if (found.change === 'cleared') actions.toast(t('tasksRevealed'))
+    panel.openItem(found.task)
+    setRevealed(rowKey(found.task))
+  }, [toShow, all])
+  // Erst wenn die Zeile gezeichnet ist, lässt sie sich ins Bild rollen
+  useEffect(() => {
+    if (revealed === null || !opened || rowKey(opened) !== revealed) return
+    setRevealed(null)
+    document.querySelector('.ttable tr.trow.open')?.scrollIntoView({ block: 'center' })
+  }, [revealed, opened, table])
 
   async function toggle(task: Item): Promise<void> {
     const isStep = !task.isCompleted && task.recurrenceId !== null
