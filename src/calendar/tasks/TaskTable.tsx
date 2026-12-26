@@ -1,9 +1,16 @@
 // Die Tabelle des Tabs «Linus-Aufgaben»: Kopf mit Sortieren, Spaltenmenü und Breitengriff,
 // Filterzeile, Gruppen und die Zeilen der Aufgaben.
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import type { TextRange } from '../../core/search/highlight'
 import { rowKey } from '../../core/store/calendar-store'
+import {
+  type ColumnBox,
+  type DropPlace,
+  dropPlace,
+  moveColumnBeside,
+  stepColumn,
+} from '../../core/tasks/column-order'
 import {
   cellMarks,
   cellText,
@@ -34,6 +41,14 @@ import { type MenuGroup, TableMenu } from './TableMenu'
 
 /** Die Spalte mit dem runden Haken */
 const CHECK_WIDTH = 34
+/** Ab so vielen Pixeln ist das Drücken auf einen Spaltenkopf ein Ziehen und kein Klick mehr */
+const MOVE_START = 5
+
+/** Die Spalte, die am Kopf gezogen wird, und wohin sie fiele */
+interface ColumnMove {
+  id: ColumnId
+  place: DropPlace | null
+}
 
 interface Props {
   view: TaskView
@@ -135,6 +150,94 @@ export function TaskTable({
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   /** Die Spalte, an deren Griff gerade gezogen wird */
   const resizing = useRef<{ id: ColumnId; x: number; width: number } | null>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
+  const [move, setMove] = useState<ColumnMove | null>(null)
+  const stopMove = useRef<(() => void) | null>(null)
+  /** Nach dem Ziehen landet der Klick oft noch auf dem Spaltenkopf: Er sortiert dann nicht */
+  const wasMoved = useRef(false)
+  /** Die Spalte, deren Kopf nach dem Schieben mit der Tastatur den Fokus behält */
+  const refocus = useRef<ColumnId | null>(null)
+  /** Das Ziehen endet mit der Ansicht, die dann gilt, nicht mit der vom Drücken */
+  const latest = useRef({ view, onView })
+  latest.current = { view, onView }
+  useEffect(() => () => stopMove.current?.(), [])
+  useLayoutEffect(() => {
+    if (refocus.current === null) return
+    tableRef.current
+      ?.querySelector<HTMLElement>(`thead th[data-col="${refocus.current}"] .st`)
+      ?.focus()
+    refocus.current = null
+  })
+
+  const headBoxes = (): ColumnBox[] =>
+    [
+      ...(tableRef.current?.querySelectorAll<HTMLElement>('thead tr:first-child th[data-col]') ??
+        []),
+    ].map((head) => {
+      const box = head.getBoundingClientRect()
+      return { id: head.dataset.col as ColumnId, left: box.left, right: box.right }
+    })
+
+  const startMove = (id: ColumnId, event: PointerEvent) => {
+    stopMove.current?.()
+    wasMoved.current = false
+    if (event.button !== 0) return
+    const fromX = event.clientX
+    let place: DropPlace | null = null
+    let isCancelled = false
+    const onMove = (moved: PointerEvent) => {
+      if (isCancelled) return
+      if (!wasMoved.current && Math.abs(moved.clientX - fromX) < MOVE_START) return
+      const next = dropPlace(headBoxes(), moved.clientX)
+      if (wasMoved.current && next?.id === place?.id && next?.side === place?.side) return
+      wasMoved.current = true
+      place = next
+      setMove({ id, place })
+    }
+    const onEnd = () => {
+      stopMove.current?.()
+      // Der Klick dieses Loslassens kommt noch vor der Zeitschaltung; ein späterer sortiert wieder
+      setTimeout(() => {
+        wasMoved.current = false
+      }, 0)
+      if (!place) return
+      const now = latest.current
+      const next = moveColumnBeside(now.view, id, place.id, place.side)
+      if (next !== now.view) now.onView(next)
+    }
+    const onKey = (pressed: KeyboardEvent) => {
+      if (pressed.key !== 'Escape' || !wasMoved.current || isCancelled) return
+      pressed.preventDefault()
+      pressed.stopPropagation()
+      // Bis zum Loslassen bleibt es dabei: Die Spalte fällt nirgends hin
+      isCancelled = true
+      place = null
+      setMove(null)
+    }
+    stopMove.current = () => {
+      stopMove.current = null
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onEnd)
+      document.removeEventListener('pointercancel', onEnd)
+      document.removeEventListener('keydown', onKey, true)
+      setMove(null)
+    }
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onEnd)
+    document.addEventListener('pointercancel', onEnd)
+    document.addEventListener('keydown', onKey, true)
+  }
+
+  const stepWithKeys = (id: ColumnId, event: KeyboardEvent) => {
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : null
+    if (!event.altKey || direction === null) return
+    event.preventDefault()
+    event.stopPropagation()
+    const next = stepColumn(view, id, direction)
+    if (next === view) return
+    refocus.current = id
+    onView(next)
+  }
 
   const menuGroups = (id: ColumnId): MenuGroup[] => {
     const title = columnTitle(id, t)
@@ -184,7 +287,12 @@ export function TaskTable({
 
   return (
     <>
-      <table class="ttable" aria-label={t('tasksTableLabel')} style={{ width: `${total}px` }}>
+      <table
+        ref={tableRef}
+        class={`ttable${move ? ' moving' : ''}`}
+        aria-label={t('tasksTableLabel')}
+        style={{ width: `${total}px` }}
+      >
         <colgroup>
           <col style={{ width: `${CHECK_WIDTH}px` }} />
           {columns.map((id) => (
@@ -199,12 +307,17 @@ export function TaskTable({
               const title = columnTitle(id, t)
               const index = view.sort.findIndex((entry) => entry.id === id)
               const step = view.sort[index]
+              const classes = [
+                columnType(id) === 'number' ? 'num' : '',
+                move?.id === id ? 'drag' : '',
+                move?.place?.id === id ? (move.place.side === 'before' ? 'dropb' : 'dropa') : '',
+              ]
               return (
                 <th
                   key={id}
                   scope="col"
                   data-col={id}
-                  class={columnType(id) === 'number' ? 'num' : ''}
+                  class={classes.filter(Boolean).join(' ')}
                   aria-sort={step ? (step.desc ? 'descending' : 'ascending') : undefined}
                 >
                   <div class="th">
@@ -212,7 +325,15 @@ export function TaskTable({
                       type="button"
                       class="st"
                       title={t('tasksSortHint')}
-                      onClick={(event) => onView(toggleSort(view, id, event.shiftKey))}
+                      onPointerDown={(event) => startMove(id, event)}
+                      onKeyDown={(event) => stepWithKeys(id, event)}
+                      onClick={(event) => {
+                        if (wasMoved.current) {
+                          wasMoved.current = false
+                          return
+                        }
+                        onView(toggleSort(view, id, event.shiftKey))
+                      }}
                     >
                       <span class="t">{title}</span>
                       {step && (

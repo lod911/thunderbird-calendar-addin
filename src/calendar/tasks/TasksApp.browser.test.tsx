@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
+import { moveTo, type Point, press as pointerDown, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import { rule } from '../../core/calendar/repeat-rule'
 import type { Item } from '../../core/calendar/types'
@@ -747,6 +748,202 @@ describe('Tab «Linus-Aufgaben»: Tabellen-Menü und Spalten', () => {
 
     expect(app.$<HTMLElement>('.ttable col[data-col="due"]')?.style.width).toBe('219px')
     expect(app.taskView().columns.find((column) => column.id === 'due')?.width).toBe(219)
+  })
+
+  describe('Spalten am Spaltenkopf ziehen (K12.12)', () => {
+    const head = (id: string) =>
+      app.$<HTMLElement>(`.ttable thead tr:first-child th[data-col="${id}"]`) as HTMLElement
+    const handle = (id: string) => head(id).querySelector<HTMLElement>('.st') as HTMLElement
+    /** Ein Punkt im Spaltenkopf: `part` 0 ist seine linke Kante, 1 seine rechte */
+    const inside = (id: string, part: number): Point => {
+      const box = head(id).getBoundingClientRect()
+      return { x: box.left + box.width * part, y: box.top + box.height / 2 }
+    }
+    const shown = () =>
+      app.$$('.ttable thead tr:first-child th[data-col]').map((th) => th.dataset.col)
+    const stored = () => app.taskView().columns.map((column) => column.id)
+    async function carry(id: string, to: Point): Promise<void> {
+      pointerDown(handle(id))
+      moveTo(to)
+      await app.settled()
+    }
+    async function drop(to: Point): Promise<void> {
+      release(to)
+      await app.settled()
+    }
+
+    it('stellt die gezogene Spalte vor die Spalte, in deren linker Hälfte sie fällt, und merkt es', async () => {
+      await open()
+
+      await carry('status', inside('title', 0.2))
+      await drop(inside('title', 0.2))
+
+      expect(shown().slice(0, 4)).toEqual(['status', 'title', 'due', 'calendar'])
+      expect(stored().slice(0, 4)).toEqual(['status', 'title', 'due', 'calendar'])
+      expect(
+        [...(row('offerte')?.querySelectorAll<HTMLElement>('td[data-col]') ?? [])].map(
+          (cell) => cell.dataset.col,
+        ),
+      ).toEqual(shown())
+    })
+
+    it('stellt sie hinter die Spalte, in deren rechter Hälfte sie fällt', async () => {
+      await open()
+
+      await carry('title', inside('calendar', 0.8))
+      await drop(inside('calendar', 0.8))
+
+      expect(shown().slice(0, 4)).toEqual(['due', 'calendar', 'title', 'status'])
+    })
+
+    it('zeigt beim Ziehen die Spalte und die Kante, an die sie fällt', async () => {
+      await open()
+
+      await carry('status', inside('due', 0.2))
+
+      expect(head('status').classList.contains('drag')).toBe(true)
+      expect(head('due').classList.contains('dropb')).toBe(true)
+      expect(app.$('.ttable')?.classList.contains('moving')).toBe(true)
+
+      moveTo(inside('due', 0.8))
+      await app.settled()
+
+      // In der rechten Hälfte von «Fällig»: Die Kante ist die linke der nächsten Spalte
+      expect(head('due').classList.contains('dropb')).toBe(false)
+      expect(head('calendar').classList.contains('dropb')).toBe(true)
+
+      moveTo({ x: inside('modified', 1).x + 40, y: inside('modified', 1).y })
+      await app.settled()
+
+      expect(head('modified').classList.contains('dropa')).toBe(true)
+
+      await drop(inside('due', 0.8))
+
+      expect(app.$('.ttable th.drag, .ttable th.dropa, .ttable th.dropb')).toBeNull()
+      expect(app.$('.ttable')?.classList.contains('moving')).toBe(false)
+    })
+
+    it('sortiert nach dem Ziehen nicht, auch wenn der Klick noch auf dem Spaltenkopf landet', async () => {
+      await open()
+      const sort = app.taskView().sort
+
+      await carry('status', inside('title', 0.2))
+      // Der Browser schickt den Klick gleich nach dem Loslassen
+      release(inside('title', 0.2))
+      handle('status').click()
+      await app.settled()
+
+      expect(shown()[0]).toBe('status')
+      expect(app.taskView().sort).toEqual(sort)
+
+      await app.click('th[data-col="status"] .st')
+
+      expect(app.taskView().sort).toEqual([{ id: 'status', desc: false }])
+    })
+
+    it('sortiert beim nächsten Klick wieder, wenn das Loslassen keinen Klick brachte', async () => {
+      await open()
+
+      await carry('status', inside('title', 0.2))
+      await drop(inside('title', 0.2))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await app.click('th[data-col="status"] .st')
+
+      expect(app.taskView().sort).toEqual([{ id: 'status', desc: false }])
+    })
+
+    it('nimmt einen Ruck von wenigen Pixeln als Klick: Die Spalte bleibt, sortiert wird', async () => {
+      await open()
+      const before = shown()
+      const from = pointerDown(handle('status'))
+
+      moveTo({ x: from.x + 3, y: from.y })
+      await app.settled()
+
+      expect(app.$('.ttable th.drag')).toBeNull()
+
+      await drop({ x: from.x + 3, y: from.y })
+      await app.click('th[data-col="status"] .st')
+
+      expect(shown()).toEqual(before)
+      expect(app.taskView().sort).toEqual([{ id: 'status', desc: false }])
+    })
+
+    it('bricht mit Esc ab', async () => {
+      await open()
+      const before = stored()
+
+      await carry('status', inside('title', 0.2))
+      await press('Escape', document.body)
+
+      expect(app.$('.ttable th.drag, .ttable th.dropb')).toBeNull()
+
+      await drop(inside('title', 0.2))
+
+      expect(stored()).toEqual(before)
+    })
+
+    it('zieht nicht mit der rechten Maustaste', async () => {
+      await open()
+      const before = stored()
+      const from = pointerDown(handle('status'), undefined, { button: 2, buttons: 2 })
+
+      moveTo(inside('title', 0.2))
+      await app.settled()
+
+      expect(app.$('.ttable th.drag')).toBeNull()
+
+      await drop(inside('title', 0.2))
+
+      expect(from.x).toBeGreaterThan(0)
+      expect(stored()).toEqual(before)
+    })
+
+    it('schiebt die Spalte mit Alt und Pfeiltaste um eine Stelle; der Fokus bleibt auf ihr', async () => {
+      await open()
+      const key = async (name: string) => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: name,
+            altKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+        await app.settled()
+      }
+      handle('due').focus()
+
+      await key('ArrowRight')
+
+      expect(shown().slice(0, 3)).toEqual(['title', 'calendar', 'due'])
+      expect(document.activeElement).toBe(handle('due'))
+
+      await key('ArrowLeft')
+      await key('ArrowLeft')
+
+      expect(shown().slice(0, 3)).toEqual(['due', 'title', 'calendar'])
+      expect(stored().slice(0, 3)).toEqual(['due', 'title', 'calendar'])
+      expect(document.activeElement).toBe(handle('due'))
+    })
+
+    it('lässt die Pfeiltaste ohne Alt in Ruhe', async () => {
+      await open()
+      const before = stored()
+      handle('due').focus()
+
+      await press('ArrowRight')
+
+      expect(stored()).toEqual(before)
+    })
+
+    it('nennt das Ziehen im Hinweis des Spaltenkopfs', async () => {
+      await open()
+
+      expect(handle('due').title).toBe(
+        'Sortieren · mit Umschalt: weitere Spalte dazu · Ziehen oder Alt+Pfeiltaste: Spalte verschieben',
+      )
+    })
   })
 })
 

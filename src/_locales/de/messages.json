@@ -811,7 +811,9 @@
   "tasksUngroup": { "message": "Gruppierung $1 entfernen" },
   "tasksCollapseAll": { "message": "Alle zuklappen" },
   "tasksExpandAll": { "message": "Alle aufklappen" },
-  "tasksSortHint": { "message": "Sortieren · mit Umschalt: weitere Spalte dazu" },
+  "tasksSortHint": {
+    "message": "Sortieren · mit Umschalt: weitere Spalte dazu · Ziehen oder Alt+Pfeiltaste: Spalte verschieben"
+  },
   "tasksColumnMenu": { "message": "Spaltenmenü $1" },
   "tasksResizeHint": { "message": "Breite ziehen · Doppelklick: Standardbreite" },
   "tasksFilterPlaceholder": { "message": "Filter" },

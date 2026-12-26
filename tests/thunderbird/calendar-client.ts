@@ -591,6 +591,67 @@ export class CalendarClient {
     await this.chrome('await new Promise((r) => setTimeout(r, 300));')
   }
 
+  /**
+   * Zieht mit der echten Maus: vom ersten Element auf `from` zu einem Punkt im ersten Element auf
+   * `to`, `at` Pixel von dessen linker oberer Ecke. So kommt nach dem Loslassen auch der Klick,
+   * den der Browser selbst schickt. Ohne `release` bleibt die Maus gedrückt, bis `releaseMouse`.
+   */
+  async mouseDrag(
+    from: string,
+    to: string,
+    at: { x: number; y: number },
+    release = true,
+  ): Promise<void> {
+    const inPage = await this.page<{ x: number; y: number }[]>(`
+      const [from, to, at] = ${JSON.stringify([from, to, at])};
+      const source = content.document.querySelector(from);
+      const zone = content.document.querySelector(to);
+      if (!source || !zone) throw new Error('Nicht gefunden: ' + (source ? to : from));
+      const [a, b] = [source.getBoundingClientRect(), zone.getBoundingClientRect()];
+      return [{ x: a.left + 8, y: a.top + 6 }, { x: b.left + at.x, y: b.top + at.y }];
+    `)
+    const frame = await this.chrome<{ x: number; y: number }>(`
+      const win = Services.wm.getMostRecentWindow('mail:3pane');
+      win.focus();
+      const browser = win.document.getElementById('tabmail').currentTabInfo.browser;
+      const rect = browser.getBoundingClientRect();
+      return { x: rect.left, y: rect.top };
+    `)
+    const [start, end] = inPage.map((point) => ({
+      x: Math.round(frame.x + point.x),
+      y: Math.round(frame.y + point.y),
+    })) as [{ x: number; y: number }, { x: number; y: number }]
+    const move = (point: { x: number; y: number }) => ({
+      type: 'pointerMove',
+      x: point.x,
+      y: point.y,
+      duration: 50,
+    })
+    await this.thunderbird.marionette.send('WebDriver:PerformActions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'maus',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            { ...move(start), duration: 0 },
+            { type: 'pointerDown', button: 0 },
+            move({ x: Math.round((start.x + end.x) / 2), y: Math.round((start.y + end.y) / 2) }),
+            move(end),
+            ...(release ? [{ type: 'pointerUp', button: 0 }] : []),
+          ],
+        },
+      ],
+    })
+    if (release) await this.releaseMouse()
+  }
+
+  /** Lässt die Maus los, die `mouseDrag` gedrückt hält */
+  async releaseMouse(): Promise<void> {
+    await this.thunderbird.marionette.send('WebDriver:ReleaseActions')
+    await this.chrome('await new Promise((r) => setTimeout(r, 300));')
+  }
+
   /** Die Menüs von Thunderbird selbst, die gerade offen sind */
   openNativeMenus(): Promise<string[]> {
     return this.chrome(`

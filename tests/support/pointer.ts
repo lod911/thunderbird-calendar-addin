@@ -28,10 +28,14 @@ export function centerOf(element: Element): Point {
 }
 
 /** Drückt die Maus auf dem Element, `offset` Pixel von seiner linken oberen Ecke */
-export function press(element: Element, offset: Point = { x: 8, y: 6 }): Point {
+export function press(
+  element: Element,
+  offset: Point = { x: 8, y: 6 },
+  init: PointerEventInit = {},
+): Point {
   const rect = element.getBoundingClientRect()
   const point = { x: rect.left + offset.x, y: rect.top + offset.y }
-  fire('pointerdown', point, element)
+  fire('pointerdown', point, element, init)
   return point
 }
 

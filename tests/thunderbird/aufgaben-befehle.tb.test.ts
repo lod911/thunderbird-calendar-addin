@@ -110,6 +110,78 @@ describe('«x» im Suchfeld einer Spalte (K12.6)', () => {
   })
 })
 
+describe('Spalten am Spaltenkopf ziehen (K12.12)', () => {
+  const heads = () =>
+    client.page<string[]>(
+      `return [...content.document.querySelectorAll('.ttable thead tr:first-child th[data-col]')]
+         .map((head) => head.dataset.col);`,
+    )
+  const sorted = () =>
+    client.page<string[]>(
+      `return [...content.document.querySelectorAll('.ttable thead th[aria-sort]')]
+         .map((head) => head.dataset.col + ' ' + head.getAttribute('aria-sort'));`,
+    )
+
+  it('zeigt beim Ziehen mit der Maus die Kante, an die die Spalte fällt, stellt sie um und sortiert dabei nicht', async () => {
+    expect((await heads()).slice(0, 4)).toEqual(['title', 'due', 'calendar', 'status'])
+    const before = await sorted()
+
+    await client.mouseDrag(
+      'th[data-col="status"] .st',
+      'th[data-col="title"]',
+      { x: 20, y: 10 },
+      false,
+    )
+
+    await client.waitForElements('.ttable th.drag[data-col="status"]')
+    await client.waitForElements('.ttable th.dropb[data-col="title"]')
+    await client.screenshot('aufgaben-spalte-ziehen.png')
+
+    await client.releaseMouse()
+
+    await client.waitFor('umgestellt', async () => (await heads())[0] === 'status')
+    expect((await heads()).slice(0, 4)).toEqual(['status', 'title', 'due', 'calendar'])
+    expect(await sorted()).toEqual(before)
+    expect(await client.texts('.ttable th.drag, .ttable th.dropb, .ttable th.dropa')).toEqual([])
+  })
+
+  it('merkt die Reihenfolge über das Schliessen des Tabs hinaus', async () => {
+    await client.closeTasksTab()
+    await client.openTasksTab()
+    await client.waitForElements('.ttable tr.trow', 3)
+
+    expect((await heads()).slice(0, 4)).toEqual(['status', 'title', 'due', 'calendar'])
+  })
+
+  it('sortiert mit einem Klick ohne Ziehen weiter', async () => {
+    await client.mouseDrag('th[data-col="status"] .st', 'th[data-col="status"] .st', {
+      x: 10,
+      y: 6,
+    })
+
+    await client.waitFor('sortiert', async () => (await sorted()).join() === 'status ascending')
+    expect((await heads())[0]).toBe('status')
+  })
+
+  it('schiebt die Spalte mit Alt und Pfeiltaste zurück; der Fokus bleibt auf ihrem Kopf', async () => {
+    const WEBDRIVER = { alt: '\uE00A', right: '\uE014' }
+    for (const _ of [1, 2, 3]) {
+      await client.type('th[data-col="status"] .st', [WEBDRIVER.right], WEBDRIVER.alt)
+    }
+
+    await client.waitFor('zurück', async () => (await heads())[3] === 'status')
+    expect((await heads()).slice(0, 4)).toEqual(['title', 'due', 'calendar', 'status'])
+    expect(
+      await client.page<string | null>(
+        `return content.document.activeElement?.closest('th')?.dataset.col ?? null;`,
+      ),
+    ).toBe('status')
+    await client.click('.tb [data-act="table-menu"]')
+    await client.click('.tmenu [data-cmd="reset-view"]')
+    await client.waitFor('Start', async () => (await sorted()).join() === 'due ascending')
+  })
+})
+
 describe('Breite des seitlichen Felds (K12.5)', () => {
   it('lässt sich am Griff ziehen und wird gemerkt', async () => {
     await client.click('.ttable tr.trow[data-id="belege"] td[data-col="title"]')

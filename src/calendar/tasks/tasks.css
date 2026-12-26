@@ -361,6 +361,25 @@
   justify-content: flex-end;
 }
 
+/* Eine Spalte wird am Kopf an eine andere Stelle gezogen */
+.ttable.moving,
+.ttable.moving .th .st {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.ttable th.drag .th {
+  opacity: 0.45;
+}
+
+.ttable th.dropb {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ttable th.dropa {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+
 .ttable .trz {
   position: absolute;
   top: 4px;
