@@ -663,7 +663,12 @@ export class CalendarClient {
   }
 
   /** Dreht das echte Mausrad mit gedrückter Strg-Taste über der Mitte des Elements */
-  async ctrlWheel(selector: string, deltaY: number): Promise<void> {
+  ctrlWheel(selector: string, deltaY: number): Promise<void> {
+    return this.wheel(selector, deltaY, 'ctrl')
+  }
+
+  /** Dreht das echte Mausrad über der Mitte des Elements, auf Wunsch mit gedrückter Taste */
+  async wheel(selector: string, deltaY: number, held?: 'ctrl' | 'shift'): Promise<void> {
     const inPage = await this.page<{ x: number; y: number }>(`
       const el = content.document.querySelector(${JSON.stringify(selector)});
       if (!el) throw new Error('Nicht gefunden: ' + ${JSON.stringify(selector)});
@@ -677,18 +682,22 @@ export class CalendarClient {
       return { x: rect.left, y: rect.top };
     `)
     const at = { x: Math.round(frame.x + inPage.x), y: Math.round(frame.y + inPage.y) }
-    const control = '\uE009'
+    const key = held && { ctrl: '\uE009', shift: '\uE008' }[held]
     await this.thunderbird.marionette.send('WebDriver:PerformActions', {
       actions: [
-        {
-          type: 'key',
-          id: 'tasten',
-          actions: [
-            { type: 'keyDown', value: control },
-            { type: 'pause', duration: 0 },
-            { type: 'keyUp', value: control },
-          ],
-        },
+        ...(key
+          ? [
+              {
+                type: 'key',
+                id: 'tasten',
+                actions: [
+                  { type: 'keyDown', value: key },
+                  { type: 'pause', duration: 0 },
+                  { type: 'keyUp', value: key },
+                ],
+              },
+            ]
+          : []),
         {
           type: 'wheel',
           id: 'rad',

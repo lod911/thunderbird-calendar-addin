@@ -21,12 +21,16 @@ import {
   wholeDaySlot,
 } from '../../core/find-time/slots'
 import {
+  type FindPosition,
   isStartOnly,
+  viewAt,
+  viewMonth,
   viewRange,
-  viewStart,
+  viewScrolled,
   viewStepped,
   viewSwitched,
   viewTitle,
+  viewWeeks,
 } from '../../core/find-time/view'
 import {
   formatDateLong,
@@ -34,7 +38,6 @@ import {
   formatMinutes,
   weekdayShort,
 } from '../../core/format/format'
-import { monthWeeks } from '../../core/layout/bars'
 import { isBar, isScheduled } from '../../core/layout/day-grid'
 import { findViewChoices } from '../../core/settings/options'
 import {
@@ -51,9 +54,8 @@ import {
   minutesOfDay,
   parseIsoDate,
   startOfDay,
-  startOfMonth,
 } from '../../core/time/days'
-import { addDays, startOfWeek } from '../../core/time/week'
+import { addDays } from '../../core/time/week'
 import { useActions } from '../actions'
 import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
@@ -66,10 +68,7 @@ import { wheelStep } from '../wheel'
 import { ProposalDraft } from './ProposalDraft'
 
 /** Was der Bereich sich merkt, auch wenn ein anderer Bereich gezeigt wird */
-export interface FindState {
-  view: FindTimeView
-  /** Der erste gezeigte Tag, im Monat der Erste; die Woche beginnt nach dem Scrollen an jedem Tag */
-  dayMs: number
+export interface FindState extends FindPosition {
   durationMinutes: number
   slots: Slot[]
   /** Die Einladung, auf welche die Tabelle antwortet (V155); sonst geht sie in eine neue Mail */
@@ -115,7 +114,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   const nowMs = useNow(now)
   const { view, dayMs, durationMinutes, slots, reply, editor } = state
   const editorSubject = editor?.subject.trim() || t('mailNoSubject')
-  const { startMs, endMs } = viewRange(view, dayMs)
+  const { startMs, endMs } = viewRange(state)
   // Beides beginnt mit der Einstellung; was der User hier umstellt, wird nicht gemerkt
   const [startOnlyChoice, setStartOnlyChoice] = useState<boolean | null>(null)
   const [outputChoice, setOutputChoice] = useState<FindTimeOutput | null>(null)
@@ -150,35 +149,44 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     return startOnly ? { ...slot, shape: 'date' } : slot
   }
   const remove = (slot: Slot) => onState({ ...state, slots: removeSlot(slots, slot.startMs) })
-  const goTo = (day: number) => {
+  const move = (next: FindPosition) => {
     setPreview(null)
-    onState({ ...state, dayMs: day })
+    onState({ ...state, ...next })
   }
-  const changeView = (next: FindTimeView, day = viewSwitched(view, next, dayMs, nowMs)) => {
+  const changeView = (next: FindTimeView, to = viewSwitched(state, next, nowMs)) => {
     if (next === view) return
-    setPreview(null)
     setStartOnlyChoice(null)
-    onState({ ...state, view: next, dayMs: day })
+    move(to)
   }
-  /** Strg und Mausrad: die Woche tageweise. `preventDefault` hält Thunderbirds Zoom zurück. */
+  /**
+   * Wie im Bereich Planen: In der Woche wandern Shift und Rad tageweise, das Rad allein scrollt
+   * die Uhrzeit; im Monat läuft das Rad wochenweise weiter. Dazu in der Woche Strg und Rad, wenn
+   * die Einstellung es will; `preventDefault` hält dabei Thunderbirds Zoom zurück.
+   */
   const onWheel = (event: WheelEvent) => {
-    if (view !== 'week' || !settings.findTimeCtrlWheel || !event.ctrlKey) return
-    if ((event.deltaY || event.deltaX) === 0) return
+    const { shiftKey, ctrlKey } = event
+    const isWanted =
+      view === 'month'
+        ? !shiftKey && !ctrlKey
+        : view === 'week' && (ctrlKey ? settings.findTimeCtrlWheel : shiftKey)
+    if (!isWanted || (event.deltaY || event.deltaX) === 0) return
     event.preventDefault()
     const step = wheelStep(event, wheelRest)
     // Mitten im Ziehen bleibt die Woche stehen: Die Spalte unter der Maus gehört zu einem Tag
-    if (step !== 0 && !drag.current) goTo(addDays(dayMs, step))
+    if (step !== 0 && !drag.current) move(viewScrolled(state, step))
   }
+  /** Mit wem sich der Vorschlag überschneidet; beim ganzen Tag zählt auch Ganztägiges */
+  const conflictsOf = (slot: Slot) => slotConflicts(items, slot, window)
   /** Der Monat: Ein Klick schlägt den ganzen Tag vor, ein zweiter nimmt ihn wieder weg */
   const pick: DayPick = {
     classOf: (day) => {
       const taken = slots.filter((slot) => isSameDay(slot.startMs, day))
       if (isPast(wholeDaySlot(day, window), nowMs)) return 'past'
       if (taken.length > 0) {
-        return taken.some((slot) => slotConflicts(items, slot).length > 0) ? 'picked bad' : 'picked'
+        return taken.some((slot) => conflictsOf(slot).length > 0) ? 'picked bad' : 'picked'
       }
       const weekday = new Date(day).getDay()
-      const isFree = slotConflicts(items, wholeDaySlot(day, window)).length === 0
+      const isFree = conflictsOf(wholeDaySlot(day, window)).length === 0
       return isFree && weekday !== 0 && weekday !== 6 ? 'free' : ''
     },
     label: (day) => t('findDayPick', formatDateLong(day)),
@@ -194,7 +202,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     },
   }
   const show = (slot: Slot) =>
-    setPreview(isPast(slot, nowMs) ? null : { slot, conflicts: slotConflicts(items, slot) })
+    setPreview(isPast(slot, nowMs) ? null : { slot, conflicts: conflictsOf(slot) })
   const minuteAt = (column: HTMLElement, clientY: number) =>
     window.fromMinute + ((clientY - column.getBoundingClientRect().top) / HOUR_PX) * 60
   const columnOf = (target: EventTarget | null) =>
@@ -266,7 +274,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
           class="ib"
           aria-label={t(STEP_LABELS[view].back)}
           title={t(STEP_LABELS[view].back)}
-          onClick={() => goTo(viewStepped(view, dayMs, -1))}
+          onClick={() => move(viewStepped(state, -1))}
         >
           <Icon name="left" />
         </button>
@@ -275,11 +283,11 @@ export function FindArea({ area, onArea, state, onState }: Props) {
           class="ib"
           aria-label={t(STEP_LABELS[view].forward)}
           title={t(STEP_LABELS[view].forward)}
-          onClick={() => goTo(viewStepped(view, dayMs, 1))}
+          onClick={() => move(viewStepped(state, 1))}
         >
           <Icon name="right" />
         </button>
-        <span class="ttl">{viewTitle(view, dayMs)}</span>
+        <span class="ttl">{viewTitle(state)}</span>
         {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
         <div class="seg" role="group" data-act="find-view" aria-label={t('viewGroupLabel')}>
           {findViewChoices(t).map(({ value, label }) => (
@@ -320,29 +328,29 @@ export function FindArea({ area, onArea, state, onState }: Props) {
       </Toolbar>
       <div class="body">
         <Sidebar
-          monthMs={startOfMonth(dayMs)}
+          monthMs={viewMonth(state)}
           week={view === 'month' ? null : { startMs, endMs }}
           nowMs={nowMs}
           filter={filter}
-          onGoto={(day) => goTo(viewStart(view, day))}
+          onGoto={(day) => move(viewAt(view, day))}
           onMonthStep={(direction) =>
-            goTo(
+            move(
               view === 'week'
-                ? startOfWeek(addDays(dayMs, direction * 28))
-                : viewStart(view, addMonths(dayMs, direction)),
+                ? viewAt(view, addDays(dayMs, direction * 28))
+                : viewAt(view, addMonths(view === 'month' ? viewMonth(state) : dayMs, direction)),
             )
           }
         />
         <div class="zf">
           {view === 'month' ? (
-            <div class="zg">
+            <div class="zg" onWheel={onWheel}>
               <MonthView
-                weeks={monthWeeks(dayMs)}
-                monthMs={dayMs}
+                weeks={viewWeeks(state)}
+                monthMs={viewMonth(state)}
                 items={items}
                 nowMs={nowMs}
                 selectedKey={null}
-                onShowWeek={(day) => changeView('week', startOfWeek(day))}
+                onShowWeek={(day) => changeView('week', viewAt('week', day))}
                 pick={pick}
               />
             </div>
@@ -467,7 +475,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                           .map((slot) => (
                             <div
                               key={slot.startMs}
-                              class={`slot${slotConflicts(items, slot).length ? ' bad' : ''}`}
+                              class={`slot${conflictsOf(slot).length ? ' bad' : ''}`}
                               style={{
                                 top: `${top(minutesOfDay(slot.startMs))}px`,
                                 height: `${Math.max(minutesToPx((slot.endMs - slot.startMs) / 60_000) - 1, MIN_SLOT_PX)}px`,
@@ -542,7 +550,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
             {slots.length > 0 ? (
               <ol>
                 {slots.map((slot) => {
-                  const conflicts = slotConflicts(items, slot)
+                  const conflicts = conflictsOf(slot)
                   return (
                     <li key={slot.startMs}>
                       <span>

@@ -1,6 +1,6 @@
 // Vorgeschlagene Zeiten im Bereich «Zeit finden» (V44): Rahmen, Ziehen, ganzer Tag, Liste.
 
-import { isBusy } from '../calendar/busy'
+import { blocksDay, isBusy } from '../calendar/busy'
 import type { Item } from '../calendar/types'
 import { formatDateShort, formatTime, monthName, weekLabel } from '../format/format'
 import { isScheduled } from '../layout/day-grid'
@@ -71,12 +71,26 @@ export function busyBlocks(items: Item[], dayMs: number): BusyBlock[] {
   return merged
 }
 
-/** Titel der Termine, die in der Zeit des Vorschlags liegen (E14) */
-export function slotConflicts(items: Item[], slot: Slot): string[] {
+/**
+ * Titel der Termine, die in der Zeit des Vorschlags liegen (E14). Mit `window` zählt bei einem
+ * Vorschlag für den ganzen Tag auch Ganztägiges, zuerst genannt (K14.2).
+ */
+export function slotConflicts(items: Item[], slot: Slot, window?: DayWindow): string[] {
   const [from, to] = [minutesOfDay(slot.startMs), slotEndMinute(slot)]
-  return eventsOn(items, slot.startMs)
-    .filter((block) => block.startMinute < to && block.endMinute > from)
-    .map((block) => block.title)
+  const isWholeDay = window !== undefined && from <= window.fromMinute && to >= window.toMinute
+  const long = isWholeDay
+    ? items.filter(
+        (item) =>
+          blocksDay(item) &&
+          isScheduled(item) &&
+          item.startMs < slot.endMs &&
+          item.endMs > slot.startMs,
+      )
+    : []
+  const timed = eventsOn(items, slot.startMs).filter(
+    (block) => block.startMinute < to && block.endMinute > from,
+  )
+  return [...long, ...timed].map(({ title }) => title)
 }
 
 /** Das Ende in Minuten des Tages, an dem der Vorschlag beginnt */

@@ -16,12 +16,22 @@ export const isTentative = (item: Item): boolean =>
  * sind Aufgaben, Ganztägiges, Termine ab 24 Stunden (sie stehen als Balken über dem Tag), als
  * «frei» Markiertes, Abgesagtes und Einladungen, die der User abgesagt hat.
  */
-export const isBusy = (item: Item): boolean =>
+export const isBusy = (item: Item): boolean => isTaken(item) && !isLong(item)
+
+/**
+ * Belegt den ganzen Tag: ein Termin, der ganztägig ist oder 24 Stunden und länger dauert, ausser
+ * er ist als «frei» markiert oder abgesagt. Das zählt nur, wo ein ganzer Tag vorgeschlagen wird.
+ */
+export const blocksDay = (item: Item): boolean => isTaken(item) && isLong(item)
+
+const isLong = (item: Item): boolean =>
+  item.isAllDay || (item.endMs ?? 0) - (item.startMs ?? 0) >= DAY_MS
+
+/** Ein Termin mit Datum, der Zeit beansprucht */
+const isTaken = (item: Item): boolean =>
   item.type === 'event' &&
   item.startMs !== null &&
   item.endMs !== null &&
-  !item.isAllDay &&
-  item.endMs - item.startMs < DAY_MS &&
   !item.isFree &&
   !item.isCancelled &&
   !isDeclined(item)

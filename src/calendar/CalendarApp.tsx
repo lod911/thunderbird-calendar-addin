@@ -6,7 +6,7 @@ import type { CommandRun, CommandTarget, LinusTab } from '../core/commands/comma
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
-import { viewStart } from '../core/find-time/view'
+import { viewAt } from '../core/find-time/view'
 import {
   AREAS,
   type Area,
@@ -296,8 +296,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   const [startDayMs, setStartDayMs] = useState<number | null>(null)
   // Ansicht, Tag, Dauer und Vorschläge von «Zeit finden» bleiben, solange der Tab offen ist
   const [find, setFind] = useState<FindState>(() => ({
-    view: shell.settings.findTimeView,
-    dayMs: viewStart(shell.settings.findTimeView, (shell.now ?? Date.now)()),
+    ...viewAt(shell.settings.findTimeView, (shell.now ?? Date.now)()),
     durationMinutes: shell.settings.findTimeDuration,
     slots: [],
     reply: null,
@@ -323,7 +322,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   ) => {
     setFind((current) => ({
       ...current,
-      dayMs: viewStart(current.view, startMs ?? (shell.now ?? Date.now)()),
+      ...viewAt(current.view, startMs ?? (shell.now ?? Date.now)()),
       durationMinutes: nearestDuration(
         durationMinutes,
         FIND_TIME_DURATIONS,

@@ -96,6 +96,43 @@ describe('Überschneidung eines Vorschlags (E14)', () => {
   })
 })
 
+describe('Ganztägiges besetzt den ganzen Tag (K14.2)', () => {
+  const allDay = (title: string, from: number, to: number, more = {}) =>
+    item({ id: title, title, isAllDay: true, startMs: at(from), endMs: at(to), ...more })
+  const items = [
+    allDay('Ferien', 18, 20),
+    allDay('Geburtstag', 20, 21, { isFree: true }),
+    allDay('Abgesagt', 21, 22, { isCancelled: true }),
+    item({ id: 'pikett', title: 'Pikett', startMs: at(22, 6), endMs: at(24, 6) }),
+    item({ type: 'task', title: 'Belege', isAllDay: true, startMs: at(18), endMs: at(19) }),
+    event('Sitzung', [9, 0], [10, 0], 19),
+  ]
+  const wholeDay = (day: number) => wholeDaySlot(at(day), WINDOW)
+
+  it('nennt bei einem Vorschlag für den ganzen Tag auch ganztägige Termine', () => {
+    expect(slotConflicts(items, wholeDay(18), WINDOW)).toEqual(['Ferien'])
+    expect(slotConflicts(items, wholeDay(19), WINDOW)).toEqual(['Ferien', 'Sitzung'])
+  })
+
+  it('zählt den letzten Tag mit, den Tag danach nicht', () => {
+    expect(slotConflicts([allDay('Ferien', 18, 20)], wholeDay(20), WINDOW)).toEqual([])
+  })
+
+  it('zählt auch einen Termin ab 24 Stunden', () => {
+    expect(slotConflicts(items, wholeDay(23), WINDOW)).toEqual(['Pikett'])
+  })
+
+  it('lässt «frei» Markiertes, Abgesagtes und Aufgaben aus', () => {
+    expect(slotConflicts(items, wholeDay(20), WINDOW)).toEqual([])
+    expect(slotConflicts(items, wholeDay(21), WINDOW)).toEqual([])
+  })
+
+  it('gilt nicht für einen Vorschlag mit eigener Zeitspanne', () => {
+    expect(slotConflicts(items, slot(18, [10, 0], [11, 0]), WINDOW)).toEqual([])
+    expect(slotConflicts(items, wholeDay(18))).toEqual([])
+  })
+})
+
 describe('Schritt des Rahmens je Dauer', () => {
   it.each([
     [5, 5],

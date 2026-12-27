@@ -966,13 +966,138 @@ describe('Ansichten Tag, Woche, Monat (K13.6)', () => {
   })
 })
 
+/** Dreht das Rad über dem Element; `true`: Die Seite hat es selbst verwendet */
+async function wheel(selector: string, init: WheelEventInit): Promise<boolean> {
+  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+  element(selector).dispatchEvent(event)
+  await app.settled()
+  return event.defaultPrevented
+}
+
+describe('Mit der Maus scrollen wie in «Planen» (K14.1)', () => {
+  const first = () => app.$('.zg .fc')?.getAttribute('data-date')
+  const firstCell = () => app.$('.zg .mow .mc')?.getAttribute('data-date')
+  const month = (items: Item[] = []) => find(items, { settings: { findTimeView: 'month' } })
+
+  it('wandert in der Woche mit Shift und Mausrad tageweise', async () => {
+    app = await find([], { settings: { findTimeCtrlWheel: false } })
+
+    expect(await wheel('.zg .tgs', { deltaY: 100, shiftKey: true })).toBe(true)
+
+    expect(first()).toBe(TUESDAY)
+    expect(app.text('.tb .ttl')).toBe('12.–18. Januar · KW 2/3')
+    // Firefox meldet das Rad mit Shift als seitliche Bewegung
+    await wheel('.zg .tgs', { deltaX: -100, shiftKey: true })
+    await wheel('.zg .tgs', { deltaX: -100, shiftKey: true })
+    expect(first()).toBe('2027-01-10')
+  })
+
+  it('läuft im Monat mit dem Mausrad wochenweise weiter durchs Jahr', async () => {
+    app = await month([item({ id: 'spaet', startMs: at(32 + 3, 9), endMs: at(32 + 3, 10) })])
+    expect(firstCell()).toBe('2026-12-28')
+
+    expect(await wheel('.zg .mows', { deltaY: 100 })).toBe(true)
+
+    expect(firstCell()).toBe('2027-01-04')
+    expect(app.$$('.zg .mow')).toHaveLength(5)
+    expect(app.text('.tb .ttl')).toBe('Januar 2027')
+    // Die neu sichtbare Woche (1. bis 7. Februar) ist gelesen
+    expect(app.$('.zg .bar[data-item="spaet"]')).not.toBeNull()
+
+    await wheel('.zg .mows', { deltaY: -100 })
+    await wheel('.zg .mows', { deltaY: -100 })
+    expect(firstCell()).toBe('2026-12-21')
+  })
+
+  it('nennt im Titel den Monat, von dem am meisten zu sehen ist', async () => {
+    app = await month()
+
+    await wheel('.zg .mows', { deltaY: 100 })
+    await wheel('.zg .mows', { deltaY: 100 })
+    await wheel('.zg .mows', { deltaY: 100 })
+
+    expect(firstCell()).toBe('2027-01-18')
+    expect(app.text('.tb .ttl')).toBe('Februar 2027')
+    expect(cell('2027-01-18').classList.contains('o')).toBe(true)
+    expect(cell('2027-02-01').classList.contains('o')).toBe(false)
+    // Die Monatsleiste beginnt mit demselben Monat
+    expect(app.text('.side .mini .mh b')).toBe('Februar 2027')
+  })
+
+  it('zeigt mit den Pfeilen wieder ganze Monate', async () => {
+    app = await month()
+    await wheel('.zg .mows', { deltaY: 100 })
+
+    await app.click('.tb [aria-label="Nächster Monat"]')
+
+    expect(app.text('.tb .ttl')).toBe('Februar 2027')
+    expect(firstCell()).toBe('2027-02-01')
+    expect(app.$$('.zg .mow')).toHaveLength(4)
+  })
+
+  it('schlägt auch im gescrollten Monat ganze Tage vor', async () => {
+    app = await month()
+    await wheel('.zg .mows', { deltaY: 100 })
+
+    await clickDay('2027-02-04')
+
+    expect(proposals()).toEqual(['Do. 4. Februar'])
+  })
+
+  it('lässt im Monat Shift oder Strg mit dem Rad und das Rad neben dem Kalender in Ruhe', async () => {
+    app = await month()
+
+    expect(await wheel('.zg .mows', { deltaY: 100, shiftKey: true })).toBe(false)
+    expect(await wheel('.zg .mows', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(await wheel('.zs', { deltaY: 100 })).toBe(false)
+    expect(await wheel('.side', { deltaY: 100 })).toBe(false)
+    expect(firstCell()).toBe('2026-12-28')
+  })
+})
+
+describe('Ganztägiges besetzt den Tag im Monat (K14.2)', () => {
+  const holidays = (more: Partial<Item> = {}) =>
+    item({ id: 'ferien', title: 'Ferien', isAllDay: true, startMs: at(20), endMs: at(22), ...more })
+  const month = (items: Item[]) => find(items, { settings: { findTimeView: 'month' } })
+
+  it('zeigt einen Werktag mit einem ganztägigen Termin nicht grün', async () => {
+    app = await month([holidays()])
+
+    expect(cell('2027-01-19').classList.contains('free')).toBe(true)
+    expect(cell('2027-01-20').classList.contains('free')).toBe(false)
+    expect(cell('2027-01-21').classList.contains('free')).toBe(false)
+    expect(cell('2027-01-22').classList.contains('free')).toBe(true)
+  })
+
+  it('lässt den Tag trotzdem wählen, mit rotem Rahmen und dem Namen des Termins', async () => {
+    app = await month([holidays()])
+
+    await clickDay('2027-01-20')
+
+    expect(cell('2027-01-20').classList.contains('bad')).toBe(true)
+    expect(app.text('.zs ol li .bad')).toBe('überschneidet sich mit Ferien')
+  })
+
+  it('lässt einen ganztägigen Termin, der als «frei» markiert ist, den Tag nicht besetzen', async () => {
+    app = await month([holidays({ isFree: true })])
+
+    expect(cell('2027-01-20').classList.contains('free')).toBe(true)
+  })
+
+  it('zeigt in der Woche weiter freie Zeit; nur der Vorschlag für den ganzen Tag wird rot', async () => {
+    app = await find([holidays({ startMs: at(13), endMs: at(15) })])
+    expect(texts('.zg .fc[data-date="2027-01-13"] .gap')).toEqual(['frei 08:00–17:00'])
+
+    await clickAt('2027-01-13', 10 * 60)
+    expect(app.$('.zg .slot.bad')).toBeNull()
+
+    await app.click('.wkh .dh[data-date="2027-01-14"]')
+    expect(app.$$('.zg .slot.bad')).toHaveLength(1)
+    expect(texts('.zs ol li .bad')).toEqual(['überschneidet sich mit Ferien'])
+  })
+})
+
 describe('Strg und Mausrad in der Woche (K13.7)', () => {
-  const wheel = async (selector: string, init: WheelEventInit) => {
-    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
-    element(selector).dispatchEvent(event)
-    await app.settled()
-    return event.defaultPrevented
-  }
   const first = () => app.$('.zg .fc')?.getAttribute('data-date')
 
   it('wandert tageweise und verhindert dabei den Zoom', async () => {

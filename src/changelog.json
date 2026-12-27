@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-12-27",
+    "changes": [
+      "«Zeit finden»: Woche und Monat lassen sich mit der Maus scrollen wie in «Planen». In der Woche wandert Umschalt+Mausrad tageweise, im Monat das Mausrad allein wochenweise.",
+      "«Zeit finden»: Der Monat kann wie in «Planen» mitten im Monat beginnen. Die Pfeile blättern weiter um einen ganzen Monat.",
+      "«Zeit finden»: Ganztägige und mehrtägige Termine besetzen den Tag im Monat. Der Tag ist nicht mehr grün, und ein Vorschlag für den ganzen Tag zeigt die Überschneidung."
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-27",
     "changes": [

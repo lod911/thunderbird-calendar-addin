@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findTitle, slotLabel } from '../../src/core/find-time/slots'
 import { tableDate } from '../../src/core/find-time/table'
+import { monthWeeks } from '../../src/core/layout/bars'
 import { atMinutes, isoDate } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
 import { ics, icsEvent } from '../support/ics'
@@ -158,6 +159,20 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await client.texts('.tb .ttl')).toEqual([findTitle(monday)])
   })
 
+  it('wandert mit Shift und Mausrad tageweise wie in «Planen» (K14.1)', async () => {
+    await client.wheel('.zg .tgs', 120, 'shift')
+    await client.waitFor(
+      'einen Tag weiter',
+      async () => (await client.texts('.tb .ttl'))[0] === findTitle(tuesday),
+    )
+
+    await client.wheel('.zg .tgs', -120, 'shift')
+    await client.waitFor(
+      'wieder am Montag',
+      async () => (await client.texts('.tb .ttl'))[0] === findTitle(monday),
+    )
+  })
+
   it('öffnet aus dem seitlichen Feld die Woche des Termins mit seiner Dauer', async () => {
     await client.click('.tb .seg [data-area="plan"]')
     await client.waitForElements('.tb [aria-label="Weiter"]')
@@ -288,6 +303,18 @@ describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
     await client.waitForElements(`${cell}.picked`)
     expect((await proposals()).at(-1)).toBe(slotLabel({ startMs: day, endMs: day, shape: 'date' }))
     await client.screenshot('zeit-finden-monat.png')
+
+    // K14.1: Das Mausrad allein läuft wochenweise weiter, der gewählte Tag bleibt gewählt
+    const firstWeek = monthWeeks(day)[0] ?? day
+    const firstCell = (dayMs: number) =>
+      `.zg .mow:first-child .mc:first-child[data-date="${isoDate(dayMs)}"]`
+    await client.waitForElements(firstCell(firstWeek))
+    await client.wheel('.zg .mows', 120)
+    await client.waitForElements(firstCell(addDays(firstWeek, 7)))
+    await client.wheel('.zg .mows', -120)
+    await client.waitForElements(firstCell(firstWeek))
+    await client.waitForElements(`${cell}.picked`)
+
     await client.click('.tb [data-act="find-view"] [data-view="week"]')
     await client.waitForElements('.zg .fc', 7)
   })
