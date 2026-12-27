@@ -103,6 +103,23 @@ describe('Einstellungen', () => {
     )
   })
 
+  it('kennt Startansicht, «Nur Startzeit» und Ausgabe von «Zeit finden»; Unbekanntes fällt auf die Vorgabe (K13.3)', () => {
+    const preset = { findTimeView: 'week', findTimeStartOnly: 'month', findTimeOutput: 'table' }
+    expect(parseSettings({})).toMatchObject(preset)
+    const chosen = { findTimeView: 'month', findTimeStartOnly: 'always', findTimeOutput: 'list' }
+    expect(parseSettings(chosen)).toMatchObject(chosen)
+    expect(
+      parseSettings({ findTimeView: 'dayColumns', findTimeStartOnly: true, findTimeOutput: 7 }),
+    ).toMatchObject(preset)
+  })
+
+  it('blättert bei «Zeit finden» mit Strg+Mausrad; nur ein ausdrückliches Nein schaltet es aus (K13.3)', () => {
+    expect(DEFAULT_SETTINGS.findTimeCtrlWheel).toBe(true)
+    expect(parseSettings({}).findTimeCtrlWheel).toBe(true)
+    expect(parseSettings({ findTimeCtrlWheel: 'nein' }).findTimeCtrlWheel).toBe(true)
+    expect(parseSettings({ findTimeCtrlWheel: false }).findTimeCtrlWheel).toBe(false)
+  })
+
   it('verwirft ein Fenster für freie Zeit, das nicht aufgeht', () => {
     expect(parseSettings({ findTimeFrom: 1020, findTimeTo: 480 })).toMatchObject({
       findTimeFrom: 480,

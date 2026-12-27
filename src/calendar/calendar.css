@@ -2367,6 +2367,59 @@ button.gap:focus-visible {
   outline-offset: -2px;
 }
 
+/* Zeit finden im Monat: Die Zelle ist der Knopf für den ganzen Tag, die Zahl der für die Tastatur */
+.zg .mo .bar {
+  pointer-events: none;
+}
+
+.zg .mo .rz {
+  display: none;
+}
+
+.zg .mc {
+  cursor: pointer;
+}
+
+.zg .mc:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.zg .mc.free {
+  background: var(--ok-soft);
+}
+
+.zg .mc.picked {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.zg .mc.picked.bad {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.zg .mc.past {
+  background: var(--panel);
+  box-shadow: none;
+  cursor: default;
+  opacity: 0.6;
+}
+
+.zg .mc button.n {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: inherit;
+}
+
+.zg .mc.t button.n {
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 0 6px;
+  font-weight: 600;
+}
+
 .busy {
   position: absolute;
   left: 2px;
@@ -2503,6 +2556,38 @@ button.gap:focus-visible {
   padding: 10px;
   background: var(--panel);
   font-size: 13px;
+}
+
+.zs .seg {
+  align-self: flex-start;
+}
+
+.zs .frow.chk {
+  align-self: flex-start;
+}
+
+.draft .dh2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.draft .dh2 .btn {
+  flex: none;
+}
+
+.draft ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zs .draft li {
+  display: list-item;
+  border: 0;
+  border-radius: 0;
+  padding: 1px 0;
 }
 
 .zs .draft p {

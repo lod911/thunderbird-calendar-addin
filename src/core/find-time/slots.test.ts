@@ -253,4 +253,11 @@ describe('Beschriftungen', () => {
     expect(slotLabel(slot(18, [10, 0], [11, 0]))).toBe('Mo. 18. Januar, 10:00–11:00')
     expect(slotTime(slot(18, [10, 0], [11, 0]))).toBe('10:00–11:00')
   })
+
+  it('Vorschlag nur mit Startzeit oder nur mit Datum (K13.4)', () => {
+    const start = { ...slot(18, [10, 0], [11, 0]), shape: 'start' } as const
+    const date = { ...slot(18, [8, 0], [17, 0]), shape: 'date' } as const
+    expect([slotTime(start), slotLabel(start)]).toEqual(['10:00', 'Mo. 18. Januar, 10:00'])
+    expect([slotTime(date), slotLabel(date)]).toEqual(['', 'Mo. 18. Januar'])
+  })
 })

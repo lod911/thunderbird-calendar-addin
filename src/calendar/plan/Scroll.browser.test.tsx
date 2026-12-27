@@ -113,6 +113,25 @@ describe('Scrollen im Monat', () => {
     expect(firstDay()).toBe('2026-12-21')
   })
 
+  it('lässt das Rad über dem Feld des Eintrags die Vorschläge zu «Ort» scrollen', async () => {
+    app = await renderApp({
+      settings: { startView: 'month' },
+      places: { local: [{ text: 'Sitzungszimmer Nord', source: 'used' }], online: [] },
+    })
+    await app.click('[data-act="new-event"]')
+    const field = app.$<HTMLInputElement>('.panel [data-f="location"]')
+    if (!field) throw new Error('Feld «Ort» fehlt')
+    field.focus()
+    field.value = 'sitz'
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await app.settled()
+
+    const handled = await wheel('.panel .places .pl', { deltaY: 100 })
+
+    expect(handled).toBe(false)
+    expect(firstDay()).toBe('2026-12-28')
+  })
+
   it('zeigt mit den Pfeilen wieder ganze Monate', async () => {
     app = await renderApp({ settings: { startView: 'month' } })
     await wheel('.mows', { deltaY: 100 })

@@ -31,6 +31,18 @@ export const MAX_MINI_MONTHS = 4
 export const START_VIEWS = [...VIEWS, 'last'] as const
 export type StartView = (typeof START_VIEWS)[number]
 
+/** Die Ansichten im Bereich «Zeit finden» */
+export const FIND_TIME_VIEWS = ['day', 'week', 'month'] as const
+export type FindTimeView = (typeof FIND_TIME_VIEWS)[number]
+
+/** Wann ein neuer Vorschlag bei «Zeit finden» nur eine Startzeit trägt, ohne Ende */
+export const FIND_TIME_START_ONLY = ['never', 'month', 'always'] as const
+export type FindTimeStartOnly = (typeof FIND_TIME_START_ONLY)[number]
+
+/** Wie die Vorschläge in die Mail und in die Zwischenablage kommen */
+export const FIND_TIME_OUTPUTS = ['table', 'list'] as const
+export type FindTimeOutput = (typeof FIND_TIME_OUTPUTS)[number]
+
 /** So viele Sekunden bleibt eine Meldung mit «Rückgängig» stehen; zur Wahl */
 export const TOAST_SECONDS: readonly number[] = [3, 5, 7, 10, 15, 30]
 
@@ -99,6 +111,12 @@ export interface Settings {
   findTimeDuration: number
   /** So steht das Datum in der Tabelle für die Mail (V156) */
   findTimeDateFormat: TableDateFormat
+  /** Mit dieser Ansicht beginnt der Bereich «Zeit finden» */
+  findTimeView: FindTimeView
+  findTimeStartOnly: FindTimeStartOnly
+  findTimeOutput: FindTimeOutput
+  /** Strg+Mausrad blättert in der Wochenansicht von «Zeit finden» tageweise */
+  findTimeCtrlWheel: boolean
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
   /**
@@ -154,6 +172,10 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeTo: 17 * 60,
   findTimeDuration: 60,
   findTimeDateFormat: 'shortMonth',
+  findTimeView: 'week',
+  findTimeStartOnly: 'month',
+  findTimeOutput: 'table',
+  findTimeCtrlWheel: true,
   excerptLevels: {},
   showOld: false,
   oldTasksTab: 'plan',
@@ -247,6 +269,19 @@ export function parseSettings(value: unknown): Settings {
       stored.findTimeDateFormat,
       DEFAULT_SETTINGS.findTimeDateFormat,
     ),
+    findTimeView: oneOf(FIND_TIME_VIEWS, stored.findTimeView, DEFAULT_SETTINGS.findTimeView),
+    findTimeStartOnly: oneOf(
+      FIND_TIME_START_ONLY,
+      stored.findTimeStartOnly,
+      DEFAULT_SETTINGS.findTimeStartOnly,
+    ),
+    findTimeOutput: oneOf(
+      FIND_TIME_OUTPUTS,
+      stored.findTimeOutput,
+      DEFAULT_SETTINGS.findTimeOutput,
+    ),
+    // Nur ein ausdrückliches «nein» schaltet aus
+    findTimeCtrlWheel: stored.findTimeCtrlWheel !== false,
     excerptLevels: excerptLevels(stored.excerptLevels),
     // Ein «takeover» aus Versionen vor 1.0 gilt nicht: Dafür gab es nie eine Zeile zur Wahl
     showOld: stored.showOld === true,

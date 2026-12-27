@@ -244,6 +244,90 @@ describe('Freie Zeit im Overlay', () => {
   })
 })
 
+describe('Zeitraum im Overlay ziehen (K13.2)', () => {
+  /** Drückt auf `from` und zieht bis `to`, ohne loszulassen */
+  const pull = (from: Point, to: Point): Point => {
+    const target = document.elementFromPoint(from.x, from.y)
+    if (!target) throw new Error('Kein Element unter dem Zeiger')
+    const rect = target.getBoundingClientRect()
+    press(target, { x: from.x - rect.left, y: from.y - rect.top })
+    moveTo(to)
+    return to
+  }
+  /** Loslassen samt dem Klick, den der Browser danach meldet */
+  const letGo = async (point: Point) => {
+    const target = document.elementFromPoint(point.x, point.y)
+    release(point)
+    target?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: point.x, clientY: point.y }),
+    )
+    await app.settled()
+  }
+  const open = async (items: ReturnType<typeof item>[] = []) => {
+    app = await renderApp({ items: [meeting(), ...items] })
+    await dropOn('.blk[data-item="sitzung"]', '.mini .md[data-date="2027-01-14"]')
+  }
+
+  it('zeigt beim Ziehen die Zeitspanne auf Viertelstunden und setzt sie beim Loslassen', async () => {
+    await open()
+
+    const end = pull(inPicker('2027-01-14', 10 * 60), inPicker('2027-01-14', 12 * 60 + 15))
+    expect(app.text('.pick .pv')).toBe('10:00–12:15')
+    expect(modifies()).toEqual([])
+    await letGo(end)
+
+    expect(modifies()).toEqual([
+      [{ isAllDay: false, startMs: at(14, 10), endMs: at(14, 12, 15) }, {}],
+    ])
+    expect(app.$('.pick')).toBeNull()
+  })
+
+  it('zieht auch nach oben und bleibt am Tag, an dem gedrückt wurde', async () => {
+    await open()
+    await app.click('.pick .pkh [data-view="week"]')
+
+    await letGo(pull(inPicker('2027-01-13', 12 * 60), inPicker('2027-01-15', 10 * 60)))
+
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(13, 10), endMs: at(13, 12) }, {}]])
+  })
+
+  it('lässt sich über besetzte Zeit ziehen und warnt dabei', async () => {
+    await open([
+      item({ id: 'zahnarzt', title: 'Zahnarzt', startMs: at(14, 10), endMs: at(14, 11) }),
+    ])
+
+    const end = pull(inPicker('2027-01-14', 9 * 60), inPicker('2027-01-14', 12 * 60))
+    expect(app.text('.pick .pv.bad')).toBe('09:00–12:00 · überschneidet: Zahnarzt')
+    await letGo(end)
+
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(14, 9), endMs: at(14, 12) }, {}]])
+  })
+
+  it('wirkt ohne Ziehen wie bisher: ein Klick setzt den Beginn, die Dauer bleibt', async () => {
+    await open()
+    const point = inPicker('2027-01-14', 14 * 60)
+
+    await letGo(pull(point, { x: point.x + 1, y: point.y + 2 }))
+
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(14, 14), endMs: at(14, 15) }, {}]])
+  })
+
+  it('setzt im Feld eines Termins Von und Bis', async () => {
+    app = await renderApp({ items: [meeting()] })
+    release(press(element('.blk[data-item="sitzung"]')))
+    await app.settled()
+    await app.click('.panel [data-f="start"]')
+
+    await letGo(pull(inPicker('2027-01-14', 13 * 60), inPicker('2027-01-14', 15 * 60 + 30)))
+
+    expect(app.$('.pick')).toBeNull()
+    expect(app.text('.panel [data-f="start"]')).toContain('14. Januar 2027')
+    expect(modifies()).toEqual([])
+    await app.click('.panel [data-act="save"]')
+    expect(modifies()[0]?.[0]).toMatchObject({ startMs: at(14, 13), endMs: at(14, 15, 30) })
+  })
+})
+
 describe('Overlay «Wann?» bedienen', () => {
   const open = async () => {
     app = await renderApp({ items: [meeting()] })

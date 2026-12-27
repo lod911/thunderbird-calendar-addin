@@ -662,6 +662,76 @@ export class CalendarClient {
     if (release) await this.releaseMouse()
   }
 
+  /** Dreht das echte Mausrad mit gedrückter Strg-Taste über der Mitte des Elements */
+  async ctrlWheel(selector: string, deltaY: number): Promise<void> {
+    const inPage = await this.page<{ x: number; y: number }>(`
+      const el = content.document.querySelector(${JSON.stringify(selector)});
+      if (!el) throw new Error('Nicht gefunden: ' + ${JSON.stringify(selector)});
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 60) };
+    `)
+    const frame = await this.chrome<{ x: number; y: number }>(`
+      const win = Services.wm.getMostRecentWindow('mail:3pane');
+      win.focus();
+      const rect = win.document.getElementById('tabmail').currentTabInfo.browser.getBoundingClientRect();
+      return { x: rect.left, y: rect.top };
+    `)
+    const at = { x: Math.round(frame.x + inPage.x), y: Math.round(frame.y + inPage.y) }
+    const control = '\uE009'
+    await this.thunderbird.marionette.send('WebDriver:PerformActions', {
+      actions: [
+        {
+          type: 'key',
+          id: 'tasten',
+          actions: [
+            { type: 'keyDown', value: control },
+            { type: 'pause', duration: 0 },
+            { type: 'keyUp', value: control },
+          ],
+        },
+        {
+          type: 'wheel',
+          id: 'rad',
+          actions: [
+            { type: 'pause', duration: 0 },
+            { type: 'scroll', ...at, deltaX: 0, deltaY, duration: 0, origin: 'viewport' },
+            { type: 'pause', duration: 0 },
+          ],
+        },
+      ],
+    })
+    await this.releaseMouse()
+  }
+
+  /** Der Zoom der Seite im gezeigten Tab; 1 heisst unverändert */
+  zoom(): Promise<number> {
+    return this.chrome(`
+      const { browser } = Services.wm.getMostRecentWindow('mail:3pane')
+        .document.getElementById('tabmail').currentTabInfo;
+      return browser.fullZoom * browser.textZoom;
+    `)
+  }
+
+  /** Was in der Zwischenablage liegt (die des Tests, ohne Bildschirm), je Art; leer, wenn sie fehlt */
+  clipboard(): Promise<{ html: string; text: string }> {
+    return this.chrome(`
+      const read = (flavor) => {
+        const transferable = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable);
+        transferable.init(null);
+        transferable.addDataFlavor(flavor);
+        try {
+          Services.clipboard.getData(transferable, Ci.nsIClipboard.kGlobalClipboard);
+          const data = {};
+          transferable.getTransferData(flavor, data);
+          return data.value.QueryInterface(Ci.nsISupportsString).data;
+        } catch {
+          return '';
+        }
+      };
+      return { html: read('text/html'), text: read('text/plain') };
+    `)
+  }
+
   /** Lässt die Maus los, die `mouseDrag` gedrückt hält */
   async releaseMouse(): Promise<void> {
     await this.thunderbird.marionette.send('WebDriver:ReleaseActions')

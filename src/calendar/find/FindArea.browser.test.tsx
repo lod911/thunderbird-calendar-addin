@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import { moveTo, type Point, press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
@@ -733,6 +733,283 @@ describe('Knopf «Zeit finden» im seitlichen Feld (V33, V153)', () => {
 
     expect(app.text('.tb .seg [aria-pressed="true"]')).toBe('Zeit finden')
     expect((element('.tb select[data-act="duration"]') as HTMLSelectElement).value).toBe('30')
+  })
+})
+
+const startOnly = () => element<HTMLInputElement>('.zs input[data-act="start-only"]')
+const view = () => app.text('.tb .seg[data-act="find-view"] [aria-pressed="true"]')
+const showView = (name: string) => app.click(`.tb .seg[data-act="find-view"] [data-view="${name}"]`)
+const cell = (date: string) => element(`.zg .mc[data-date="${date}"]`)
+async function clickDay(date: string): Promise<void> {
+  const rect = cell(date).getBoundingClientRect()
+  const point = { x: rect.right - 6, y: rect.bottom - 6 }
+  document
+    .elementFromPoint(point.x, point.y)
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: point.x, clientY: point.y }))
+  await app.settled()
+}
+const draftCells = () => texts('.zs .draft table th, .zs .draft table td')
+
+describe('Nur Startzeit (K13.4)', () => {
+  it('ist in der Woche aus; angehakt nennen neue Vorschläge nur die Startzeit', async () => {
+    app = await find()
+    expect(startOnly().checked).toBe(false)
+    await clickAt(TUESDAY, 9 * 60)
+
+    startOnly().click()
+    await app.settled()
+    await clickAt(TUESDAY, 13 * 60)
+
+    // Was schon stand, behält seine Form
+    expect(proposals()).toEqual(['Di. 12. Januar, 09:00–10:00', 'Di. 12. Januar, 13:00'])
+    expect(draftCells().slice(2)).toEqual([
+      'Di. 12. Januar 2027',
+      '09:00–10:00 Uhr',
+      'Di. 12. Januar 2027',
+      '13:00 Uhr',
+    ])
+    expect(texts('.zg .slot .tm')).toEqual(['09:00–10:00', '13:00'])
+  })
+
+  it('steht direkt unter der Liste, auch wenn sie noch leer ist', async () => {
+    app = await find()
+    expect(app.$('.zs .dayp + label input[data-act="start-only"]')).not.toBeNull()
+
+    await clickAt(TUESDAY, 9 * 60)
+    expect(app.$('.zs ol + label input[data-act="start-only"]')).not.toBeNull()
+  })
+
+  it('folgt der Einstellung und merkt sich eine Änderung nicht', async () => {
+    app = await find([], { settings: { findTimeStartOnly: 'always' } })
+    expect(startOnly().checked).toBe(true)
+    startOnly().click()
+    await app.settled()
+    expect(startOnly().checked).toBe(false)
+
+    await showView('day')
+
+    expect(startOnly().checked).toBe(true)
+  })
+
+  it('nennt mit dem Haken bei einem Klick auf den Wochentag nur das Datum', async () => {
+    app = await find([], { settings: { findTimeStartOnly: 'always' } })
+
+    await app.click(`.wkh .dh[data-date="${TUESDAY}"]`)
+
+    expect(proposals()).toEqual(['Di. 12. Januar'])
+    expect(draftCells()).toEqual(['Datum', 'Di. 12. Januar 2027'])
+  })
+})
+
+describe('Liste oder Tabelle, «Kopieren» (K13.5)', () => {
+  const output = (name: string) => app.click(`.zs [data-act="output"] [data-output="${name}"]`)
+  const copied: { html: string; text: string }[] = []
+  let write: MockInstance<Clipboard['write']>
+  beforeEach(() => {
+    copied.length = 0
+    write = vi.spyOn(navigator.clipboard, 'write').mockImplementation(async ([data]) => {
+      const read = async (type: string) => (await data?.getType(type))?.text() ?? ''
+      copied.push({ html: await read('text/html'), text: await read('text/plain') })
+    })
+  })
+  afterEach(() => write.mockRestore())
+  const copy = async () => {
+    await app.click('.zs [data-act="copy"]')
+    await vi.waitFor(() => expect(write).toHaveBeenCalled())
+    await app.settled()
+  }
+
+  it('erscheint erst mit dem ersten Vorschlag', async () => {
+    app = await find()
+    expect(app.$('.zs [data-act="copy"]')).toBeNull()
+
+    await clickAt(TUESDAY, 10 * 60)
+
+    expect(app.text('.zs [data-act="copy"]')).toBe('Kopieren')
+  })
+
+  it('kopiert die Tabelle formatiert und als Text, ohne den Satz', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await copy()
+
+    await vi.waitFor(() => expect(copied).toHaveLength(1))
+    expect(copied[0]?.html.startsWith('<table')).toBe(true)
+    expect(copied[0]?.text).toBe('Di. 12. Januar 2027, 10:00–11:00 Uhr')
+    await vi.waitFor(() => expect(app.text('.zs [data-act="copy"]')).toBe('Kopiert'))
+  })
+
+  it('sagt, wenn das Kopieren scheitert', async () => {
+    write.mockRejectedValue(new Error('gesperrt'))
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await copy()
+
+    await vi.waitFor(() =>
+      expect(app.text('.zs [data-note="mail-problem"]')).toBe(
+        'Kopieren hat nicht geklappt. Bitte nochmals versuchen.',
+      ),
+    )
+    expect(app.text('.zs [data-act="copy"]')).toBe('Kopieren')
+  })
+
+  it('gibt alles als Liste aus: Vorschau, Mail und Zwischenablage', async () => {
+    app = await find()
+    await clickAt(TUESDAY, 10 * 60)
+
+    await output('list')
+
+    expect(app.$('.zs .draft table')).toBeNull()
+    expect(texts('.zs .draft ul li')).toEqual(['Di. 12. Januar 2027, 10:00–11:00 Uhr'])
+    expect(app.text('.zs [data-act="insert"]')).toBe('Als Liste in eine neue Mail einfügen')
+    await app.click('.zs [data-act="insert"]')
+    expect(app.mail.composed[0]?.html).toContain('<ul><li>')
+    await copy()
+    await vi.waitFor(() => expect(copied[0]?.text).toBe('- Di. 12. Januar 2027, 10:00–11:00 Uhr'))
+  })
+
+  it('beginnt mit der Vorgabe aus den Einstellungen', async () => {
+    app = await find([], { settings: { findTimeOutput: 'list' } })
+    await clickAt(TUESDAY, 10 * 60)
+
+    expect(app.text('.zs [data-act="output"] [aria-pressed="true"]')).toBe('Liste')
+    expect(app.$('.zs .draft ul')).not.toBeNull()
+  })
+})
+
+describe('Ansichten Tag, Woche, Monat (K13.6)', () => {
+  it('beginnt mit der Woche und zeigt auf Wunsch den heutigen Tag', async () => {
+    app = await find()
+    expect(view()).toBe('Woche')
+
+    await showView('day')
+
+    expect(app.text('.tb .ttl')).toBe('Di. 12. Januar 2027')
+    expect(app.$$('.zg .fc')).toHaveLength(1)
+    await clickAt(TUESDAY, 10 * 60)
+    expect(proposals()).toEqual(['Di. 12. Januar, 10:00–11:00'])
+    await app.click('.tb [aria-label="Nächster Tag"]')
+    expect(app.text('.tb .ttl')).toBe('Mi. 13. Januar 2027')
+  })
+
+  it('beginnt mit der Ansicht aus den Einstellungen und blättert monatsweise', async () => {
+    app = await find([], { settings: { findTimeView: 'month' } })
+
+    expect(view()).toBe('Monat')
+    expect(app.text('.tb .ttl')).toBe('Januar 2027')
+    await app.click('.tb [aria-label="Nächster Monat"]')
+    expect(app.text('.tb .ttl')).toBe('Februar 2027')
+  })
+
+  it('schlägt im Monat mit einem Klick den ganzen Tag vor, nur mit Datum', async () => {
+    app = await find([], { settings: { findTimeView: 'month' } })
+    expect(startOnly().checked).toBe(true)
+
+    await clickDay('2027-01-20')
+
+    expect(proposals()).toEqual(['Mi. 20. Januar'])
+    expect(cell('2027-01-20').classList.contains('picked')).toBe(true)
+    expect(draftCells()).toEqual(['Datum', 'Mi. 20. Januar 2027'])
+
+    await clickDay('2027-01-20')
+    expect(proposals()).toEqual([])
+  })
+
+  it('nennt ohne den Haken zum ganzen Tag auch von und bis', async () => {
+    app = await find([], { settings: { findTimeView: 'month' } })
+    startOnly().click()
+    await app.settled()
+
+    await clickDay('2027-01-20')
+
+    expect(proposals()).toEqual(['Mi. 20. Januar, 08:00–17:00'])
+  })
+
+  it('zeigt freie Tage grün, besetzte nicht, und Vergangenes lässt sich nicht wählen', async () => {
+    app = await find([meeting()], { settings: { findTimeView: 'month' } })
+
+    expect(cell('2027-01-13').classList.contains('free')).toBe(true)
+    expect(cell(TUESDAY).classList.contains('free')).toBe(false)
+    expect(cell('2027-01-16').classList.contains('free')).toBe(false)
+    await clickDay('2027-01-11')
+    expect(proposals()).toEqual([])
+
+    await clickDay(TUESDAY)
+    expect(cell(TUESDAY).classList.contains('bad')).toBe(true)
+    expect(app.text('.zs ol li .bad')).toBe('überschneidet sich mit Sitzung')
+  })
+
+  it('lässt sich im Monat mit der Tastatur bedienen: Die Zahl des Tages ist ein Knopf', async () => {
+    app = await find([], { settings: { findTimeView: 'month' } })
+    const number = () => element<HTMLButtonElement>('.zg .mc[data-date="2027-01-20"] button.n')
+    expect(number().getAttribute('aria-label')).toBe('Mi. 20. Januar 2027: ganzen Tag vorschlagen')
+
+    number().click()
+    await app.settled()
+
+    expect(proposals()).toEqual(['Mi. 20. Januar'])
+    expect(number().getAttribute('aria-pressed')).toBe('true')
+    expect(element<HTMLButtonElement>('.zg .mc[data-date="2027-01-11"] button.n').disabled).toBe(
+      true,
+    )
+  })
+
+  it('behält Ansicht und Vorschläge beim Wechsel des Bereichs', async () => {
+    app = await find([], { settings: { findTimeView: 'month' } })
+    await showView('day')
+    await app.click('.tb .seg [data-area="today"]')
+    await app.click('.tb .seg [data-area="findTime"]')
+
+    expect(view()).toBe('Tag')
+  })
+})
+
+describe('Strg und Mausrad in der Woche (K13.7)', () => {
+  const wheel = async (selector: string, init: WheelEventInit) => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+    element(selector).dispatchEvent(event)
+    await app.settled()
+    return event.defaultPrevented
+  }
+  const first = () => app.$('.zg .fc')?.getAttribute('data-date')
+
+  it('wandert tageweise und verhindert dabei den Zoom', async () => {
+    app = await find()
+
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(true)
+
+    expect(first()).toBe(TUESDAY)
+    expect(app.text('.tb .ttl')).toBe('12.–18. Januar · KW 2/3')
+    await wheel('.zg .tgs', { deltaY: -100, ctrlKey: true })
+    expect(first()).toBe('2027-01-11')
+  })
+
+  it('rastet mit den Pfeilen wieder auf Montag ein', async () => {
+    app = await find()
+    await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })
+
+    await app.click('.tb [aria-label="Nächste Woche"]')
+
+    expect(first()).toBe('2027-01-18')
+  })
+
+  it('lässt das Rad ohne Strg, neben dem Raster und in den anderen Ansichten in Ruhe', async () => {
+    app = await find()
+    expect(await wheel('.zg .tgs', { deltaY: 100 })).toBe(false)
+    expect(await wheel('.zs', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(first()).toBe('2027-01-11')
+
+    await showView('day')
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
+  })
+
+  it('lässt sich in den Einstellungen ausschalten', async () => {
+    app = await find([], { settings: { findTimeCtrlWheel: false } })
+
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(first()).toBe('2027-01-11')
   })
 })
 

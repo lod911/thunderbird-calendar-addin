@@ -87,4 +87,24 @@ describe('Overlay «Wann?» im echten Thunderbird', () => {
     expect(await client.texts('.pick')).toEqual([])
     expect((await client.texts('.toast .msg'))[0]).toMatch(/^Verschoben auf .+, 10:00–11:00$/)
   })
+
+  it('setzt mit der echten Maus einen gezogenen Zeitraum, auch über besetzte Zeit (K13.2)', async () => {
+    await client.drag('.blk[data-item="sitzung"]', miniToday, { x: 5, y: 5 })
+    await client.waitForElements('.pick .tgc .blk[data-item="kunde"]')
+
+    // Der Block «Kundentermin» beginnt um 13:00; gedrückt wird knapp darunter
+    await client.mouseDrag('.pick .blk[data-item="kunde"]', '.pick .tgc', {
+      x: 40,
+      y: 11 * HOUR_PX,
+    })
+
+    await client.waitFor(
+      'gespeichert',
+      async () => (await stored('sitzung'))?.startMs === atMinutes(today, 11 * 60),
+    )
+    expect((await stored('sitzung'))?.endMs).toBe(atMinutes(today, 13 * 60))
+    // Der Klick, den der Browser nach dem Loslassen meldet, wählt nichts und öffnet nichts
+    expect(await client.texts('.pick')).toEqual([])
+    expect(await client.texts('.panel')).toEqual([])
+  })
 })

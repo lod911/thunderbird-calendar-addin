@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { dropDuration, overlapping } from '../../core/drag/drop-rule'
+import { DRAG_START_PX, dragSlot } from '../../core/find-time/slots'
 import { formatMinutes, formatTime } from '../../core/format/format'
 import { monthWeeks } from '../../core/layout/bars'
 import { isScheduled } from '../../core/layout/day-grid'
 import {
   PICK_VIEWS,
+  PICK_WINDOW,
   type PickMode,
   type PickTarget,
   type PickView,
@@ -17,7 +19,7 @@ import {
   pickSubject,
   pickTitle,
 } from '../../core/pick/pick'
-import { atMinutes, MINUTE_MS, parseIsoDate, startOfDay } from '../../core/time/days'
+import { atMinutes, MINUTE_MS, minutesOfDay, parseIsoDate, startOfDay } from '../../core/time/days'
 import { startOfWeek } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t, useApp, useNow } from '../app-context'
@@ -35,6 +37,15 @@ const VIEW_LABELS: Record<PickView, string> = {
   week: 'viewWeek',
   month: 'viewMonth',
   months: 'pickViewMonths',
+}
+
+/** Ein Zeitraum, der gerade gezogen wird; er bleibt in der Spalte, in der gedrückt wurde */
+interface Drag {
+  zone: HTMLElement
+  dayMs: number
+  startY: number
+  anchorMinute: number
+  hasMoved: boolean
 }
 
 interface Props {
@@ -71,6 +82,8 @@ export function WhenPicker({
   const preview = useRef<HTMLElement | null>(null)
   const onKeyDown = useDialog(root, onClose)
   const wheelRest = useRef(0)
+  const drag = useRef<Drag | null>(null)
+  const wasDragged = useRef(false)
 
   const { startMs, endMs } = pickRange(view, dayMs)
   useEffect(() => {
@@ -102,12 +115,26 @@ export function WhenPicker({
   }
 
   /** Beginn des Rahmens, wenn der Zeiger auf Höhe `y` im Raster des Tages steht */
-  const minuteAt = (zone: HTMLElement, y: number) =>
-    pickMinute(((y - zone.getBoundingClientRect().top) / HOUR_PX) * 60, duration)
+  const pointerMinute = (zone: HTMLElement, y: number) =>
+    ((y - zone.getBoundingClientRect().top) / HOUR_PX) * 60
+  const minuteAt = (zone: HTMLElement, y: number) => pickMinute(pointerMinute(zone, y), duration)
 
-  /** Der Rahmen in der Dauer des Eintrags folgt der Maus; andere Ziele werden hervorgehoben */
+  /** Die Zeitspanne vom Drücken bis zum Zeiger, gerechnet wie in «Zeit finden» */
+  const spanAt = ({ zone, dayMs: day, anchorMinute }: Drag, y: number) =>
+    dragSlot(day, anchorMinute, pointerMinute(zone, y), PICK_WINDOW)
+
+  /** Der Rahmen folgt der Maus: in der Dauer des Eintrags oder, beim Ziehen, als Zeitspanne */
   const onPointerMove = (event: PointerEvent) => {
+    const dragging = drag.current
+    if (dragging && Math.abs(event.clientY - dragging.startY) > DRAG_START_PX) {
+      dragging.hasMoved = true
+    }
     clearMarks()
+    if (dragging?.hasMoved) {
+      const { startMs, endMs } = spanAt(dragging, event.clientY)
+      showFrame(dragging.zone, startMs, Math.round((endMs - startMs) / MINUTE_MS))
+      return
+    }
     const zone = zoneAt(event.clientX, event.clientY, body.current)
     if (!zone?.dataset.date) return
     if (zone.dataset.drop !== 'time' || mode === 'end') {
@@ -116,10 +143,60 @@ export function WhenPicker({
       return
     }
     const day = parseIsoDate(zone.dataset.date)
-    const minute = minuteAt(zone, event.clientY)
-    const start = atMinutes(day, minute)
+    showFrame(zone, atMinutes(day, minuteAt(zone, event.clientY)), duration)
+  }
+
+  const onPointerDown = (event: PointerEvent) => {
+    wasDragged.current = false
+    drag.current = null
+    if (event.button !== 0 || mode === 'end') return
+    if (event.target instanceof Element && event.target.closest('button')) return
+    const zone = zoneAt(event.clientX, event.clientY, body.current)
+    if (!zone?.dataset.date || zone.dataset.drop !== 'time') return
+    event.preventDefault()
+    drag.current = {
+      zone,
+      dayMs: parseIsoDate(zone.dataset.date),
+      startY: event.clientY,
+      anchorMinute: pointerMinute(zone, event.clientY),
+      hasMoved: false,
+    }
+  }
+  const onPointerUp = (event: PointerEvent) => {
+    const dragging = drag.current
+    drag.current = null
+    if (!dragging?.hasMoved) return
+    // Der Browser meldet danach noch einen Klick; er darf nicht auch noch wählen
+    wasDragged.current = true
+    clearMarks()
+    onPick({ kind: 'span', ...spanAt(dragging, event.clientY) })
+  }
+  const onPointerCancel = () => {
+    drag.current = null
+    clearMarks()
+  }
+  // Wer beim Ziehen das Raster verlässt und dort loslässt, setzt den Zeitraum trotzdem
+  const handlers = useRef({ onPointerMove, onPointerUp, onPointerCancel })
+  handlers.current = { onPointerMove, onPointerUp, onPointerCancel }
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      if (drag.current) handlers.current.onPointerMove(event)
+    }
+    const up = (event: PointerEvent) => handlers.current.onPointerUp(event)
+    const cancel = () => handlers.current.onPointerCancel()
+    globalThis.addEventListener('pointermove', move)
+    globalThis.addEventListener('pointerup', up)
+    globalThis.addEventListener('pointercancel', cancel)
+    return () => {
+      globalThis.removeEventListener('pointermove', move)
+      globalThis.removeEventListener('pointerup', up)
+      globalThis.removeEventListener('pointercancel', cancel)
+    }
+  }, [])
+
+  const showFrame = (zone: HTMLElement, start: number, minutes: number) => {
     const hits =
-      item.type === 'event' ? overlapping(items, item, start, start + duration * MINUTE_MS) : []
+      item.type === 'event' ? overlapping(items, item, start, start + minutes * MINUTE_MS) : []
     const hitKeys = new Set(hits.map(itemKey))
     for (const block of zone.querySelectorAll<HTMLElement>('.blk')) {
       if (!hitKeys.has(block.dataset.key ?? '')) continue
@@ -127,8 +204,8 @@ export function WhenPicker({
       marks.current.push(block)
     }
     const frame = previewFrame(
-      minute,
-      duration,
+      minutesOfDay(start),
+      minutes,
       hits.length > 0 ? t('dragOverlaps', hits.map(itemTitle).join(', ')) : '',
       hits.length > 0,
     )
@@ -138,6 +215,7 @@ export function WhenPicker({
 
   /** Ein Klick wählt und schliesst sofort; nach dem Ziehen führt ein Tag im Monat zur Uhrzeit */
   const onClick = (event: MouseEvent) => {
+    if (wasDragged.current) return
     if (event.target instanceof Element && event.target.closest('button')) return
     const zone = zoneAt(event.clientX, event.clientY, body.current)
     if (!zone?.dataset.date) return
@@ -248,7 +326,8 @@ export function WhenPicker({
           class="pkb"
           ref={body}
           onPointerMove={onPointerMove}
-          onPointerLeave={clearMarks}
+          onPointerDown={onPointerDown}
+          onPointerLeave={() => !drag.current && clearMarks()}
           onClick={onClick}
         >
           {view === 'months' && (

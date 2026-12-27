@@ -72,7 +72,7 @@ export function formatMonthTitle(ms: number): string {
 }
 
 /** «KW 2»; beginnen die sieben Tage nicht am Montag, berühren sie zwei Wochen: «KW 1/2» */
-function weekLabel(firstDayMs: number): string {
+export function weekLabel(firstDayMs: number): string {
   const weeks = new Set([isoWeek(firstDayMs), isoWeek(addDays(firstDayMs, 6))])
   return `KW ${[...weeks].join('/')}`
 }

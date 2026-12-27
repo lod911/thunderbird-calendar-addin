@@ -6,6 +6,7 @@ import type { CommandRun, CommandTarget, LinusTab } from '../core/commands/comma
 import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
+import { viewStart } from '../core/find-time/view'
 import {
   AREAS,
   type Area,
@@ -15,7 +16,6 @@ import {
 } from '../core/settings/settings'
 import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
-import { startOfWeek } from '../core/time/week'
 import { ActionsProvider } from './actions'
 import {
   type AboutServices,
@@ -294,9 +294,10 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   const [target, setTarget] = useState<ShowRequest | null>(null)
   /** Ein Tag aus der Monatsleiste des Bereichs Heute: Der Bereich Planen beginnt dort */
   const [startDayMs, setStartDayMs] = useState<number | null>(null)
-  // Woche, Dauer und Vorschläge von «Zeit finden» bleiben, solange der Tab offen ist
+  // Ansicht, Tag, Dauer und Vorschläge von «Zeit finden» bleiben, solange der Tab offen ist
   const [find, setFind] = useState<FindState>(() => ({
-    weekMs: startOfWeek((shell.now ?? Date.now)()),
+    view: shell.settings.findTimeView,
+    dayMs: viewStart(shell.settings.findTimeView, (shell.now ?? Date.now)()),
     durationMinutes: shell.settings.findTimeDuration,
     slots: [],
     reply: null,
@@ -322,7 +323,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   ) => {
     setFind((current) => ({
       ...current,
-      weekMs: startOfWeek(startMs ?? (shell.now ?? Date.now)()),
+      dayMs: viewStart(current.view, startMs ?? (shell.now ?? Date.now)()),
       durationMinutes: nearestDuration(
         durationMinutes,
         FIND_TIME_DURATIONS,

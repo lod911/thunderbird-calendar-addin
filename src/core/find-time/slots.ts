@@ -2,12 +2,11 @@
 
 import { isBusy } from '../calendar/busy'
 import type { Item } from '../calendar/types'
-import { formatDateShort, formatTime, monthName } from '../format/format'
+import { formatDateShort, formatTime, monthName, weekLabel } from '../format/format'
 import { isScheduled } from '../layout/day-grid'
 import {
   atMinutes,
   DAY_MS,
-  isoWeek,
   MINUTE_MS,
   MINUTES_PER_DAY,
   minutesOfDay,
@@ -18,6 +17,11 @@ import { addDays } from '../time/week'
 export interface Slot {
   startMs: number
   endMs: number
+  /**
+   * Was der Vorschlag nennt: `start` nur Datum und Startzeit, `date` nur das Datum. Ohne Angabe
+   * Datum und von–bis. Die Zeitspanne bleibt in jedem Fall erhalten (Raster, Überschneidungen).
+   */
+  shape?: 'start' | 'date'
 }
 
 /** Der Tag gemäss Einstellung «Zeit finden: Tag von … bis …», in Minuten ab Mitternacht */
@@ -33,6 +37,8 @@ export interface BusyBlock {
   title: string
 }
 
+/** Ab so vielen Pixeln ist es ein Ziehen und kein Klick */
+export const DRAG_START_PX = 4
 /** Ziehen rastet immer auf eine Viertelstunde */
 const DRAG_STEP = 15
 
@@ -177,13 +183,16 @@ export function findTitle(weekStartMs: number): string {
     first.getMonth() === last.getMonth()
       ? `${first.getDate()}.–${last.getDate()}. ${monthName(lastMs)}`
       : `${first.getDate()}. ${monthName(weekStartMs)} – ${last.getDate()}. ${monthName(lastMs)}`
-  return `${days} · KW ${isoWeek(weekStartMs)}`
+  return `${days} · ${weekLabel(weekStartMs)}`
 }
 
-/** «10:00–11:00» */
-export const slotTime = (slot: Slot): string =>
-  `${formatTime(slot.startMs)}–${formatTime(slot.endMs)}`
+/** «10:00–11:00», nur mit Startzeit «10:00», nur mit Datum leer */
+export function slotTime(slot: Slot): string {
+  if (slot.shape === 'date') return ''
+  const start = formatTime(slot.startMs)
+  return slot.shape === 'start' ? start : `${start}–${formatTime(slot.endMs)}`
+}
 
 /** «Mo. 18. Januar, 10:00–11:00» */
 export const slotLabel = (slot: Slot): string =>
-  `${formatDateShort(slot.startMs)}, ${slotTime(slot)}`
+  [formatDateShort(slot.startMs), slotTime(slot)].filter(Boolean).join(', ')

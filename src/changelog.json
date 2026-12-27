@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-27",
+    "changes": [
+      "«Zeit finden» hat neu die Ansichten «Tag», «Woche» und «Monat». Im Monat schlägt ein Klick den ganzen Tag vor, ein zweiter nimmt ihn wieder weg; freie Werktage sind grün.",
+      "«Zeit finden»: Mit dem Haken «Nur Startzeit» unter der Liste nennen neue Vorschläge nur Datum und Startzeit, ganze Tage nur das Datum.",
+      "«Zeit finden»: Die Vorschläge lassen sich als Tabelle oder als Liste ausgeben. Der neue Knopf «Kopieren» legt sie formatiert und als Text in die Zwischenablage.",
+      "«Zeit finden»: Strg+Mausrad scrollt die Woche tageweise.",
+      "In den Einstellungen unter «Zeit finden» stehen dazu vier neue Felder: Startansicht, Nur Startzeit, Tabelle oder Liste, Strg+Mausrad.",
+      "Im Overlay «Wann?» lässt sich in Tag und Woche ein Zeitraum mit der Maus ziehen. Er setzt Von und Bis neu.",
+      "Behoben: In der Monatsansicht lassen sich die Vorschläge im Feld «Ort» mit dem Mausrad scrollen."
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-12-27",
     "changes": [

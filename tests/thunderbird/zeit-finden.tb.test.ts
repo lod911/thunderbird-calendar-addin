@@ -132,6 +132,32 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await proposals()).toContain(slot(wednesday, 480, 540))
   })
 
+  it('scrollt mit Strg und Mausrad die Woche tageweise, ohne zu zoomen (K13.7)', async () => {
+    const before = await client.zoom()
+
+    await client.ctrlWheel('.zg .tgs', 120)
+
+    await client.waitFor(
+      'einen Tag weiter',
+      async () => (await client.texts('.tb .ttl'))[0] === findTitle(tuesday),
+    )
+    expect(await client.zoom()).toBe(before)
+
+    await client.ctrlWheel('.zg .tgs', -120)
+    await client.waitFor(
+      'wieder am Montag',
+      async () => (await client.texts('.tb .ttl'))[0] === findTitle(monday),
+    )
+    expect(await client.zoom()).toBe(before)
+
+    // Neben dem Raster bleibt Thunderbirds eigener Zoom: Das Add-in schluckt ihn dort nicht
+    await client.ctrlWheel('.zs', -120)
+    await client.waitFor('Zoom', async () => (await client.zoom()) !== before)
+    await client.ctrlWheel('.zs', 120)
+    await client.waitFor('Zoom zurück', async () => (await client.zoom()) === before)
+    expect(await client.texts('.tb .ttl')).toEqual([findTitle(monday)])
+  })
+
   it('öffnet aus dem seitlichen Feld die Woche des Termins mit seiner Dauer', async () => {
     await client.click('.tb .seg [data-area="plan"]')
     await client.waitForElements('.tb [aria-label="Weiter"]')
@@ -175,6 +201,24 @@ describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
     expect(cells).toHaveLength(8)
     expect(cells.slice(0, 2)).toEqual([tableDate(tuesday, 'shortMonth'), '09:00–10:00 Uhr'])
     await client.screenshot('zeit-finden-tabelle.png')
+  })
+
+  it('kopiert mit einem echten Klick die Tabelle, formatiert und als Text (K13.5)', async () => {
+    const copy = '.zs [data-act="copy"]'
+    await client.show(copy)
+
+    await client.mouseDrag(copy, copy, { x: 8, y: 6 })
+
+    const copied = await client.waitFor('kopiert', async () => {
+      const content = await client.clipboard()
+      return content.text ? content : null
+    })
+    const first = `${tableDate(tuesday, 'shortMonth')}, 09:00–10:00 Uhr`
+    expect(copied.text.split('\n')).toHaveLength(4)
+    expect(copied.text.startsWith(first)).toBe(true)
+    expect(copied.html).toContain('<table')
+    expect(copied.html).not.toContain(INTRO)
+    expect(await client.texts('.zs [data-note="mail-problem"]')).toEqual([])
   })
 
   it('ohne Mailkonto mit Absenderadresse steht da, warum nichts aufgeht (V142)', async () => {
@@ -228,6 +272,24 @@ describe('Tabelle für die Mail im echten Thunderbird (K5.4)', () => {
     expect(body.indexOf('<table')).toBeGreaterThan(-1)
     expect(body.indexOf('Passt dir der Donnerstag')).toBeGreaterThan(body.indexOf('</table>'))
     await closeCompose()
+  })
+
+  it('schlägt in der Monatsansicht ganze Tage vor, nur mit Datum (K13.6)', async () => {
+    const nextMonth = new Date(monday)
+    const day = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 15).getTime()
+    await client.click('.tb [data-act="find-view"] [data-view="month"]')
+    await client.waitForElements('.zg .mows')
+    await client.click('.tb [aria-label="Nächster Monat"]')
+    const cell = `.zg .mc[data-date="${isoDate(day)}"]`
+    await client.waitForElements(cell)
+
+    await client.mouseDrag(cell, cell, { x: 40, y: 40 })
+
+    await client.waitForElements(`${cell}.picked`)
+    expect((await proposals()).at(-1)).toBe(slotLabel({ startMs: day, endMs: day, shape: 'date' }))
+    await client.screenshot('zeit-finden-monat.png')
+    await client.click('.tb [data-act="find-view"] [data-view="week"]')
+    await client.waitForElements('.zg .fc', 7)
   })
 
   it('löst den Bezug mit dem Kreuz', async () => {

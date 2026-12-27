@@ -6,6 +6,12 @@ import {
   type Area,
   type DefaultStart,
   FIND_TIME_DURATIONS,
+  FIND_TIME_OUTPUTS,
+  FIND_TIME_START_ONLY,
+  FIND_TIME_VIEWS,
+  type FindTimeOutput,
+  type FindTimeStartOnly,
+  type FindTimeView,
   type OldTasksTarget,
   REMINDER_MINUTES,
   type StartView,
@@ -47,6 +53,33 @@ export const durationChoices = (): Choice<number>[] =>
 /** «Zeit finden: Tag von … bis …» */
 export const findFromChoices = (): Choice<number>[] => hours(5, 12)
 export const findToChoices = (): Choice<number>[] => hours(13, 23)
+
+const FIND_VIEW_LABELS: Record<FindTimeView, string> = {
+  day: 'settingsFindViewDay',
+  week: 'viewWeek',
+  month: 'viewMonth',
+}
+const FIND_START_ONLY_LABELS: Record<FindTimeStartOnly, string> = {
+  never: 'settingsFindStartOnlyNever',
+  month: 'settingsFindStartOnlyMonth',
+  always: 'settingsFindStartOnlyAlways',
+}
+const FIND_OUTPUT_LABELS: Record<FindTimeOutput, string> = {
+  table: 'settingsFindOutputTable',
+  list: 'settingsFindOutputList',
+}
+
+/** «Zeit finden: Startansicht» */
+export const findViewChoices = (t: Translate): Choice<FindTimeView>[] =>
+  FIND_TIME_VIEWS.map((value) => ({ value, label: t(FIND_VIEW_LABELS[value]) }))
+
+/** «Zeit finden: Nur Startzeit» */
+export const findStartOnlyChoices = (t: Translate): Choice<FindTimeStartOnly>[] =>
+  FIND_TIME_START_ONLY.map((value) => ({ value, label: t(FIND_START_ONLY_LABELS[value]) }))
+
+/** «Zeit finden: Vorschläge ausgeben als» */
+export const findOutputChoices = (t: Translate): Choice<FindTimeOutput>[] =>
+  FIND_TIME_OUTPUTS.map((value) => ({ value, label: t(FIND_OUTPUT_LABELS[value]) }))
 
 const AREA_LABELS: Record<Area, string> = {
   plan: 'areaPlan',

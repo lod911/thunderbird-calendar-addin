@@ -75,6 +75,17 @@ describe('Overlay «Wann?»: Wahl', () => {
     })
   })
 
+  it('setzt mit einem gezogenen Zeitraum Beginn und Ende', () => {
+    const span = { kind: 'span', startMs: at(0, 20, 14), endMs: at(0, 20, 16, 15) } as const
+    const changes = { isAllDay: false, startMs: at(0, 20, 14), endMs: at(0, 20, 16, 15) }
+
+    expect(applyPick(meeting, span, defaults)).toEqual(changes)
+    expect(applyPick(loose, span, defaults)).toEqual(changes)
+    expect(
+      applyPick(meeting, { kind: 'span', startMs: at(0, 12, 9), endMs: at(0, 12, 10) }, defaults),
+    ).toBeNull()
+  })
+
   it('setzt mit «Standardzeit» den Beginn aus den Einstellungen', () => {
     expect(applyPick(loose, { kind: 'standard', dayMs: at(0, 20) }, defaults)).toEqual({
       isAllDay: false,

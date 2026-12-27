@@ -7,6 +7,7 @@ import {
   dropDuration,
   lastStartMinute,
 } from '../drag/drop-rule'
+import type { DayWindow } from '../find-time/slots'
 import {
   formatDateLong,
   formatDuration,
@@ -16,7 +17,14 @@ import {
   type Translate,
 } from '../format/format'
 import { monthWeeks } from '../layout/bars'
-import { addMonths, atMinutes, MINUTE_MS, startOfDay, startOfMonth } from '../time/days'
+import {
+  addMonths,
+  atMinutes,
+  MINUTE_MS,
+  MINUTES_PER_DAY,
+  startOfDay,
+  startOfMonth,
+} from '../time/days'
 import { addDays, startOfWeek } from '../time/week'
 
 export const PICK_VIEWS = ['day', 'week', 'month', 'months'] as const
@@ -39,6 +47,11 @@ export type PickTarget =
   | Extract<DropTarget, { kind: 'time' | 'allday' | 'day' }>
   /** Der Tag mit dem Beginn aus den Einstellungen */
   | { kind: 'standard'; dayMs: number }
+  /** Ein gezogener Zeitraum: Beginn und Ende */
+  | { kind: 'span'; startMs: number; endMs: number }
+
+/** Der ganze Tag: So weit reicht das Raster des Overlays */
+export const PICK_WINDOW: DayWindow = { fromMinute: 0, toMinute: MINUTES_PER_DAY }
 
 export function pickNavigate(view: PickView, dayMs: number, direction: number): number {
   if (view === 'day') return addDays(dayMs, direction)
@@ -91,14 +104,16 @@ export function applyPick(
   target: PickTarget,
   defaults: DropDefaults,
 ): ItemChanges | null {
+  const timed = (startMs: number, endMs: number): ItemChanges | null =>
+    item.startMs === startMs && item.endMs === endMs && !item.isAllDay
+      ? null
+      : { isAllDay: false, startMs, endMs }
+  if (target.kind === 'span') return timed(target.startMs, target.endMs)
   if (target.kind !== 'standard') {
     const result = applyDrop(item, target, defaults)
     return result && 'changes' in result ? result.changes : null
   }
   const wanted = item.type === 'task' ? defaults.taskStart : defaults.eventStart
   const startMs = atMinutes(target.dayMs, wanted === 'allDay' ? FALLBACK_START_MINUTE : wanted)
-  const endMs = startMs + dropDuration(item) * MINUTE_MS
-  return item.startMs === startMs && item.endMs === endMs && !item.isAllDay
-    ? null
-    : { isAllDay: false, startMs, endMs }
+  return timed(startMs, startMs + dropDuration(item) * MINUTE_MS)
 }

@@ -330,7 +330,12 @@ export function withPick(draft: Draft, target: PickTarget, { settings }: DraftCo
   })
   if (!changes) return draft
   const { startMs = draft.startMs, endMs = draft.endMs, isAllDay = draft.isAllDay } = changes
-  return withTaskEnd({ ...draft, startMs, endMs, isAllDay })
+  // Bei einer Aufgabe folgt das Ende aus der Dauer: Ein gezogener Zeitraum setzt darum auch sie
+  const estimateMinutes =
+    target.kind === 'span'
+      ? Math.round((target.endMs - target.startMs) / MINUTE_MS)
+      : draft.estimateMinutes
+  return withTaskEnd({ ...draft, startMs, endMs, isAllDay, estimateMinutes })
 }
 
 /**

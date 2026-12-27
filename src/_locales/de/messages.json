@@ -400,6 +400,21 @@
   "settingsFindDayTo": { "message": "bis" },
   "settingsFindDayStarts": { "message": "Tag beginnt" },
   "settingsFindDayEnds": { "message": "Tag endet" },
+  "settingsFindView": { "message": "Zeit finden: Startansicht" },
+  "settingsFindViewDay": { "message": "Tag" },
+  "settingsFindStartOnly": { "message": "Zeit finden: Nur Startzeit" },
+  "settingsFindStartOnlyNever": { "message": "Nie" },
+  "settingsFindStartOnlyMonth": { "message": "Nur in der Monatsansicht" },
+  "settingsFindStartOnlyAlways": { "message": "In allen Ansichten" },
+  "settingsFindStartOnlyTip": {
+    "message": "Neue Vorschläge stehen ohne Endzeit. Ein ganzer Tag aus der Monatsansicht nennt dann nur das Datum. Unter der Liste der Vorschläge lässt sich das vorübergehend umschalten."
+  },
+  "settingsFindOutput": { "message": "Zeit finden: Vorschläge ausgeben als" },
+  "settingsFindOutputTable": { "message": "Tabelle" },
+  "settingsFindOutputList": { "message": "Liste" },
+  "settingsFindOutputTip": { "message": "Gilt für Mails und für «Kopieren»." },
+  "settingsFindCtrlWheel": { "message": "Zeit finden: Strg+Mausrad blättert tageweise" },
+  "settingsFindCtrlWheelHint": { "message": "In der Wochenansicht." },
   "settingsStartArea": { "message": "Startbereich" },
   "settingsStartView": { "message": "Startansicht" },
   "settingsHint": {
@@ -625,13 +640,33 @@
   "findTableDate": { "message": "Datum" },
   "findTableTime": { "message": "Zeit" },
   "findTableClock": { "message": "$1–$2 Uhr" },
+  "findTableStart": { "message": "$1 Uhr" },
+  "findStartOnly": { "message": "Nur Startzeit" },
+  "findStartOnlyHint": {
+    "message": "Gilt für neue Vorschläge: Sie nennen nur Datum und Startzeit, ganze Tage nur das Datum. Die Vorgabe steht in den Einstellungen."
+  },
+  "findOutputLabel": { "message": "Vorschläge ausgeben als" },
+  "findCopy": { "message": "Kopieren" },
+  "findCopied": { "message": "Kopiert" },
+  "findCopyFailed": { "message": "Kopieren hat nicht geklappt. Bitte nochmals versuchen." },
+  "findInsertNewList": { "message": "Als Liste in eine neue Mail einfügen" },
+  "findInsertReplyList": { "message": "Als Liste in die Antwort einfügen" },
+  "findInsertEditorList": { "message": "Als Liste in die offene Mail einfügen" },
+  "findPreviousDay": { "message": "Voriger Tag" },
+  "findNextDay": { "message": "Nächster Tag" },
+  "findPreviousMonth": { "message": "Voriger Monat" },
+  "findNextMonth": { "message": "Nächster Monat" },
+  "findHowMonth": {
+    "message": "Ein Klick auf einen Tag schlägt den ganzen Tag vor ($1–$2), ein zweiter Klick nimmt ihn wieder weg. Grün ist frei, ein roter Rahmen heisst: dort steht schon ein Termin."
+  },
+  "findDayPick": { "message": "$1: ganzen Tag vorschlagen" },
   "findInsertNew": { "message": "Als Tabelle in eine neue Mail einfügen" },
   "findInsertReply": { "message": "Als Tabelle in die Antwort einfügen" },
   "findPreviewNew": { "message": "Neue Mail (Vorschau)" },
   "findPreviewReply": { "message": "Antwort an $1 · $2 (Vorschau)" },
   "findReplyTo": { "message": "Antwort an $1 · $2" },
   "findFormatHint": {
-    "message": "Das Datumsformat wählst du in den Einstellungen unter «Allgemein»."
+    "message": "Das Datumsformat wählst du in den Einstellungen unter «Zeit finden»."
   },
   "findReplyDrop": { "message": "Bezug zur Einladung lösen" },
   "findEditorFor": { "message": "Für die offene Mail «$1» im Linus-Editor" },

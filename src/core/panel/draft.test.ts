@@ -212,6 +212,20 @@ describe('Datum und Zeit im Feld ändern', () => {
     })
   })
 
+  it('übernimmt aus einem gezogenen Zeitraum bei einer Aufgabe auch die Dauer', () => {
+    const span = { kind: 'span', startMs: at(20, 10), endMs: at(20, 12, 15) } as const
+
+    expect(withPick(meeting, span, context())).toMatchObject({
+      startMs: at(20, 10),
+      endMs: at(20, 12, 15),
+    })
+    expect(withPick(call, span, context())).toMatchObject({
+      startMs: at(20, 10),
+      endMs: at(20, 12, 15),
+      estimateMinutes: 135,
+    })
+  })
+
   it('gibt sich dem Overlay als Eintrag aus', () => {
     expect(draftAsItem(meeting)).toMatchObject({ id: meeting.item?.id, startMs: at(12, 9) })
     expect(draftAsItem(newDraft('task', context()))).toMatchObject({

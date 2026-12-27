@@ -64,6 +64,48 @@ describe('Zeilen der Tabelle (V154)', () => {
   })
 })
 
+describe('Nur Startzeit, nur Datum, Liste (K13.4, K13.5)', () => {
+  const range = slot(18, 600, 660)
+  const start: Slot = { ...slot(19, 780, 825), shape: 'start' }
+  const date: Slot = { ...slot(20, 480, 1020), shape: 'date' }
+
+  it('schreibt jeden Vorschlag in seiner eigenen Form', () => {
+    expect(tableRows([range, start, date], 'shortMonth', t)).toEqual([
+      { date: 'Mo. 18. Januar 2027', time: '10:00–11:00 Uhr' },
+      { date: 'Di. 19. Januar 2027', time: '13:00 Uhr' },
+      { date: 'Mi. 20. Januar 2027', time: '' },
+    ])
+    expect(tableText([start, date], 'shortMonth', t, { withIntro: false })).toBe(
+      'Di. 19. Januar 2027, 13:00 Uhr\nMi. 20. Januar 2027',
+    )
+  })
+
+  it('lässt die Spalte «Zeit» weg, wenn kein Vorschlag eine Uhrzeit nennt', () => {
+    expect(tableHtml([date], 'shortMonth', t)).not.toContain('>Zeit<')
+    expect(tableHtml([start, date], 'shortMonth', t)).toContain('>Zeit<')
+  })
+
+  it('gibt die Vorschläge auf Wunsch als Liste aus', () => {
+    const options = { output: 'list' } as const
+    expect(tableHtml([range, date], 'shortMonth', t, options)).toBe(
+      '<p>Folgende Zeiten wären bei mir möglich:</p>' +
+        '<ul><li>Mo. 18. Januar 2027, 10:00–11:00 Uhr</li><li>Mi. 20. Januar 2027</li></ul>',
+    )
+    expect(tableText([range, date], 'shortMonth', t, options)).toBe(
+      'Folgende Zeiten wären bei mir möglich:\n\n' +
+        '- Mo. 18. Januar 2027, 10:00–11:00 Uhr\n- Mi. 20. Januar 2027',
+    )
+  })
+
+  it('lässt zum Kopieren den Satz weg', () => {
+    const copied = tableHtml([range], 'shortMonth', t, { withIntro: false })
+    expect(copied.startsWith('<table')).toBe(true)
+    expect(tableText([range], 'shortMonth', t, { withIntro: false })).toBe(
+      'Mo. 18. Januar 2027, 10:00–11:00 Uhr',
+    )
+  })
+})
+
 describe('Tabelle als HTML (V154)', () => {
   const html = tableHtml([slot(18, 600, 660), slot(19, 780, 825)], 'shortMonth', t)
 

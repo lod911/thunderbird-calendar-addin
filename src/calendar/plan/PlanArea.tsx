@@ -175,7 +175,8 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
    * Monat: Das Rad läuft wochenweise weiter durchs Jahr (E23).
    */
   const onWheel = (event: WheelEvent) => {
-    const isBeside = event.target instanceof Element && event.target.closest('.side, .tasks')
+    const isBeside =
+      event.target instanceof Element && event.target.closest('.side, .tasks, .panel')
     if (event.ctrlKey || isBeside) return
     if (view === 'month' ? event.shiftKey : !event.shiftKey) return
     if ((event.deltaY || event.deltaX) === 0) return

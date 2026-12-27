@@ -1,4 +1,4 @@
-// Der Bereich Zeit finden (V44): freie Zeit einer Woche sehen und Zeiten vorschlagen.
+// Der Bereich Zeit finden (V44): freie Zeit eines Tages, einer Woche oder eines Monats sehen und Zeiten vorschlagen.
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
@@ -8,8 +8,8 @@ import {
   addSlot,
   busyBlocks,
   type DayWindow,
+  DRAG_START_PX,
   dragSlot,
-  findTitle,
   gapSlot,
   hoverSlot,
   isPast,
@@ -20,12 +20,31 @@ import {
   slotTime,
   wholeDaySlot,
 } from '../../core/find-time/slots'
-import { tableHtml, tableRows, tableText } from '../../core/find-time/table'
-import { formatDuration, formatMinutes, weekdayShort } from '../../core/format/format'
-import { isBar, isScheduled } from '../../core/layout/day-grid'
-import { mailProblem } from '../../core/mail/outcome'
-import { type Area, FIND_TIME_DURATIONS } from '../../core/settings/settings'
 import {
+  isStartOnly,
+  viewRange,
+  viewStart,
+  viewStepped,
+  viewSwitched,
+  viewTitle,
+} from '../../core/find-time/view'
+import {
+  formatDateLong,
+  formatDuration,
+  formatMinutes,
+  weekdayShort,
+} from '../../core/format/format'
+import { monthWeeks } from '../../core/layout/bars'
+import { isBar, isScheduled } from '../../core/layout/day-grid'
+import { findViewChoices } from '../../core/settings/options'
+import {
+  type Area,
+  FIND_TIME_DURATIONS,
+  type FindTimeOutput,
+  type FindTimeView,
+} from '../../core/settings/settings'
+import {
+  addMonths,
   DAY_MS,
   isoDate,
   isSameDay,
@@ -38,14 +57,19 @@ import { addDays, startOfWeek } from '../../core/time/week'
 import { useActions } from '../actions'
 import { t, useApp, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
-import { Icon } from '../icons'
+import { Icon, type IconName } from '../icons'
 import { ItemPanel } from '../panel/ItemPanel'
 import { HOUR_PX, minutesToPx } from '../plan/items'
+import { type DayPick, MonthView } from '../plan/MonthView'
 import { Sidebar } from '../side/Sidebar'
+import { wheelStep } from '../wheel'
+import { ProposalDraft } from './ProposalDraft'
 
 /** Was der Bereich sich merkt, auch wenn ein anderer Bereich gezeigt wird */
 export interface FindState {
-  weekMs: number
+  view: FindTimeView
+  /** Der erste gezeigte Tag, im Monat der Erste; die Woche beginnt nach dem Scrollen an jedem Tag */
+  dayMs: number
   durationMinutes: number
   slots: Slot[]
   /** Die Einladung, auf welche die Tabelle antwortet (V155); sonst geht sie in eine neue Mail */
@@ -75,32 +99,41 @@ interface Drag {
   hasMoved: boolean
 }
 
-/** Ab so vielen Pixeln ist es ein Ziehen und kein Klick */
-const DRAG_START_PX = 4
 /** Auch ein sehr kurzer Vorschlag bleibt lesbar */
 const MIN_SLOT_PX = 17
+const VIEW_ICONS: Record<FindTimeView, IconName> = { day: 'cal', week: 'week', month: 'month' }
+const STEP_LABELS: Record<FindTimeView, { back: string; forward: string }> = {
+  day: { back: 'findPreviousDay', forward: 'findNextDay' },
+  week: { back: 'findPreviousWeek', forward: 'findNextWeek' },
+  month: { back: 'findPreviousMonth', forward: 'findNextMonth' },
+}
 const failed = (error: unknown) => console.error('[Linus-Kalender] Lesen fehlgeschlagen', error)
 
 export function FindArea({ area, onArea, state, onState }: Props) {
-  const { store, settings, now, mail } = useApp()
+  const { store, settings, now } = useApp()
   const actions = useActions()
   const nowMs = useNow(now)
-  const { weekMs, durationMinutes, slots, reply, editor } = state
+  const { view, dayMs, durationMinutes, slots, reply, editor } = state
   const editorSubject = editor?.subject.trim() || t('mailNoSubject')
-  const dateFormat = settings.findTimeDateFormat
-  const [problem, setProblem] = useState<{ text: string; isGone: boolean } | null>(null)
-  const weekEndMs = addDays(weekMs, 7)
+  const { startMs, endMs } = viewRange(view, dayMs)
+  // Beides beginnt mit der Einstellung; was der User hier umstellt, wird nicht gemerkt
+  const [startOnlyChoice, setStartOnlyChoice] = useState<boolean | null>(null)
+  const [outputChoice, setOutputChoice] = useState<FindTimeOutput | null>(null)
+  const startOnly = startOnlyChoice ?? isStartOnly(settings.findTimeStartOnly, view)
+  useEffect(() => setStartOnlyChoice(null), [settings.findTimeStartOnly])
+  useEffect(() => setOutputChoice(null), [settings.findTimeOutput])
   const window: DayWindow = { fromMinute: settings.findTimeFrom, toMinute: settings.findTimeTo }
   const [preview, setPreview] = useState<Preview | null>(null)
   const drag = useRef<Drag | null>(null)
+  const wheelRest = useRef(0)
   useEffect(() => {
-    store.show(weekMs, weekEndMs).catch(failed)
-  }, [store, weekMs, weekEndMs])
+    store.show(startMs, endMs).catch(failed)
+  }, [store, startMs, endMs])
 
   const hidden = settings.hiddenCalendarIds
   const filter = useCallback((list: Item[]) => visibleItems(list, hidden), [hidden])
-  const items = filter(store.itemsIn(weekMs, weekEndMs))
-  const days = Array.from({ length: 7 }, (_, index) => addDays(weekMs, index))
+  const items = filter(store.itemsIn(startMs, endMs))
+  const days = Array.from({ length: view === 'day' ? 1 : 7 }, (_, index) => addDays(dayMs, index))
   const range = [formatMinutes(window.fromMinute), formatMinutes(window.toMinute)] as const
   const top = (minute: number) => minutesToPx(minute - window.fromMinute)
 
@@ -111,26 +144,54 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     if (next) onState({ ...state, slots: next })
     else actions.toast(t('findDuplicate'))
   }
+  const timed = (slot: Slot): Slot => (startOnly ? { ...slot, shape: 'start' } : slot)
+  const wholeDay = (day: number): Slot => {
+    const slot = wholeDaySlot(day, window)
+    return startOnly ? { ...slot, shape: 'date' } : slot
+  }
   const remove = (slot: Slot) => onState({ ...state, slots: removeSlot(slots, slot.startMs) })
-  // Öffnet Thunderbirds Fenster zum Verfassen; gesendet wird nur, was der User dort abschickt
-  const insert = () => {
-    const table = { html: tableHtml(slots, dateFormat, t), text: tableText(slots, dateFormat, t) }
-    if (editor) {
-      void mail.insertTable(editor.windowId, table).then((outcome) => {
-        const isGone = outcome.status === 'gone'
-        const text = isGone ? t('findEditorGone') : mailProblem('compose', outcome, t)
-        setProblem(text === null ? null : { text, isGone })
-        // Ohne offene Mail bleibt der Weg in eine neue; die Vorschläge bleiben stehen
-        if (isGone) onState({ ...state, editor: null })
-      })
-      return
-    }
-    const kind = reply ? 'reply' : 'compose'
-    const going = reply ? mail.replyWithTable(reply.messageId, table) : mail.composeTable(table)
-    void going.then((outcome) => {
-      const text = mailProblem(kind, outcome, t)
-      setProblem(text === null ? null : { text, isGone: outcome.status === 'gone' })
-    })
+  const goTo = (day: number) => {
+    setPreview(null)
+    onState({ ...state, dayMs: day })
+  }
+  const changeView = (next: FindTimeView, day = viewSwitched(view, next, dayMs, nowMs)) => {
+    if (next === view) return
+    setPreview(null)
+    setStartOnlyChoice(null)
+    onState({ ...state, view: next, dayMs: day })
+  }
+  /** Strg und Mausrad: die Woche tageweise. `preventDefault` hält Thunderbirds Zoom zurück. */
+  const onWheel = (event: WheelEvent) => {
+    if (view !== 'week' || !settings.findTimeCtrlWheel || !event.ctrlKey) return
+    if ((event.deltaY || event.deltaX) === 0) return
+    event.preventDefault()
+    const step = wheelStep(event, wheelRest)
+    // Mitten im Ziehen bleibt die Woche stehen: Die Spalte unter der Maus gehört zu einem Tag
+    if (step !== 0 && !drag.current) goTo(addDays(dayMs, step))
+  }
+  /** Der Monat: Ein Klick schlägt den ganzen Tag vor, ein zweiter nimmt ihn wieder weg */
+  const pick: DayPick = {
+    classOf: (day) => {
+      const taken = slots.filter((slot) => isSameDay(slot.startMs, day))
+      if (isPast(wholeDaySlot(day, window), nowMs)) return 'past'
+      if (taken.length > 0) {
+        return taken.some((slot) => slotConflicts(items, slot).length > 0) ? 'picked bad' : 'picked'
+      }
+      const weekday = new Date(day).getDay()
+      const isFree = slotConflicts(items, wholeDaySlot(day, window)).length === 0
+      return isFree && weekday !== 0 && weekday !== 6 ? 'free' : ''
+    },
+    label: (day) => t('findDayPick', formatDateLong(day)),
+    isPicked: (day) => slots.some((slot) => isSameDay(slot.startMs, day)),
+    isDisabled: (day) => isPast(wholeDaySlot(day, window), nowMs),
+    onPick: (day) => {
+      const slot = wholeDay(day)
+      const standing = slots.find(
+        (other) => other.startMs === slot.startMs && other.endMs === slot.endMs,
+      )
+      if (standing) remove(standing)
+      else propose(slot)
+    },
   }
   const show = (slot: Slot) =>
     setPreview(isPast(slot, nowMs) ? null : { slot, conflicts: slotConflicts(items, slot) })
@@ -147,13 +208,13 @@ export function FindArea({ area, onArea, state, onState }: Props) {
       if (Math.abs(event.clientY - dragging.startY) > DRAG_START_PX) dragging.hasMoved = true
       if (!dragging.hasMoved) return
       const minute = minuteAt(dragging.column, event.clientY)
-      show(dragSlot(dragging.dayMs, dragging.anchorMinute, minute, window))
+      show(timed(dragSlot(dragging.dayMs, dragging.anchorMinute, minute, window)))
       return
     }
     const column = columnOf(event.target)
     if (!column) return setPreview(null)
-    const dayMs = parseIsoDate(column.dataset.date ?? '')
-    show(hoverSlot(dayMs, minuteAt(column, event.clientY), durationMinutes, window))
+    const day = parseIsoDate(column.dataset.date ?? '')
+    show(timed(hoverSlot(day, minuteAt(column, event.clientY), durationMinutes, window)))
   }
   const onPointerDown = (event: PointerEvent) => {
     const column = columnOf(event.target)
@@ -172,11 +233,13 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     if (!dragging) return
     drag.current = null
     setPreview(null)
-    const { dayMs, anchorMinute } = dragging
+    const { dayMs: day, anchorMinute } = dragging
     propose(
-      dragging.hasMoved
-        ? dragSlot(dayMs, anchorMinute, minuteAt(dragging.column, event.clientY), window)
-        : hoverSlot(dayMs, anchorMinute, durationMinutes, window),
+      timed(
+        dragging.hasMoved
+          ? dragSlot(day, anchorMinute, minuteAt(dragging.column, event.clientY), window)
+          : hoverSlot(day, anchorMinute, durationMinutes, window),
+      ),
     )
   }
   // Wer beim Ziehen die Spalte verlässt und dort loslässt, setzt den Vorschlag trotzdem
@@ -201,207 +264,250 @@ export function FindArea({ area, onArea, state, onState }: Props) {
         <button
           type="button"
           class="ib"
-          aria-label={t('findPreviousWeek')}
-          title={t('findPreviousWeek')}
-          onClick={() => onState({ ...state, weekMs: addDays(weekMs, -7) })}
+          aria-label={t(STEP_LABELS[view].back)}
+          title={t(STEP_LABELS[view].back)}
+          onClick={() => goTo(viewStepped(view, dayMs, -1))}
         >
           <Icon name="left" />
         </button>
         <button
           type="button"
           class="ib"
-          aria-label={t('findNextWeek')}
-          title={t('findNextWeek')}
-          onClick={() => onState({ ...state, weekMs: addDays(weekMs, 7) })}
+          aria-label={t(STEP_LABELS[view].forward)}
+          title={t(STEP_LABELS[view].forward)}
+          onClick={() => goTo(viewStepped(view, dayMs, 1))}
         >
           <Icon name="right" />
         </button>
-        <span class="ttl">{findTitle(weekMs)}</span>
-        <span class="muted durlab">{t('findDuration')}</span>
-        <select
-          data-act="duration"
-          aria-label={t('findDurationLabel')}
-          value={String(durationMinutes)}
-          onChange={(event) =>
-            onState({ ...state, durationMinutes: Number(event.currentTarget.value) })
-          }
-        >
-          {FIND_TIME_DURATIONS.map((minutes) => (
-            <option key={minutes} value={String(minutes)}>
-              {formatDuration(minutes)}
-            </option>
+        <span class="ttl">{viewTitle(view, dayMs)}</span>
+        {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
+        <div class="seg" role="group" data-act="find-view" aria-label={t('viewGroupLabel')}>
+          {findViewChoices(t).map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              data-view={value}
+              data-shrink="2"
+              aria-pressed={value === view}
+              title={label}
+              onClick={() => changeView(value)}
+            >
+              <Icon name={VIEW_ICONS[value]} />
+              <span class="lbl">{label}</span>
+            </button>
           ))}
-        </select>
+        </div>
+        {/* Im Monat geht es um ganze Tage: Dort gibt es keine Dauer zu wählen */}
+        {view !== 'month' && (
+          <>
+            <span class="muted durlab">{t('findDuration')}</span>
+            <select
+              data-act="duration"
+              aria-label={t('findDurationLabel')}
+              value={String(durationMinutes)}
+              onChange={(event) =>
+                onState({ ...state, durationMinutes: Number(event.currentTarget.value) })
+              }
+            >
+              {FIND_TIME_DURATIONS.map((minutes) => (
+                <option key={minutes} value={String(minutes)}>
+                  {formatDuration(minutes)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </Toolbar>
       <div class="body">
         <Sidebar
-          monthMs={startOfMonth(weekMs)}
-          week={{ startMs: weekMs, endMs: weekEndMs }}
+          monthMs={startOfMonth(dayMs)}
+          week={view === 'month' ? null : { startMs, endMs }}
           nowMs={nowMs}
           filter={filter}
-          onGoto={(dayMs) => onState({ ...state, weekMs: startOfWeek(dayMs) })}
+          onGoto={(day) => goTo(viewStart(view, day))}
           onMonthStep={(direction) =>
-            onState({ ...state, weekMs: startOfWeek(addDays(weekMs, direction * 28)) })
+            goTo(
+              view === 'week'
+                ? startOfWeek(addDays(dayMs, direction * 28))
+                : viewStart(view, addMonths(dayMs, direction)),
+            )
           }
         />
         <div class="zf">
-          <div class="zg wk" style={{ '--n': 7 }}>
-            <div class="wkh">
-              <div />
-              {days.map((day) => {
-                const allDay = items.filter(
-                  (item) =>
-                    isScheduled(item) &&
-                    isBar(item) &&
-                    item.startMs < day + DAY_MS &&
-                    item.endMs > day,
-                )
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    class={`dh${isSameDay(day, nowMs) ? ' today' : ''}`}
-                    data-act="whole-day"
-                    disabled={day < startOfDay(nowMs)}
-                    data-date={isoDate(day)}
-                    title={t('findWholeDay', ...range)}
-                    onClick={() => propose(wholeDaySlot(day, window))}
-                  >
-                    <span class="wd">{weekdayShort(day)}</span>
-                    <b>{new Date(day).getDate()}</b>
-                    {allDay.length > 0 && (
-                      <span class="ad">
-                        {t('findAllDay', allDay.map((item) => item.title).join(', '))}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
+          {view === 'month' ? (
+            <div class="zg">
+              <MonthView
+                weeks={monthWeeks(dayMs)}
+                monthMs={dayMs}
+                items={items}
+                nowMs={nowMs}
+                selectedKey={null}
+                onShowWeek={(day) => changeView('week', startOfWeek(day))}
+                pick={pick}
+              />
             </div>
-            <div
-              class="tgs"
-              data-scroll="find"
-              onPointerMove={onPointerMove}
-              onPointerDown={onPointerDown}
-              onPointerLeave={() => !drag.current && setPreview(null)}
-            >
-              <div class="tg">
-                <div class="tgh" style={{ height: `${top(window.toMinute)}px` }}>
-                  {hourMarks(window).map((minute, index) => (
-                    <span
-                      key={minute}
-                      class={index === 0 ? 'first' : undefined}
-                      style={{ top: `${top(minute)}px` }}
-                    >
-                      {formatMinutes(minute)}
-                    </span>
-                  ))}
-                </div>
+          ) : (
+            <div class="zg wk" style={{ '--n': days.length }} onWheel={onWheel}>
+              <div class="wkh">
+                <div />
                 {days.map((day) => {
-                  const weekday = new Date(day).getDay()
-                  const isWeekend = weekday === 0 || weekday === 6
-                  const isPastDay = day < startOfDay(nowMs)
+                  const allDay = items.filter(
+                    (item) =>
+                      isScheduled(item) &&
+                      isBar(item) &&
+                      item.startMs < day + DAY_MS &&
+                      item.endMs > day,
+                  )
                   return (
-                    <div
+                    <button
                       key={day}
-                      class={`fc${isWeekend ? ' we' : ''}${isPastDay ? ' past' : ''}`}
-                      style={{ height: `${top(window.toMinute)}px` }}
+                      type="button"
+                      class={`dh${isSameDay(day, nowMs) ? ' today' : ''}`}
+                      data-act="whole-day"
+                      disabled={day < startOfDay(nowMs)}
                       data-date={isoDate(day)}
+                      title={t('findWholeDay', ...range)}
+                      onClick={() => propose(wholeDay(day))}
                     >
-                      {!isWeekend &&
-                        !isPastDay &&
-                        freeGaps(items, day, { ...window, minMinutes: durationMinutes }).map(
-                          (gap) => {
-                            const range = [
-                              formatMinutes(gap.startMinute),
-                              formatMinutes(gap.endMinute),
-                            ] as const
-                            // Mit der Maus gilt der Klick ins Raster; der Knopf ist für die Tastatur
-                            return (
-                              <button
-                                key={gap.startMinute}
-                                type="button"
-                                class="gap"
-                                aria-label={t('findGapLabel', ...range)}
-                                style={{
-                                  top: `${top(gap.startMinute) + 1}px`,
-                                  height: `${minutesToPx(gap.endMinute - gap.startMinute) - 2}px`,
-                                }}
-                                onClick={() => propose(gapSlot(day, gap, durationMinutes, nowMs))}
-                              >
-                                <span class="gl">{t('pickFree', ...range)}</span>
-                              </button>
-                            )
-                          },
-                        )}
-                      {busyBlocks(items, day)
-                        .filter(
-                          (block) =>
-                            block.endMinute > window.fromMinute &&
-                            block.startMinute < window.toMinute,
-                        )
-                        .map((block) => {
-                          const from = Math.max(block.startMinute, window.fromMinute)
-                          const to = Math.min(block.endMinute, window.toMinute)
-                          return (
-                            <div
-                              key={block.startMinute}
-                              class="busy"
-                              title={block.title}
-                              style={{
-                                top: `${top(from)}px`,
-                                height: `${minutesToPx(to - from) - 1}px`,
-                              }}
-                            >
-                              {block.title}
-                            </div>
-                          )
-                        })}
-                      {slots
-                        .filter((slot) => isSameDay(slot.startMs, day))
-                        .map((slot) => (
-                          <div
-                            key={slot.startMs}
-                            class={`slot${slotConflicts(items, slot).length ? ' bad' : ''}`}
-                            style={{
-                              top: `${top(minutesOfDay(slot.startMs))}px`,
-                              height: `${Math.max(minutesToPx((slot.endMs - slot.startMs) / 60_000) - 1, MIN_SLOT_PX)}px`,
-                            }}
-                          >
-                            <span class="tm">{slotTime(slot)}</span>
-                            <button
-                              type="button"
-                              aria-label={t('findRemoveSlot')}
-                              title={t('findRemoveSlot')}
-                              onClick={() => remove(slot)}
-                            >
-                              <Icon name="x" />
-                            </button>
-                          </div>
-                        ))}
-                      {preview && isSameDay(preview.slot.startMs, day) && (
-                        <div
-                          class={`pv${preview.conflicts.length ? ' bad' : ''}`}
-                          style={{
-                            top: `${top(minutesOfDay(preview.slot.startMs))}px`,
-                            height: `${Math.max(minutesToPx((preview.slot.endMs - preview.slot.startMs) / 60_000) - 1, MIN_SLOT_PX - 1)}px`,
-                          }}
-                        >
-                          {preview.conflicts.length
-                            ? t('findBusy', slotTime(preview.slot), preview.conflicts.join(', '))
-                            : slotTime(preview.slot)}
-                        </div>
+                      <span class="wd">{weekdayShort(day)}</span>
+                      <b>{new Date(day).getDate()}</b>
+                      {allDay.length > 0 && (
+                        <span class="ad">
+                          {t('findAllDay', allDay.map((item) => item.title).join(', '))}
+                        </span>
                       )}
-                    </div>
+                    </button>
                   )
                 })}
               </div>
+              <div
+                class="tgs"
+                data-scroll="find"
+                onPointerMove={onPointerMove}
+                onPointerDown={onPointerDown}
+                onPointerLeave={() => !drag.current && setPreview(null)}
+              >
+                <div class="tg">
+                  <div class="tgh" style={{ height: `${top(window.toMinute)}px` }}>
+                    {hourMarks(window).map((minute, index) => (
+                      <span
+                        key={minute}
+                        class={index === 0 ? 'first' : undefined}
+                        style={{ top: `${top(minute)}px` }}
+                      >
+                        {formatMinutes(minute)}
+                      </span>
+                    ))}
+                  </div>
+                  {days.map((day) => {
+                    const weekday = new Date(day).getDay()
+                    const isWeekend = weekday === 0 || weekday === 6
+                    const isPastDay = day < startOfDay(nowMs)
+                    return (
+                      <div
+                        key={day}
+                        class={`fc${isWeekend ? ' we' : ''}${isPastDay ? ' past' : ''}`}
+                        style={{ height: `${top(window.toMinute)}px` }}
+                        data-date={isoDate(day)}
+                      >
+                        {!isWeekend &&
+                          !isPastDay &&
+                          freeGaps(items, day, { ...window, minMinutes: durationMinutes }).map(
+                            (gap) => {
+                              const range = [
+                                formatMinutes(gap.startMinute),
+                                formatMinutes(gap.endMinute),
+                              ] as const
+                              // Mit der Maus gilt der Klick ins Raster; der Knopf ist für die Tastatur
+                              return (
+                                <button
+                                  key={gap.startMinute}
+                                  type="button"
+                                  class="gap"
+                                  aria-label={t('findGapLabel', ...range)}
+                                  style={{
+                                    top: `${top(gap.startMinute) + 1}px`,
+                                    height: `${minutesToPx(gap.endMinute - gap.startMinute) - 2}px`,
+                                  }}
+                                  onClick={() => {
+                                    const slot = gapSlot(day, gap, durationMinutes, nowMs)
+                                    propose(slot && timed(slot))
+                                  }}
+                                >
+                                  <span class="gl">{t('pickFree', ...range)}</span>
+                                </button>
+                              )
+                            },
+                          )}
+                        {busyBlocks(items, day)
+                          .filter(
+                            (block) =>
+                              block.endMinute > window.fromMinute &&
+                              block.startMinute < window.toMinute,
+                          )
+                          .map((block) => {
+                            const from = Math.max(block.startMinute, window.fromMinute)
+                            const to = Math.min(block.endMinute, window.toMinute)
+                            return (
+                              <div
+                                key={block.startMinute}
+                                class="busy"
+                                title={block.title}
+                                style={{
+                                  top: `${top(from)}px`,
+                                  height: `${minutesToPx(to - from) - 1}px`,
+                                }}
+                              >
+                                {block.title}
+                              </div>
+                            )
+                          })}
+                        {slots
+                          .filter((slot) => isSameDay(slot.startMs, day))
+                          .map((slot) => (
+                            <div
+                              key={slot.startMs}
+                              class={`slot${slotConflicts(items, slot).length ? ' bad' : ''}`}
+                              style={{
+                                top: `${top(minutesOfDay(slot.startMs))}px`,
+                                height: `${Math.max(minutesToPx((slot.endMs - slot.startMs) / 60_000) - 1, MIN_SLOT_PX)}px`,
+                              }}
+                            >
+                              <span class="tm">{slotTime(slot)}</span>
+                              <button
+                                type="button"
+                                aria-label={t('findRemoveSlot')}
+                                title={t('findRemoveSlot')}
+                                onClick={() => remove(slot)}
+                              >
+                                <Icon name="x" />
+                              </button>
+                            </div>
+                          ))}
+                        {preview && isSameDay(preview.slot.startMs, day) && (
+                          <div
+                            class={`pv${preview.conflicts.length ? ' bad' : ''}`}
+                            style={{
+                              top: `${top(minutesOfDay(preview.slot.startMs))}px`,
+                              height: `${Math.max(minutesToPx((preview.slot.endMs - preview.slot.startMs) / 60_000) - 1, MIN_SLOT_PX - 1)}px`,
+                            }}
+                          >
+                            {preview.conflicts.length
+                              ? t('findBusy', slotTime(preview.slot), preview.conflicts.join(', '))
+                              : slotTime(preview.slot)}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
+          )}
           <div class="zs" data-scroll="find-list">
             <div>
               <h2>{t('findProposals')}</h2>
-              <p class="muted how">{t('findHow', ...range)}</p>
+              <p class="muted how">{t(view === 'month' ? 'findHowMonth' : 'findHow', ...range)}</p>
             </div>
             {reply && (
               <div class="bez">
@@ -461,45 +567,24 @@ export function FindArea({ area, onArea, state, onState }: Props) {
             ) : (
               <div class="dayp">{t('findEmpty')}</div>
             )}
+            <label class="frow chk" title={t('findStartOnlyHint')}>
+              <input
+                type="checkbox"
+                data-act="start-only"
+                checked={startOnly}
+                onChange={(event) => setStartOnlyChoice(event.currentTarget.checked)}
+              />{' '}
+              {t('findStartOnly')}
+            </label>
             {slots.length > 0 && (
-              <>
-                <button type="button" class="btn pri" data-act="insert" onClick={insert}>
-                  <Icon name="table" />
-                  {t(editor ? 'findInsertEditor' : reply ? 'findInsertReply' : 'findInsertNew')}
-                </button>
-                {problem && (
-                  <span class="muted" data-note={problem.isGone ? 'mail-gone' : 'mail-problem'}>
-                    {problem.text}
-                  </span>
-                )}
-                <div class="draft">
-                  <div class="muted">
-                    {editor
-                      ? t('findPreviewEditor', editorSubject)
-                      : reply
-                        ? t('findPreviewReply', reply.sender, replySubject(reply.subject))
-                        : t('findPreviewNew')}
-                  </div>
-                  <p>{t('findTableIntro')}</p>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t('findTableDate')}</th>
-                        <th>{t('findTableTime')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableRows(slots, dateFormat, t).map((row) => (
-                        <tr key={`${row.date} ${row.time}`}>
-                          <td>{row.date}</td>
-                          <td>{row.time}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p class="muted fmt">{t('findFormatHint')}</p>
-              </>
+              <ProposalDraft
+                slots={slots}
+                reply={reply}
+                editor={editor}
+                output={outputChoice ?? settings.findTimeOutput}
+                onOutput={setOutputChoice}
+                onEditorGone={() => onState({ ...state, editor: null })}
+              />
             )}
           </div>
         </div>

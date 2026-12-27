@@ -120,6 +120,7 @@ describe.skipIf(!process.env.TB_UPDATE)(`Update von ${FROM} auf ${pkg.version}`,
       isTemporary: false,
     })
     expect(await permissions()).toEqual([
+      'addressBooks',
       'compose',
       'menus',
       'messagesRead',

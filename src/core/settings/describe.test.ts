@@ -66,7 +66,16 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
       [
         'findTime',
         'Zeit finden',
-        ['findTimeDuration', 'findTimeFrom', 'findTimeTo', 'findTimeDateFormat'],
+        [
+          'findTimeDuration',
+          'findTimeFrom',
+          'findTimeTo',
+          'findTimeDateFormat',
+          'findTimeView',
+          'findTimeStartOnly',
+          'findTimeOutput',
+          'findTimeCtrlWheel',
+        ],
       ],
       ['mail', 'Aus der Mail', ['excerpt:team']],
     ])
@@ -138,6 +147,50 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     expect(format).toMatchObject({ kind: 'select', value: 'shortMonth' })
     expect(labels(format)).toHaveLength(5)
     expect(labels(format).every((label) => label.includes('12'))).toBe(true)
+  })
+
+  it('beschreibt Startansicht, «Nur Startzeit», Ausgabe und Strg+Mausrad von «Zeit finden» (K13.3)', () => {
+    expect(fieldOf('findTimeView')).toEqual({
+      key: 'findTimeView',
+      kind: 'select',
+      label: 'Zeit finden: Startansicht',
+      value: 'week',
+      options: [
+        { value: 'day', label: 'Tag' },
+        { value: 'week', label: 'Woche' },
+        { value: 'month', label: 'Monat' },
+      ],
+    })
+    expect(fieldOf('findTimeStartOnly')).toEqual({
+      key: 'findTimeStartOnly',
+      kind: 'select',
+      label: 'Zeit finden: Nur Startzeit',
+      tip: t('settingsFindStartOnlyTip'),
+      value: 'month',
+      options: [
+        { value: 'never', label: 'Nie' },
+        { value: 'month', label: 'Nur in der Monatsansicht' },
+        { value: 'always', label: 'In allen Ansichten' },
+      ],
+    })
+    expect(fieldOf('findTimeOutput')).toEqual({
+      key: 'findTimeOutput',
+      kind: 'select',
+      label: 'Zeit finden: Vorschläge ausgeben als',
+      tip: t('settingsFindOutputTip'),
+      value: 'table',
+      options: [
+        { value: 'table', label: 'Tabelle' },
+        { value: 'list', label: 'Liste' },
+      ],
+    })
+    expect(fieldOf('findTimeCtrlWheel')).toEqual({
+      key: 'findTimeCtrlWheel',
+      kind: 'check',
+      label: 'Zeit finden: Strg+Mausrad blättert tageweise',
+      hint: t('settingsFindCtrlWheelHint'),
+      value: true,
+    })
   })
 
   it('beschreibt Haken, mit Hinweis wo der Dialog einen zeigt', () => {
@@ -286,6 +339,17 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('weekShows', 'left')?.dayColumnsShows).toBe('center')
     expect(set('weekShows', 'rechts')).toBeNull()
     expect(set('dayColumnsShows', 3)).toBeNull()
+  })
+
+  it('nimmt für «Zeit finden» nur an, was zur Wahl steht (K13.3)', () => {
+    expect(set('findTimeView', 'day')?.findTimeView).toBe('day')
+    expect(set('findTimeStartOnly', 'never')?.findTimeStartOnly).toBe('never')
+    expect(set('findTimeOutput', 'list')?.findTimeOutput).toBe('list')
+    expect(set('findTimeCtrlWheel', false)?.findTimeCtrlWheel).toBe(false)
+    expect(set('findTimeView', 'dayColumns')).toBeNull()
+    expect(set('findTimeStartOnly', true)).toBeNull()
+    expect(set('findTimeOutput', 'csv')).toBeNull()
+    expect(set('findTimeCtrlWheel', 'false')).toBeNull()
   })
 
   it('macht aus dem Text wieder die Zahl', () => {

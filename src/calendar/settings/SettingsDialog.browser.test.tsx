@@ -153,9 +153,15 @@ describe('Einstellungen durchsuchen', () => {
   it('zeigt die Treffer aus allen Abschnitten, die besten zuoberst, je mit ihrem Abschnitt', async () => {
     await opened()
     await type('start')
-    expect(found()).toEqual(['Startbereich', 'Startansicht'])
+    expect(found()).toEqual([
+      'Startbereich',
+      'Startansicht',
+      'Zeit finden: Startansicht',
+      'Zeit finden: Nur Startzeit',
+    ])
     expect(app.$$(`${DIALOG} [role="tabpanel"] h3`).map((head) => head.textContent)).toEqual([
       'Allgemein',
+      'Zeit finden',
     ])
   })
 
@@ -166,7 +172,7 @@ describe('Einstellungen durchsuchen', () => {
     expect(marks()).toEqual([])
 
     await type('start')
-    expect(marks('.row .rl')).toEqual(['Start', 'Start'])
+    expect(marks('.row .rl')).toEqual(['Start', 'Start', 'Start', 'Start'])
     const mark = app.$(`${DIALOG} [role="tabpanel"] .rl mark`) as HTMLElement
     const style = getComputedStyle(mark)
     const accent = getComputedStyle(app.$('.tb .btn.pri') as HTMLElement).backgroundColor
@@ -244,6 +250,10 @@ describe('Einstellungen durchsuchen', () => {
       'Zeit finden: Tag beginnt',
       'Zeit finden: Tag endet',
       'Zeit finden: Datumsformat der Tabelle',
+      'Zeit finden: Startansicht',
+      'Zeit finden: Nur Startzeit',
+      'Zeit finden: Vorschläge ausgeben als',
+      'Zeit finden: Strg+Mausrad blättert tageweise',
     ])
   })
 })
@@ -298,6 +308,10 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Zeit finden: Tag beginnt',
       'Zeit finden: Tag endet',
       'Zeit finden: Datumsformat der Tabelle',
+      'Zeit finden: Startansicht',
+      'Zeit finden: Nur Startzeit',
+      'Zeit finden: Vorschläge ausgeben als',
+      'Zeit finden: Strg+Mausrad blättert tageweise',
     ])
     await openTab('Aus der Mail')
     expect(rows()).toEqual([])
@@ -355,6 +369,35 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     await choose('findTimeDateFormat', 'Dienstag, 12.01.2027')
 
     expect(app.settings().findTimeDateFormat).toBe('longNumeric')
+  })
+
+  it('«Zeit finden»: Startansicht, «Nur Startzeit», Ausgabe und Strg+Mausrad lassen sich wählen (K13.3)', async () => {
+    await opened()
+    await openTab('Zeit finden')
+    const wheel = () =>
+      app.$<HTMLInputElement>(`${DIALOG} input[data-k="findTimeCtrlWheel"]`)?.checked
+    expect(shown('findTimeView')).toBe('Woche')
+    expect(shown('findTimeStartOnly')).toBe('Nur in der Monatsansicht')
+    expect(shown('findTimeOutput')).toBe('Tabelle')
+    expect(wheel()).toBe(true)
+    // Die Einzelheiten stehen im Tooltip der Zeile, beim Haken als Hinweis darunter
+    expect(app.$<HTMLElement>(`${DIALOG} [data-row="findTimeOutput"]`)?.title).toBe(
+      t('settingsFindOutputTip'),
+    )
+    expect(app.text(`${DIALOG} #setting-findTimeCtrlWheel-hint`)).toBe('In der Wochenansicht.')
+
+    await choose('findTimeView', 'Tag')
+    await choose('findTimeStartOnly', 'In allen Ansichten')
+    await choose('findTimeOutput', 'Liste')
+    await app.click(`${DIALOG} input[data-k="findTimeCtrlWheel"]`)
+
+    expect(app.settings()).toMatchObject({
+      findTimeView: 'day',
+      findTimeStartOnly: 'always',
+      findTimeOutput: 'list',
+      findTimeCtrlWheel: false,
+    })
+    expect(wheel()).toBe(false)
   })
 
   it('jede Änderung gilt sofort', async () => {

@@ -7,6 +7,7 @@ import {
   weekdayLong,
   weekdayShort,
 } from '../format/format'
+import type { FindTimeOutput } from '../settings/settings'
 import type { Slot } from './slots'
 
 export const TABLE_DATE_FORMATS = [
@@ -67,14 +68,31 @@ export function tableDate(ms: number, format: TableDateFormat): string {
 export const tableDateChoices = (nowMs: number): { value: TableDateFormat; label: string }[] =>
   TABLE_DATE_FORMATS.map((value) => ({ value, label: tableDate(nowMs, value) }))
 
-/** Je Vorschlag eine Zeile, nach Zeit sortiert; die Zeit immer als «10:00–11:00 Uhr» */
+/** «10:00–11:00 Uhr», nur mit Startzeit «10:00 Uhr», nur mit Datum leer */
+function rowTime({ startMs, endMs, shape }: Slot, t: Translate): string {
+  if (shape === 'date') return ''
+  return shape === 'start'
+    ? t('findTableStart', formatTime(startMs))
+    : t('findTableClock', formatTime(startMs), formatTime(endMs))
+}
+
+/** Je Vorschlag eine Zeile, nach Zeit sortiert */
 export function tableRows(slots: Slot[], format: TableDateFormat, t: Translate): TableRow[] {
   return [...slots]
     .sort((a, b) => a.startMs - b.startMs)
-    .map((slot) => ({
-      date: tableDate(slot.startMs, format),
-      time: t('findTableClock', formatTime(slot.startMs), formatTime(slot.endMs)),
-    }))
+    .map((slot) => ({ date: tableDate(slot.startMs, format), time: rowTime(slot, t) }))
+}
+
+/** Nennt kein Vorschlag eine Uhrzeit, hat die Tabelle nur die Spalte «Datum» */
+export const hasTimes = (rows: TableRow[]): boolean => rows.some((row) => row.time !== '')
+
+/** «Mo. 18. Januar 2027, 10:00–11:00 Uhr» */
+export const rowLine = ({ date, time }: TableRow): string => (time ? `${date}, ${time}` : date)
+
+export interface TableOptions {
+  output?: FindTimeOutput
+  /** Der Satz «Folgende Zeiten wären …» davor; beim Kopieren fehlt er */
+  withIntro?: boolean
 }
 
 const escapeHtml = (text: string): string =>
@@ -83,24 +101,38 @@ const escapeHtml = (text: string): string =>
 // Rahmen und Abstände stehen an jeder Zelle: Ein Mailprogramm kennt die Klassen der Seite nicht
 const CELL = 'border:1px solid #8c959f;padding:3px 9px;text-align:left'
 
-/** Nur der Satz und die Tabelle: keine Anrede, kein Gruss (V154) */
-export function tableHtml(slots: Slot[], format: TableDateFormat, t: Translate): string {
-  const cell = (tag: 'th' | 'td', text: string) =>
-    `<${tag} style="${CELL}">${escapeHtml(text)}</${tag}>`
+/** Nur der Satz und die Tabelle oder Liste: keine Anrede, kein Gruss (V154) */
+export function tableHtml(
+  slots: Slot[],
+  format: TableDateFormat,
+  t: Translate,
+  { output = 'table', withIntro = true }: TableOptions = {},
+): string {
+  const intro = withIntro ? `<p>${escapeHtml(t('findTableIntro'))}</p>` : ''
   const rows = tableRows(slots, format, t)
-    .map((row) => `<tr>${cell('td', row.date)}${cell('td', row.time)}</tr>`)
-    .join('')
-  const head = `<tr>${cell('th', t('findTableDate'))}${cell('th', t('findTableTime'))}</tr>`
-  return (
-    `<p>${escapeHtml(t('findTableIntro'))}</p>` +
-    `<table style="border-collapse:collapse">${head}${rows}</table>`
-  )
+  if (output === 'list') {
+    return `${intro}<ul>${rows.map((row) => `<li>${escapeHtml(rowLine(row))}</li>`).join('')}</ul>`
+  }
+  const withTimes = hasTimes(rows)
+  const line = (tag: 'th' | 'td', { date, time }: TableRow) =>
+    `<tr>${(withTimes ? [date, time] : [date])
+      .map((text) => `<${tag} style="${CELL}">${escapeHtml(text)}</${tag}>`)
+      .join('')}</tr>`
+  const head = line('th', { date: t('findTableDate'), time: t('findTableTime') })
+  const body = rows.map((row) => line('td', row)).join('')
+  return `${intro}<table style="border-collapse:collapse">${head}${body}</table>`
 }
 
-/** Für Mails in reinem Text: je Vorschlag eine Zeile «Mo. 18. Januar 2027, 10:00–11:00 Uhr» */
-export function tableText(slots: Slot[], format: TableDateFormat, t: Translate): string {
-  const lines = tableRows(slots, format, t).map((row) => `${row.date}, ${row.time}`)
-  return [t('findTableIntro'), '', ...lines].join('\n')
+/** Als reiner Text: je Vorschlag eine Zeile, als Liste mit «- » davor */
+export function tableText(
+  slots: Slot[],
+  format: TableDateFormat,
+  t: Translate,
+  { output = 'table', withIntro = true }: TableOptions = {},
+): string {
+  const bullet = output === 'list' ? '- ' : ''
+  const lines = tableRows(slots, format, t).map((row) => bullet + rowLine(row))
+  return [...(withIntro ? [t('findTableIntro'), ''] : []), ...lines].join('\n')
 }
 
 const BODY_START = /<body\b[^>]*>/i

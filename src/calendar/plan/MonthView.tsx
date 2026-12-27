@@ -14,6 +14,15 @@ import { ItemBar } from './items'
 /** Montag zuerst */
 const HEAD = [1, 2, 3, 4, 5, 6, 0].map((day) => WEEKDAYS_LONG[day] ?? '')
 
+/** Ganze Tage wählen (Bereich «Zeit finden»): Die Zelle und die Zahl darin nehmen den Klick */
+export interface DayPick {
+  classOf(dayMs: number): string
+  label(dayMs: number): string
+  isPicked(dayMs: number): boolean
+  isDisabled(dayMs: number): boolean
+  onPick(dayMs: number): void
+}
+
 interface Props {
   /** Die Montage der gezeigten Wochen */
   weeks: number[]
@@ -23,9 +32,10 @@ interface Props {
   nowMs: number
   selectedKey: string | null
   onShowWeek(dayMs: number): void
+  pick?: DayPick
 }
 
-export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWeek }: Props) {
+export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWeek, pick }: Props) {
   const month = new Date(monthMs).getMonth()
   const rows = useRef<HTMLDivElement>(null)
   const [rowPx, setRowPx] = useState(Number.POSITIVE_INFINITY)
@@ -66,13 +76,36 @@ export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWee
                   const day = addDays(week, index)
                   const other = new Date(day).getMonth() !== month ? ' o' : ''
                   return (
+                    // biome-ignore lint/a11y/noStaticElementInteractions: mit der Tastatur über die Zahl
+                    // biome-ignore lint/a11y/useKeyWithClickEvents: mit der Tastatur über die Zahl
                     <div
                       key={day}
-                      class={`mc${other}${isSameDay(day, nowMs) ? ' t' : ''}`}
+                      class={`mc${other}${isSameDay(day, nowMs) ? ' t' : ''} ${pick?.classOf(day) ?? ''}`}
                       data-drop="day"
                       data-date={isoDate(day)}
+                      onClick={
+                        pick &&
+                        ((event) => {
+                          const isButton =
+                            event.target instanceof Element && event.target.closest('button')
+                          if (!isButton && !pick.isDisabled(day)) pick.onPick(day)
+                        })
+                      }
                     >
-                      <span class="n">{new Date(day).getDate()}</span>
+                      {pick ? (
+                        <button
+                          type="button"
+                          class="n"
+                          aria-label={pick.label(day)}
+                          aria-pressed={pick.isPicked(day)}
+                          disabled={pick.isDisabled(day)}
+                          onClick={() => pick.onPick(day)}
+                        >
+                          {new Date(day).getDate()}
+                        </button>
+                      ) : (
+                        <span class="n">{new Date(day).getDate()}</span>
+                      )}
                       {count > 0 && (
                         <button
                           type="button"
