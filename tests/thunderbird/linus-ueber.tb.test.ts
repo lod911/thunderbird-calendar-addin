@@ -75,8 +75,9 @@ describe.skipIf(!hasAll)('«Über» mit den echten Linus-Add-ins', () => {
   it('zeigt bei Linus-Mail-Viewer dessen Change-Log, Pakete und Lizenz', async () => {
     const [, viewerDist = ''] = DISTS
     await about('viewer', 'changelog', `Installiert: Version ${versionOf(viewerDist)}`)
-    // Der Viewer sieht nicht selbst nach Neuerem
-    expect(await client.texts(`${DIALOG} .abt [role="status"]`)).toEqual([])
+    // Auch der Viewer sieht selbst nach Neuerem; ob GitHub erreichbar ist, hängt vom Rechner ab
+    const [note = ''] = await client.texts(`${DIALOG} .abt [role="status"]`)
+    expect(note).toMatch(/neueste Version|nicht feststellen|steht bereit/)
     await about('viewer', 'libraries', 'pdfjs-dist')
     const text = await about('viewer', 'about', 'Based on Linus-Mail-Viewer')
     expect(text).toContain('Copyright (C) 2026 Li.O.')

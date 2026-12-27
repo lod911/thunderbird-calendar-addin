@@ -173,15 +173,39 @@ describe('Monat', () => {
     expect(app.text('.mow .bar[data-item="z"]')).toBe('16:00Zahnarzt')
   })
 
-  it('zeigt höchstens vier Zeilen je Woche und nennt den Rest', async () => {
+  it('füllt die Woche mit so vielen Zeilen, wie in ihrer Höhe Platz haben, und nennt den Rest', async () => {
     app = await renderApp({
-      items: [1, 2, 3, 4, 5, 6].map((n) => allDay(`e${n}`, 13, 14)),
+      height: 1100,
+      items: Array.from({ length: 12 }, (_, n) => allDay(`e${n}`, 13, 14)),
     })
 
     await view('month')
+    await app.settled()
 
-    expect(app.$$('.mow .bar').length).toBe(4)
-    expect(app.text('.mow .mc[data-date="2027-01-13"] .more')).toBe('+2 weitere')
+    const bars = app.$$('.mow .bar').map((bar) => bar.getBoundingClientRect().bottom)
+    const more = app.$('.mow .mc[data-date="2027-01-13"] .more')
+    // Mehr als die früheren vier, und unter dem letzten Balken hätte kein weiterer Platz
+    expect(bars.length).toBeGreaterThan(4)
+    expect(more?.textContent).toBe(`+${12 - bars.length} weitere`)
+    const moreTop = more?.getBoundingClientRect().top ?? 0
+    expect(Math.max(...bars)).toBeLessThanOrEqual(moreTop)
+    expect(moreTop - Math.max(...bars)).toBeLessThan(24)
+  })
+
+  it('zeigt alle Einträge eines Tages, solange sie in der Zeile Platz haben', async () => {
+    app = await renderApp({
+      height: 1100,
+      items: [1, 2, 3, 4, 5].map((n) => allDay(`e${n}`, 13, 14)),
+    })
+
+    await view('month')
+    await app.settled()
+
+    const row = app.$('.mow .mc[data-date="2027-01-13"]')?.getBoundingClientRect()
+    const bars = app.$$('.mow .bar').map((bar) => bar.getBoundingClientRect().bottom)
+    expect(bars.length).toBe(5)
+    expect(Math.max(...bars)).toBeLessThanOrEqual(row?.bottom ?? 0)
+    expect(app.$('.mow .more')).toBeNull()
   })
 
   it('zeigt in einem niedrigen Fenster weniger Zeilen, statt über die Woche hinauszulaufen', async () => {
@@ -197,6 +221,23 @@ describe('Monat', () => {
     const bars = app.$$('.mow .bar').map((bar) => bar.getBoundingClientRect().bottom)
     expect(bars.length).toBeLessThan(4)
     expect(Math.max(...bars)).toBeLessThanOrEqual(row?.bottom ?? 0)
+    expect(app.text('.mow .mc[data-date="2027-01-13"] .more')).toBe(`+${4 - bars.length} weitere`)
+  })
+
+  it('rechnet mit der wirklichen Höhe der Woche, auch wenn sie sehr niedrig ist', async () => {
+    app = await renderApp({
+      height: 380,
+      items: [1, 2, 3, 4].map((n) => allDay(`e${n}`, 13, 14)),
+    })
+
+    await view('month')
+    await app.settled()
+
+    const row = app.$('.mow .mc[data-date="2027-01-13"]')?.getBoundingClientRect()
+    const bars = app.$$('.mow .bar').map((bar) => bar.getBoundingClientRect().bottom)
+    expect(row?.height).toBeLessThan(104)
+    // Einer steht immer da; ein zweiter nur, wenn er in der Zeile Platz hat
+    expect(bars.length === 1 || Math.max(...bars) <= (row?.bottom ?? 0)).toBe(true)
     expect(app.text('.mow .mc[data-date="2027-01-13"] .more')).toBe(`+${4 - bars.length} weitere`)
   })
 
@@ -217,9 +258,10 @@ describe('Monat', () => {
 
   it('öffnet mit «weitere» die Woche dieses Tages', async () => {
     app = await renderApp({
-      items: [1, 2, 3, 4, 5].map((n) => allDay(`e${n}`, 20, 21)),
+      items: Array.from({ length: 30 }, (_, n) => allDay(`e${n}`, 20, 21)),
     })
     await view('month')
+    await app.settled()
 
     await app.click('.mow .mc[data-date="2027-01-20"] .more')
 

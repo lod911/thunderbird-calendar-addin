@@ -1,5 +1,10 @@
 // Das Befehlsmenü (V166 bis V169): worauf es wirkt, welche Befehle es bietet, wie es sucht.
-import { byTitle } from '../../linus-common/commands'
+import {
+  byTitle,
+  MENU_RECENT_TITLE,
+  type MenuGroupKind,
+  menuGroups,
+} from '../../linus-common/commands'
 import { writableCalendars } from '../calendar/choice'
 import type { Item, ItemType } from '../calendar/types'
 import { formatMinutes, type Translate } from '../format/format'
@@ -81,6 +86,10 @@ export interface Command {
   keywords?: string[]
   /** Ein Satz, der den Befehl erklärt; erscheint, wenn die Maus auf der Zeile ruht */
   title?: string
+  /** Der Name des anderen Linus-Add-ins, dem der Befehl gehört */
+  addon?: string
+  /** Der Befehl wirkt auf die Mail oder den gewählten Eintrag */
+  isForTarget?: true
 }
 
 export type CommandTarget =
@@ -255,13 +264,68 @@ export function commandList(
       : target.kind === 'item'
         ? itemCommands(target.item, context, t, { showsInCalendar: isTasks })
         : []
-  return [...own, ...(isTasks ? tableCommands(t) : generalCommands(t)), ...others]
+  return [
+    ...own.map((command): Command => ({ ...command, isForTarget: true })),
+    ...(isTasks ? tableCommands(t) : generalCommands(t)),
+    ...others,
+  ]
+}
+
+/** Eine Gruppe des Befehlsmenüs, wie es ohne Suchwort steht */
+export interface CommandGroup {
+  kind: MenuGroupKind
+  title: string
+  commands: Command[]
 }
 
 /**
- * Wie das Befehlsmenü die Liste zeigt: alphabetisch, die eigenen Befehle und die der anderen
- * Linus-Add-ins in einer Liste. So steht es in jedem Linus-Add-in.
+ * Unter dieser Kennung merkt sich das Befehlsmenü den Befehl als zuletzt verwendet.
+ * `null`: Die Zeilen «zuletzt» der Schnellaktionen wechseln ihren Inhalt und zählen nicht.
  */
+export const recentKey = (command: Command): string | null =>
+  command.id.startsWith('recent-') ? null : command.id
+
+function targetTitle(target: CommandTarget, t: Translate): string {
+  if (target.kind === 'mail') return t('commandsGroupMail')
+  return t(
+    target.kind === 'item' && target.item.type === 'task'
+      ? 'commandsGroupTask'
+      : 'commandsGroupEvent',
+  )
+}
+
+/**
+ * Das Befehlsmenü ohne Suchwort, in jedem Linus-Add-in gleich: zuerst «Zuletzt verwendet», dann
+ * die Befehle zur Mail oder zum gewählten Eintrag, dann Linus-Kalender, dann die anderen
+ * Linus-Add-ins nach ihrem Namen. In jeder Gruppe alphabetisch.
+ *
+ * @param recent die Kennungen der zuletzt verwendeten Befehle, der jüngste zuerst
+ */
+export function commandGroups(
+  list: readonly Command[],
+  recent: readonly string[],
+  target: CommandTarget,
+  t: Translate,
+): CommandGroup[] {
+  const titles: Record<Exclude<MenuGroupKind, 'sibling'>, () => string> = {
+    recent: () => MENU_RECENT_TITLE,
+    target: () => targetTitle(target, t),
+    own: () => t('extensionName'),
+  }
+  return menuGroups(list, {
+    keyOf: (command) => command.id,
+    titleOf: (command) => command.label,
+    addonOf: (command) => command.addon ?? null,
+    isForTarget: (command) => command.isForTarget === true,
+    recent,
+  }).map(({ kind, name, entries }) => ({
+    kind,
+    title: kind === 'sibling' ? name : titles[kind](),
+    commands: entries,
+  }))
+}
+
+/** Alphabetisch nach dem Titel: So stehen mit Suchwort gleich gute Treffer. */
 export const menuOrder = (list: readonly Command[]): Command[] =>
   byTitle(list, (command) => command.label)
 

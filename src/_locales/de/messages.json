@@ -364,6 +364,19 @@
   "settingsTodayOpacity": { "message": "Heutiger Tag: Deckkraft der eigenen Farbe" },
   "settingsPercent": { "message": "$1 %" },
   "settingsCompleted": { "message": "Erledigte Aufgaben in den Ansichten zeigen" },
+  "settingsWeekShows": { "message": "Woche zeigt" },
+  "settingsDayColumnsShows": { "message": "Tagesspalten zeigen" },
+  "settingsTodayPlaceTip": {
+    "message": "Welche sieben Tage die Ansicht beim Öffnen und nach «Heute» zeigt."
+  },
+  "settingsTodayCenter": { "message": "Heute in der Mitte" },
+  "settingsTodayCenterAbout": { "message": "Die drei Tage davor, heute, die drei Tage danach." },
+  "settingsTodayLeft": { "message": "Heute ganz links" },
+  "settingsTodayLeftAbout": { "message": "Heute und die sechs Tage danach." },
+  "settingsTodayMonday": { "message": "Mo bis So" },
+  "settingsTodayMondayAbout": {
+    "message": "Die Woche von Montag bis Sonntag, in der heute liegt."
+  },
   "settingsTasksInViews": { "message": "Aufgaben in Woche, Tagesspalten und Monat zeigen" },
   "settingsTasksInViewsHint": {
     "message": "Ohne Haken stehen Aufgaben nur noch rechts in der Aufgabenliste."
@@ -454,6 +467,9 @@
   "commandsTargetTask": { "message": "Aufgabe: $1" },
   "commandsTargetEvent": { "message": "Termin: $1" },
   "commandsTargetNone": { "message": "Nichts gewählt" },
+  "commandsGroupMail": { "message": "Zur Mail" },
+  "commandsGroupTask": { "message": "Zur Aufgabe" },
+  "commandsGroupEvent": { "message": "Zum Termin" },
   "commandsHintNow": { "message": "sofort" },
   "commandsHintPanel": { "message": "mit Feld" },
   "commandsHintTask": { "message": "Aufgabe" },

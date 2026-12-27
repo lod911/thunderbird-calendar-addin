@@ -73,6 +73,10 @@ export interface SiblingServices {
   commands(): Promise<SiblingCommands[]>
   /** Lässt das Add-in seinen Befehl ausführen; `false`: Es hat ihn nicht ausgeführt */
   runCommand(addonId: string, id: string): Promise<boolean>
+  /** Die zuletzt im Befehlsmenü verwendeten Befehle aller Add-ins, der jüngste zuerst */
+  recentCommands(): Promise<string[]>
+  /** Merkt sich den eben im Befehlsmenü gewählten Befehl */
+  rememberCommand(key: string): void
 }
 
 /** Woher das Feld «Ort» seine Vorschläge nimmt (K10.4) */

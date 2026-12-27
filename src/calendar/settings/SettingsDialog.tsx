@@ -21,7 +21,13 @@ function defaultTodayColor(): string {
 
 const MAIL_SECTION = 'mail'
 
-export function SettingsDialog({ onClose }: { onClose(): void }) {
+interface SettingsDialogProps {
+  onClose(): void
+  /** Der Dialog ist der einzige Inhalt eines Tabs (`SettingsPage`) */
+  asPage?: boolean
+}
+
+export function SettingsDialog({ onClose, asPage = false }: SettingsDialogProps) {
   const { about, now, siblings, settings, updateSettings, store, takeover } = useApp()
   // Erst beim Öffnen von «Über» geholt: Change-Log, Pakete und Lizenz gehören nicht in den Start
   const describeSelf = useMemo(
@@ -80,7 +86,8 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
       siblingHint={(addonId, name) =>
         addonId === LINUS_MAIL_ID ? t('settingsMailHint') : t('settingsSiblingHint', name)
       }
-      useFrame={useDraggable}
+      // Im eigenen Tab gibt es nichts, wovor sich der Dialog verschieben liesse
+      {...(asPage ? { asPage } : { useFrame: useDraggable })}
       onClose={onClose}
     />
   )

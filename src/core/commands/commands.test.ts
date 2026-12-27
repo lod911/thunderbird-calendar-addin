@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
+import { alphabetical } from '../../../tests/support/order'
 import { t } from '../../../tests/support/texts'
 import type { DraftContext } from '../panel/draft'
 import type { RecentQuick } from '../quick/quick'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import {
   type CommandTarget,
+  commandGroups,
   commandList,
   commandTargetLabel,
   matchingCommands,
   menuOrder,
+  recentKey,
 } from './commands'
 import { siblingCommandList } from './conversation'
 
@@ -360,22 +363,105 @@ describe('Befehle der anderen Linus-Add-ins im Befehlsmenü (K12.14)', () => {
       ['Einstellungen …', 'Linus-Suche'],
     ])
   })
+})
 
-  it('stehen im Menü mit den eigenen in einer Liste, alphabetisch nach dem Titel', () => {
-    const shown = menuOrder(commandList(NONE, context(), t, 'calendar', others)).map(
-      ({ label, hint }) => [label, hint],
+describe('commandGroups: das Befehlsmenü ohne Suchwort', () => {
+  const others = siblingCommandList([
+    {
+      addonId: 'search-addin@lod911',
+      name: 'Linus-Suche',
+      commands: [
+        { id: 'search', title: 'Suche …' },
+        { id: 'settings', title: 'Einstellungen …' },
+      ],
+    },
+    {
+      addonId: 'mail-addin@lod911',
+      name: 'Linus-Editor',
+      commands: [{ id: 'new-mail', title: 'Neue Mail' }],
+    },
+  ])
+  const task = item({ id: 'a', type: 'task', title: 'Offerte', startMs: at(7, 9) })
+  const shown = (target: CommandTarget, recent: string[] = [], place?: 'tasks') =>
+    commandGroups(commandList(target, context(), t, place, others), recent, target, t).map(
+      ({ title, commands }) => [title, commands.map((command) => command.label)],
     )
+  const sorted = alphabetical<string>
 
-    expect(shown.map(([label]) => label)).toEqual(
-      [...shown.map(([label]) => label as string)].sort((a, b) => a.localeCompare(b, 'de')),
-    )
-    // Gleiche Titel bleiben beisammen; das eigene Add-in zuerst
-    expect(shown.filter(([label]) => label === 'Einstellungen …')).toEqual([
-      ['Einstellungen …', ''],
-      ['Einstellungen …', 'Linus-Suche'],
+  it('zeigt erst das eigene Add-in, dann die anderen nach ihrem Namen, je alphabetisch', () => {
+    expect(shown(NONE)).toEqual([
+      ['Linus-Kalender', sorted(GENERAL)],
+      ['Linus-Editor', ['Neue Mail']],
+      ['Linus-Suche', ['Einstellungen …', 'Suche …']],
     ])
-    expect(shown.findIndex(([label]) => label === 'Suche …')).toBeGreaterThan(
-      shown.findIndex(([label]) => label === 'Neuer Termin …'),
-    )
+  })
+
+  it('stellt die Befehle zum gewählten Eintrag vor die des eigenen Add-ins', () => {
+    const groups = shown({ kind: 'item', item: task })
+
+    expect(groups.map(([title]) => title)).toEqual([
+      'Zur Aufgabe',
+      'Linus-Kalender',
+      'Linus-Editor',
+      'Linus-Suche',
+    ])
+    expect(groups[0]?.[1]).toContain('Erledigt')
+    expect(groups[0]?.[1]).toEqual(sorted(groups[0]?.[1] as string[]))
+    expect(groups[1]?.[1]).toEqual(sorted(GENERAL))
+  })
+
+  it('nennt die Gruppe nach dem, worauf sie wirkt', () => {
+    const event = item({ id: 'b', title: 'Sitzung', startMs: at(7, 9), endMs: at(7, 10) })
+
+    expect(shown({ kind: 'item', item: event })[0]?.[0]).toBe('Zum Termin')
+    expect(shown({ kind: 'mail', subject: 'Offerte', recents: [] })[0]?.[0]).toBe('Zur Mail')
+  })
+
+  it('stellt die zuletzt verwendeten aller Add-ins zuoberst, den jüngsten zuerst', () => {
+    const groups = shown({ kind: 'item', item: task }, [
+      'sibling-search-search',
+      'item-delete',
+      'goto-today',
+    ])
+
+    expect(groups[0]).toEqual(['Zuletzt verwendet', ['Suche …', 'Löschen', 'Gehe zu: Heute']])
+    expect(groups[1]?.[1]).not.toContain('Löschen')
+    expect(groups[2]?.[1]).toEqual(sorted(GENERAL.filter((label) => label !== 'Gehe zu: Heute')))
+    expect(groups.at(-1)).toEqual(['Linus-Suche', ['Einstellungen …']])
+  })
+
+  it('ordnet mit Suchwort gleich gute Treffer alphabetisch, ohne Gruppen', () => {
+    const list = menuOrder(commandList(NONE, context(), t, 'calendar', others))
+
+    expect(matchingCommands(list, 'neu').map(({ label }) => label)).toEqual([
+      'Neue Aufgabe …',
+      'Neue Mail',
+      'Neuer Termin …',
+    ])
+  })
+
+  it('zeigt zuletzt verwendete nur, wenn es sie hier gibt', () => {
+    expect(shown(NONE, ['item-delete']).map(([title]) => title)).toEqual([
+      'Linus-Kalender',
+      'Linus-Editor',
+      'Linus-Suche',
+    ])
+    expect(shown(NONE, ['table-refresh'], 'tasks')[0]).toEqual([
+      'Zuletzt verwendet',
+      ['Aktualisieren'],
+    ])
+  })
+
+  it('merkt sich die Zeilen «zuletzt» der Schnellaktionen nicht: Ihr Inhalt wechselt', () => {
+    const [first] = commandList(NONE, context(), t)
+    const recents: RecentQuick[] = [
+      { type: 'event', rule: 'days2', minute: 600, calendarId: 'home' },
+    ]
+    const mail = commandList({ kind: 'mail', subject: 'x', recents }, context(), t)
+
+    expect(first && recentKey(first)).toBe('new-event')
+    expect(mail.filter((command) => recentKey(command) === null).map(({ id }) => id)).toEqual([
+      'recent-0',
+    ])
   })
 })

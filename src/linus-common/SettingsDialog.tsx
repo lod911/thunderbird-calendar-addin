@@ -92,6 +92,12 @@ export interface SettingsDialogProps {
   initialSection?: string
   /** Was das Add-in jedem seiner Dialoge mitgibt, etwa das Verschieben am Kopf */
   useFrame?(root: RefObject<HTMLElement | null>): void
+  /**
+   * Der Dialog ist der einzige Inhalt eines Tabs (Schraubenschlüssel in der Add-on-Verwaltung):
+   * kein abgedunkelter Hintergrund, und ein Klick daneben schliesst nichts. `onClose` schliesst
+   * dann den Tab.
+   */
+  asPage?: boolean
 }
 
 const OWN = 'own'
@@ -131,6 +137,7 @@ export const siblingSectionId = (addonId: string, sectionId: string): string =>
 const keywordsOf = (field: SettingField): string[] => [
   ...(field.kind === 'select' ? field.options.map((option) => option.label) : []),
   field.hint ?? '',
+  field.tip ?? '',
 ]
 
 const headingOf = (section: Section | undefined): string =>
@@ -192,7 +199,7 @@ function FieldRow({ row, resetLabel, change }: FieldRowProps) {
   )
   if (field.kind === 'check') {
     return (
-      <div class="row chkrow" data-from={slug} data-row={field.key}>
+      <div class="row chkrow" data-from={slug} data-row={field.key} title={field.tip}>
         <label class="chk">
           <input
             type="checkbox"
@@ -212,7 +219,7 @@ function FieldRow({ row, resetLabel, change }: FieldRowProps) {
   }
   const isUnset = field.value === ''
   return (
-    <div class="row wrap" data-from={slug} data-row={field.key}>
+    <div class="row wrap" data-from={slug} data-row={field.key} title={field.tip}>
       <label class="rl" for={id}>
         <Marked text={field.label} />
       </label>
@@ -302,6 +309,7 @@ export function SettingsDialog({
   siblingHint,
   initialSection,
   useFrame = noFrame,
+  asPage = false,
 }: SettingsDialogProps) {
   const texts = { ...GERMAN_TEXTS, ...givenTexts }
   const aboutTexts = { ...GERMAN_ABOUT_TEXTS, ...givenAboutTexts }
@@ -490,10 +498,10 @@ export function SettingsDialog({
 
   return (
     <div
-      class="scrim lsd"
+      class={asPage ? 'lsd page' : 'scrim lsd'}
       role="presentation"
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (!asPage && event.target === event.currentTarget) onClose()
       }}
     >
       <div

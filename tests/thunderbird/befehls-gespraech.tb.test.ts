@@ -187,14 +187,15 @@ describe('Befehls-Gespräch: ein anderes Linus-Add-in fragt Linus-Kalender', () 
 })
 
 describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linus-Add-ins', () => {
-  it('im Befehlsmenü des Kalender-Tabs, nach dem Alphabet unter den eigenen, mit Namen und Tasten des Add-ins', async () => {
+  it('im Befehlsmenü des Kalender-Tabs, als eigene Gruppe nach den eigenen, mit Namen und Tasten des Add-ins', async () => {
     await client.openCalendarTab()
     await client.pressCommandsShortcut('page')
     await siblingListed()
 
     const shown = await options()
-    expect(shown).toEqual(alphabetical(shown))
-    expect(shown.slice(0, 2)).toEqual(['Anhang drucken', 'Anhang grösser zeigen'])
+    expect(await client.texts('.pal .list .grp')).toEqual(['Linus-Kalender', 'Test-Viewer'])
+    expect(shown.slice(-2)).toEqual(['Anhang drucken', 'Anhang grösser zeigen'])
+    expect(shown.slice(0, -2)).toEqual(alphabetical(shown.slice(0, -2)))
     expect(shown.length).toBeGreaterThan(2)
     expect(await lineOf('Anhang grösser zeigen')).toEqual({
       hint: 'Test-Viewer · Ctrl++',
@@ -263,7 +264,6 @@ describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linu
     await client.waitFor('Fenster bei der Mail', () => client.isMailWindowOpen())
     await client.inMailWindow(siblingListed)
     const shown = await client.inMailWindow(options)
-    expect(shown).toEqual(alphabetical(shown))
     expect(shown).toEqual(expect.arrayContaining(['Anhang drucken', 'Anhang grösser zeigen']))
 
     await client.inMailWindow(() => run('Anhang grösser zeigen'))

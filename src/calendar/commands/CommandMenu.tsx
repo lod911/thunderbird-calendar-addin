@@ -6,10 +6,12 @@ import {
   type CommandPlace,
   type CommandRun,
   type CommandTarget,
+  commandGroups,
   commandList,
   commandTargetLabel,
   matchingCommands,
   menuOrder,
+  recentKey,
 } from '../../core/commands/commands'
 import { siblingCommandList } from '../../core/commands/conversation'
 import { t, useApp } from '../app-context'
@@ -49,15 +51,58 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
       isOpen = false
     }
   }, [siblings])
-  // Eine Liste, alphabetisch: die eigenen Befehle und die der anderen Linus-Add-ins gemischt
-  const list = matchingCommands(menuOrder(commandList(target, context, t, place, others)), query)
+  // Was zuletzt verwendet wurde, kommt aus dem Speicher nach
+  const [recent, setRecent] = useState<string[]>([])
+  useEffect(() => {
+    let isOpen = true
+    void siblings.recentCommands().then(
+      (keys) => isOpen && setRecent(keys),
+      () => {},
+    )
+    return () => {
+      isOpen = false
+    }
+  }, [siblings])
+  const all = commandList(target, context, t, place, others)
+  // Ohne Suchwort in Gruppen, mit Suchwort der beste Treffer zuerst
+  const groups = query.trim() ? null : commandGroups(all, recent, target, t)
+  const list = groups
+    ? groups.flatMap((group) => group.commands)
+    : matchingCommands(menuOrder(all), query)
+  const positions = new Map(list.map((command, position) => [command, position]))
   const chosen = Math.min(index, list.length - 1)
 
   useEffect(() => {
     document.getElementById(optionId(chosen))?.scrollIntoView({ block: 'nearest' })
   }, [chosen])
 
-  const run = (command: Command | undefined) => command && onRun(command.run)
+  const run = (command: Command | undefined) => {
+    if (!command) return
+    const key = recentKey(command)
+    if (key) siblings.rememberCommand(key)
+    onRun(command.run)
+  }
+  const line = (command: Command) => {
+    const position = positions.get(command) ?? 0
+    return (
+      // biome-ignore lint/a11y/useKeyWithClickEvents: Die Tasten nimmt das Suchfeld
+      <div
+        key={command.id}
+        class="opt"
+        id={optionId(position)}
+        role="option"
+        tabIndex={-1}
+        aria-selected={position === chosen}
+        data-command={command.id}
+        title={command.title}
+        onPointerMove={() => setIndex(position)}
+        onClick={() => run(command)}
+      >
+        {command.label}
+        <span>{command.hint}</span>
+      </div>
+    )
+  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     const go = (to: number) => {
@@ -111,24 +156,14 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
         />
         <div class="cx">{commandTargetLabel(target, t)}</div>
         <div class="list" id={LIST_ID} role="listbox" aria-label={t('commandsTitle')}>
-          {list.map((command, position) => (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: Die Tasten nimmt das Suchfeld
-            <div
-              key={command.id}
-              class="opt"
-              id={optionId(position)}
-              role="option"
-              tabIndex={-1}
-              aria-selected={position === chosen}
-              data-command={command.id}
-              title={command.title}
-              onPointerMove={() => setIndex(position)}
-              onClick={() => run(command)}
-            >
-              {command.label}
-              <span>{command.hint}</span>
-            </div>
-          ))}
+          {groups
+            ? groups.flatMap((group) => [
+                <div key={`grp ${group.kind} ${group.title}`} class="grp" role="presentation">
+                  {group.title}
+                </div>,
+                ...group.commands.map(line),
+              ])
+            : list.map(line)}
         </div>
         {list.length === 0 && (
           <p class="none" role="status">

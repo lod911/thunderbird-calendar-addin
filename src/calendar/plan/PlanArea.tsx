@@ -19,6 +19,8 @@ import {
   scrolled,
   stepped,
   switched,
+  type TodayPlaces,
+  todayPosition,
 } from '../../core/layout/plan-position'
 import { itemsInViews } from '../../core/layout/task-list'
 import { applyPick, type PickView } from '../../core/pick/pick'
@@ -96,8 +98,11 @@ const NARROW = '(max-width: 1179px)'
 export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Props) {
   const { store, settings, updateSettings, now } = useApp()
   const nowMs = useNow(now)
+  const places: TodayPlaces = { week: settings.weekShows, dayColumns: settings.dayColumnsShows }
   const [position, setPosition] = useState<PlanPosition>(() =>
-    positionAt(firstView(settings), startDayMs ?? now()),
+    startDayMs === null
+      ? todayPosition(firstView(settings), now(), places)
+      : positionAt(firstView(settings), startDayMs),
   )
   // Für die Startansicht «Letzte geöffnete Ansicht». Erst nach dem Zeichnen: Die geänderten
   // Einstellungen zeichnen alles neu, und das darf nicht mitten im Zeichnen beginnen.
@@ -259,7 +264,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           aria-label={t('navToday')}
           title={t('navTodayHint')}
           onClick={() => {
-            setPosition(positionAt(view, now()))
+            setPosition(todayPosition(view, now(), places))
             setTodayAsked((count) => count + 1)
           }}
         >
@@ -305,7 +310,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
               data-shrink="2"
               aria-pressed={candidate === view}
               title={t(VIEW_LABELS[candidate].label)}
-              onClick={() => move((current) => switched(current, candidate, now()))}
+              onClick={() => move((current) => switched(current, candidate, now(), places))}
             >
               <Icon name={VIEW_LABELS[candidate].icon} />
               <span class="lbl">{t(VIEW_LABELS[candidate].label)}</span>

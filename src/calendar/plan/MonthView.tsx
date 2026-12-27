@@ -1,4 +1,5 @@
-// Ansicht «Monat»: je Woche eine Zeile mit Balken, höchstens vier übereinander.
+// Ansicht «Monat»: je Woche eine Zeile mit so vielen Balken übereinander, wie in ihrer Höhe Platz
+// haben.
 
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
@@ -10,8 +11,6 @@ import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
 import { ItemBar } from './items'
 
-/** Mindesthöhe einer Woche, wie in calendar.css (.mow) */
-const MIN_ROW_PX = 104
 /** Montag zuerst */
 const HEAD = [1, 2, 3, 4, 5, 6, 0].map((day) => WEEKDAYS_LONG[day] ?? '')
 
@@ -34,7 +33,8 @@ export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWee
   useLayoutEffect(() => {
     const element = rows.current
     if (!element) return
-    const measure = () => setRowPx(Math.max(MIN_ROW_PX, element.clientHeight / weekCount))
+    // Die wirkliche Höhe einer Woche: Alle Wochen teilen sich die Fläche zu gleichen Teilen
+    const measure = () => setRowPx(element.clientHeight / weekCount)
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)

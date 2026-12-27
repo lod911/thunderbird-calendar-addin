@@ -1370,7 +1370,11 @@ describe('Tab «Linus-Aufgaben»: Befehlsmenü (K12.9)', () => {
     })
     await shortcut()
 
-    expect(options()).toEqual(alphabetical([...TABLE, 'Neuer Such-Tab']))
+    expect(options()).toEqual([...alphabetical(TABLE), 'Neuer Such-Tab'])
+    expect(app.$$('.pal .list .grp').map((line) => line.textContent)).toEqual([
+      'Linus-Kalender',
+      'Linus-Suche',
+    ])
 
     await run('Neuer Such-Tab')
 

@@ -7,6 +7,7 @@ import {
   scrolled,
   stepped,
   switched,
+  todayPosition,
 } from './plan-position'
 
 const at = (month: number, day: number, hour = 0) => new Date(2027, month, day, hour).getTime()
@@ -96,5 +97,50 @@ describe('Ansicht wechseln', () => {
     const shifted = { ...positionAt('week', today), firstDayMs: at(0, 13) }
 
     expect(switched(shifted, 'dayColumns', today)).toEqual({ ...shifted, view: 'dayColumns' })
+  })
+})
+
+describe('Lage von heute (R8, R9)', () => {
+  const floating = { week: 'center', dayColumns: 'left' } as const
+
+  it('zeigt heute je Ansicht in der Mitte, ganz links oder in der Kalenderwoche', () => {
+    expect(todayPosition('week', today, floating).firstDayMs).toBe(at(0, 9))
+    expect(todayPosition('dayColumns', today, floating).firstDayMs).toBe(at(0, 12))
+    const monday = { week: 'monday', dayColumns: 'monday' } as const
+    expect(todayPosition('week', today, monday)).toEqual(positionAt('week', today))
+  })
+
+  it('ändert am Monat nichts', () => {
+    expect(todayPosition('month', today, floating)).toEqual(positionAt('month', today))
+  })
+
+  it('rechnet über die Zeitumstellung in ganzen Tagen', () => {
+    // Am 28. März 2027 beginnt die Sommerzeit
+    expect(todayPosition('week', at(2, 30, 9), floating).firstDayMs).toBe(at(2, 27))
+  })
+
+  it('führt mit den Pfeilen in die Kalenderwochen', () => {
+    const week = todayPosition('week', today, floating)
+
+    expect(stepped(week, 1).firstDayMs).toBe(at(0, 11))
+    expect(stepped(week, -1).firstDayMs).toBe(at(0, 4))
+  })
+
+  it('wechselt zwischen Woche und Tagesspalten in deren eigene Lage, solange heute gezeigt ist', () => {
+    const week = todayPosition('week', today, floating)
+
+    expect(switched(week, 'dayColumns', today, floating)).toEqual(
+      todayPosition('dayColumns', today, floating),
+    )
+  })
+
+  it('behält beim Wechsel die Tage, zu denen geblättert wurde', () => {
+    const next = stepped(todayPosition('week', today, floating), 1)
+
+    expect(switched(next, 'dayColumns', today, floating).firstDayMs).toBe(next.firstDayMs)
+  })
+
+  it('führt vom Monat in die eigene Lage, wenn heute zu sehen ist', () => {
+    expect(switched(positionAt('month', today), 'week', today, floating).firstDayMs).toBe(at(0, 9))
   })
 })

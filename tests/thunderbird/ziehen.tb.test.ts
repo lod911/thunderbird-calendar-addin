@@ -53,7 +53,7 @@ beforeAll(async () => {
       }),
     ),
   )
-  await client.openCalendarTab()
+  await client.openCalendarWeek()
   await client.catchInvitations()
   await client.waitForElements('.blk', 3)
 })

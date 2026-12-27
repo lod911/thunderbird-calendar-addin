@@ -46,7 +46,7 @@ import {
   sendReminderWork,
   takeReminderFailures,
 } from '../platform/reminder-work'
-import { getAddonVersion, openLink } from '../platform/runtime'
+import { closeTab, getAddonVersion, openLink } from '../platform/runtime'
 import { loadSiblingCommands, runSiblingCommand } from '../platform/sibling-commands'
 import {
   changeSiblingSetting,
@@ -54,11 +54,13 @@ import {
   loadSiblingSettings,
 } from '../platform/sibling-settings'
 import {
+  loadRecentCommands,
   loadRecents,
   loadSettings,
   loadStartSnapshot,
   loadTaskView,
   onSettingsChange,
+  rememberCommand,
   rememberRecent,
   saveSettings,
   saveStartSnapshot,
@@ -75,6 +77,7 @@ import type {
 import { CalendarApp } from './CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from './mail/MailWindow'
 import { ReminderWindow } from './reminder/ReminderWindow'
+import { SettingsPage } from './settings/SettingsPage'
 import { TasksApp } from './tasks/TasksApp'
 
 /** So lange wartet der Tab der Aufgaben, bevor er die geänderte Ansicht merkt: nicht je Tastendruck */
@@ -135,6 +138,8 @@ if (root) {
     about: loadSiblingAbout,
     commands: loadSiblingCommands,
     runCommand: runSiblingCommand,
+    recentCommands: loadRecentCommands,
+    rememberCommand: (key) => void rememberCommand(key).catch(() => {}),
   }
   // Die Orte ohne Netz gelten ein paar Minuten; so liest nicht jedes Öffnen des Felds alles neu
   let knownPlaces: { atMs: number; list: ReturnType<typeof localPlaces> } | null = null
@@ -317,6 +322,19 @@ if (root) {
       )
     draw()
     markShown()
+  } else if (root.dataset.page === 'settings') {
+    // Der Schraubenschlüssel in der Add-on-Verwaltung: ein Tab nur mit dem Dialog «Einstellungen»
+    draw = () =>
+      render(
+        <SettingsPage
+          {...shared()}
+          onClose={() => void closeTab().catch(failed('Tab nicht geschlossen'))}
+        />,
+        root,
+      )
+    draw()
+    markShown()
+    store.start().catch(failed('Kalender nicht lesbar'))
   } else if (root.dataset.page === 'tasks') {
     // Der Tab «Linus-Aufgaben»: beginnt mit der Ansicht vom letzten Mal und merkt jede Änderung
     document.title = getMessage('tasksName')

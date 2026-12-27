@@ -13,6 +13,7 @@ import type {
 import { CalendarApp } from '../../src/calendar/CalendarApp'
 import { CommandWindow, MailWindow, NoticeWindow } from '../../src/calendar/mail/MailWindow'
 import { ReminderWindow } from '../../src/calendar/reminder/ReminderWindow'
+import { SettingsPage } from '../../src/calendar/settings/SettingsPage'
 import { TasksApp } from '../../src/calendar/tasks/TasksApp'
 import type { AssignRequest } from '../../src/core/assign/assign'
 import type { SetupCommand } from '../../src/core/calendar/setup-menu'
@@ -40,6 +41,7 @@ import { CalendarStore } from '../../src/core/store/calendar-store'
 import type { TakeoverState } from '../../src/core/takeover/state'
 import { startView, type TaskView } from '../../src/core/tasks/task-view'
 import { parseSiblingAbout } from '../../src/linus-common/about'
+import { withRecentCommand } from '../../src/linus-common/commands'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
 import { calendar } from './items'
@@ -61,6 +63,8 @@ export interface RenderedApp {
   siblingChanges: [addonId: string, key: string, value: string | boolean][]
   /** Die Befehle, die an ein anderes Linus-Add-in gingen (K12.14) */
   siblingRuns: [addonId: string, id: string][]
+  /** Was sich das Befehlsmenü als zuletzt verwendet gemerkt hat, der jüngste zuerst */
+  recentCommands: string[]
   /** Was das Feld «Ort» im Netz gefragt hat (K10.4) */
   placeQueries: string[]
   /** «Im Kalender zeigen» aus dem Fenster bei der Mail kommt im Kalender-Tab an */
@@ -79,6 +83,8 @@ export interface RenderedApp {
   calendarShown: Item[]
   /** Welche Tabs von Linus-Kalender ein Befehl nach vorn geholt hätte */
   tabsOpened: LinusTab[]
+  /** So oft hat der Tab «Einstellungen» sich geschlossen */
+  settingsClosed(): number
   /** Im Tab der Aufgaben: Das Kürzel für das Befehlsmenü wurde ausserhalb der Seite gedrückt */
   openTasksMenu(): Promise<void>
   settings(): Settings
@@ -113,6 +119,8 @@ export interface AppOptions {
   notice?: NoticeRequest
   /** Statt des Kalender-Tabs der Tab der Aufgaben, mit der gemerkten Ansicht */
   tasksTab?: { view?: TaskView }
+  /** Der Tab, den der Schraubenschlüssel der Add-on-Verwaltung öffnet: nur der Dialog */
+  settingsPage?: boolean
   /** Ob die Übernahme gilt; `null`: Der Hintergrund hat noch nicht entschieden */
   takeover?: TakeoverState | null
   /** `false`: Die Seite kann Thunderbirds Fenster zum Einrichten nicht öffnen */
@@ -132,6 +140,8 @@ export interface AppOptions {
   siblingAbouts?: Record<string, unknown>
   /** Was die anderen Linus-Add-ins auf die Frage nach ihren Befehlen antworten, je Kennung, ungeprüft */
   siblingCommands?: Record<string, unknown>
+  /** Was das Befehlsmenü aus früheren Sitzungen als zuletzt verwendet kennt */
+  recentCommands?: string[]
   /** Das andere Add-in führt den gewählten Befehl nicht aus */
   siblingRunFails?: boolean
   /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
@@ -225,6 +235,7 @@ export async function renderApp({
   reminderFailures,
   notice,
   tasksTab,
+  settingsPage = false,
   takeover = null,
   setUp: canSetUp = true,
   setUpError,
@@ -233,6 +244,7 @@ export async function renderApp({
   siblings: siblingsSaid = {},
   siblingAbouts = {},
   siblingCommands = {},
+  recentCommands: recentBefore = [],
   siblingRunFails = false,
   places: placeAnswers = {},
 }: AppOptions = {}): Promise<RenderedApp> {
@@ -360,6 +372,7 @@ export async function renderApp({
   }
   const siblingChanges: RenderedApp['siblingChanges'] = []
   const siblingRuns: RenderedApp['siblingRuns'] = []
+  const recentCommands = [...recentBefore]
   const siblings: SiblingServices = {
     settings: async (addonId) => parseSiblingSettings(addonId, await said(addonId)),
     setSetting: async (addonId, key, value) => {
@@ -382,6 +395,10 @@ export async function renderApp({
     runCommand: async (addonId, id) => {
       siblingRuns.push([addonId, id])
       return !siblingRunFails
+    },
+    recentCommands: async () => [...recentCommands],
+    rememberCommand: (key) => {
+      recentCommands.splice(0, recentCommands.length, ...withRecentCommand(recentCommands, key))
     },
   }
   function mailOutcome(): MailOutcome {
@@ -434,7 +451,13 @@ export async function renderApp({
   const source = fakeSource(items, calendars)
   source.now = () => NOW
   const store = new CalendarStore(source, { reloadDelayMs: 0, now: () => NOW })
-  let current: Settings = { ...DEFAULT_SETTINGS, ...settings }
+  // Die Kalenderwoche als Grundlage: So hängt kein Test davon ab, welcher Wochentag heute ist
+  let current: Settings = {
+    ...DEFAULT_SETTINGS,
+    weekShows: 'monday',
+    dayColumnsShows: 'monday',
+    ...settings,
+  }
   const now = () => NOW
   let shown: ShowRequest | null = null
   let findRequest: FindRequest | null = null
@@ -444,6 +467,7 @@ export async function renderApp({
   let menuRequest: MenuRequest | null = null
   const calendarShown: Item[] = []
   const tabsOpened: LinusTab[] = []
+  let settingsClosed = 0
   function draw() {
     const shared = {
       store,
@@ -480,6 +504,13 @@ export async function renderApp({
           window={win}
           source={commandsFor.source}
           recents={commandsFor.recents ?? []}
+        />
+      ) : settingsPage ? (
+        <SettingsPage
+          {...shared}
+          onClose={() => {
+            settingsClosed += 1
+          }}
         />
       ) : tasksTab ? (
         <TasksApp
@@ -522,11 +553,13 @@ export async function renderApp({
     reminders,
     siblingChanges,
     siblingRuns,
+    recentCommands,
     placeQueries,
     setUps,
     taskView: () => taskView,
     calendarShown,
     tabsOpened,
+    settingsClosed: () => settingsClosed,
     openTasksMenu: async () => {
       menuRequest = { at: Date.now() }
       draw()

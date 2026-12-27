@@ -96,7 +96,7 @@ describe('Befehlsmenü im Mail-Tab (V166, V167)', () => {
 
     await menuOpen()
     expect(await target()).toBe('Mail: Offerte Dach')
-    expect(await labels()).toEqual(FOR_MAIL)
+    expect(alphabetical(await labels())).toEqual(FOR_MAIL)
     expect(
       await client.inMailWindow(() =>
         client.page<string>('return content.document.activeElement?.className ?? ""'),
@@ -126,7 +126,7 @@ describe('Befehlsmenü im Mail-Tab (V166, V167)', () => {
 
     await menuOpen()
     expect(await target()).toBe('Mail: Offerte Dach')
-    expect(await labels()).toEqual(FOR_MAIL)
+    expect(alphabetical(await labels())).toEqual(FOR_MAIL)
   })
 })
 
@@ -196,7 +196,7 @@ describe('Befehle aus dem kleinen Fenster (V168)', () => {
 
     await menuOpen()
     expect(await target()).toBe('Nichts gewählt')
-    expect(await labels()).toEqual(GENERAL)
+    expect(alphabetical(await labels())).toEqual(GENERAL)
     await client.inMailWindow(pressEscape)
     await windowClosed()
   })
@@ -212,7 +212,7 @@ describe('Befehlsmenü im Kalender-Tab (V166, V167)', () => {
     await client.waitForElements('.pal [role="option"]')
     expect(await client.texts('.pal')).toHaveLength(1)
     expect(await client.texts('.pal .cx')).toEqual(['Nichts gewählt'])
-    expect(await client.page<string[]>(LABELS)).toEqual(GENERAL)
+    expect(alphabetical(await client.page<string[]>(LABELS))).toEqual(GENERAL)
     expect(await client.isMailWindowOpen()).toBe(false)
     await pressEscape()
     expect(await client.texts('.pal')).toEqual([])
@@ -240,7 +240,11 @@ describe('Befehlsmenü im Kalender-Tab (V166, V167)', () => {
     await client.waitForElements('.pal [role="option"]')
     expect(await client.texts('.pal .cx')).toEqual(['Aufgabe: Offerte Dach'])
     const shown = await client.page<string[]>(LABELS)
-    expect(shown).toEqual(alphabetical(shown))
+    // Ohne Suchwort in Gruppen: erst die Befehle zur gewählten Aufgabe, dann Linus-Kalender
+    const groups = (await client.texts('.pal .list .grp')).filter(
+      (title) => title !== 'Zuletzt verwendet',
+    )
+    expect(groups).toEqual(['Zur Aufgabe', 'Linus-Kalender'])
     expect(shown).toEqual(
       expect.arrayContaining([
         'Erledigt',
@@ -261,6 +265,23 @@ describe('Befehlsmenü im Kalender-Tab (V166, V167)', () => {
     expect(await client.texts('.pal')).toEqual([])
     await client.waitFor('abgehakt', async () => (await tasks())[0]?.isCompleted === true)
     expect((await client.waitForElements('.toast .msg'))[0]).toContain('Offerte Dach')
+  })
+
+  it('merkt sich den ausgeführten Befehl: Beim nächsten Öffnen steht er unter «Zuletzt verwendet»', async () => {
+    await client.pressCommandsShortcut('page')
+    await client.waitForElements('.pal [role="option"]')
+    await run('Gehe zu: Heute')
+    await client.waitFor('Menü zu', async () => (await client.texts('.pal')).length === 0)
+
+    await client.pressCommandsShortcut('page')
+    await client.waitFor(
+      'zuletzt verwendet',
+      async () => (await client.texts('.pal .list .grp'))[0] === 'Zuletzt verwendet',
+    )
+
+    expect((await client.page<string[]>(LABELS))[0]).toBe('Gehe zu: Heute')
+    await client.screenshot('befehle-zuletzt.png')
+    await pressEscape()
   })
 })
 

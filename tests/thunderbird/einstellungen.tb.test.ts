@@ -128,9 +128,9 @@ describe('Einstellungen im echten Thunderbird', () => {
     const { version } = (await client.addon()) ?? { version: '' }
     await openAbout('changelog')
     expect(await client.texts(`${DIALOG} .abt [role="tab"]`)).toEqual([
+      'Über',
       'Change-Log',
       '3rd-Party Libraries',
-      'Über',
     ])
 
     const titles = await client.waitForElements(`${DIALOG} .abt .apan > h3`)

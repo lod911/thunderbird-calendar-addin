@@ -15,6 +15,7 @@ const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
   if (!found) throw new Error(`Nicht gefunden: ${selector}`)
   return found
 }
+const groups = () => app.$$('.pal .list .grp').map((line) => line.textContent)
 const options = () => app.$$('.pal [role="option"]').map((line) => line.firstChild?.textContent)
 const calls = (name: string) => app.source.callsOf(name)
 async function key(name: string): Promise<void> {
@@ -63,29 +64,32 @@ describe('Befehlsmenü im kleinen Fenster bei der Mail (V166, V167)', () => {
     app = await inWindow()
 
     expect(app.text('.pal .cx')).toBe('Mail: Offerte Umbau')
-    expect(options()).toEqual(
-      alphabetical([
+    expect(groups()).toEqual(['Zur Mail', 'Linus-Kalender'])
+    expect(options()).toEqual([
+      ...alphabetical([
         'Aufgabe: nächster Tag, 08:00',
         'Aufgabe: Freitag, 08:00',
         'Aufgabe: nächste Woche, 08:00',
         'Aufgabe aus dieser Mail …',
         'Termin aus dieser Mail …',
         ...MAIL,
-        ...GENERAL,
       ]),
-    )
+      ...alphabetical(GENERAL),
+    ])
     expect(document.activeElement).toBe(element('.pal input.q'))
     expect(app.$('.tb')).toBeNull()
   })
 
-  it('zeigt «Zuletzt verwendet» in derselben alphabetischen Liste', async () => {
+  it('zeigt die zuletzt verwendeten Schnellaktionen in der Gruppe «Zur Mail», alphabetisch', async () => {
     const recent: RecentQuick = { type: 'event', rule: 'days2', minute: 600, calendarId: 'home' }
     app = await inWindow(mail(), [recent], {
       calendars: [calendar(), calendar({ id: 'home', name: 'Privat' })],
     })
 
-    expect(options()).toContain('Termin: in 2 Tagen, 10:00 · Privat')
-    expect(options()).toEqual(alphabetical(options()))
+    const forMail = options().slice(0, -GENERAL.length)
+    expect(forMail).toContain('Termin: in 2 Tagen, 10:00 · Privat')
+    expect(forMail).toEqual(alphabetical(forMail))
+    expect(groups()).toEqual(['Zur Mail', 'Linus-Kalender'])
   })
 
   it('sagt ohne Mail «Nichts gewählt» und bietet nur die allgemeinen Befehle', async () => {
@@ -204,12 +208,12 @@ describe('Befehle im kleinen Fenster ausführen (V168)', () => {
       [SEARCH]: { name: 'Linus-Suche', commands: [{ id: 'quick', title: 'Direkt suchen …' }] },
     }
 
-    it('stehen auch im Fenster bei der Mail, alphabetisch zwischen den eigenen', async () => {
+    it('stehen auch im Fenster bei der Mail, als Gruppe nach den eigenen', async () => {
       app = await inWindow(mail(), [], { siblingCommands })
       await app.settled()
 
-      expect(options()).toContain('Direkt suchen …')
-      expect(options()).toEqual(alphabetical(options()))
+      expect(groups()).toEqual(['Zur Mail', 'Linus-Kalender', 'Linus-Suche'])
+      expect(options().at(-1)).toBe('Direkt suchen …')
     })
 
     it('gehen an ihr Add-in; das Fenster schliesst, sobald es den Befehl ausgeführt hat', async () => {

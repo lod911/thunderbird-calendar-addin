@@ -71,10 +71,16 @@ export function formatMonthTitle(ms: number): string {
   return `${monthName(ms)} ${new Date(ms).getFullYear()}`
 }
 
+/** «KW 2»; beginnen die sieben Tage nicht am Montag, berühren sie zwei Wochen: «KW 1/2» */
+function weekLabel(firstDayMs: number): string {
+  const weeks = new Set([isoWeek(firstDayMs), isoWeek(addDays(firstDayMs, 6))])
+  return `KW ${[...weeks].join('/')}`
+}
+
 export function formatWeekTitle(weekStartMs: number): string {
   const [first, last] = [new Date(weekStartMs), new Date(addDays(weekStartMs, 6))]
   const firstMonth = first.getMonth() === last.getMonth() ? '' : ` ${monthName(weekStartMs)}`
-  return `${first.getDate()}.${firstMonth} – ${last.getDate()}. ${monthName(last.getTime())} ${last.getFullYear()} · KW ${isoWeek(weekStartMs)}`
+  return `${first.getDate()}.${firstMonth} – ${last.getDate()}. ${monthName(last.getTime())} ${last.getFullYear()} · ${weekLabel(weekStartMs)}`
 }
 
 // Kurzformen für die schmale Kopfzeile (V131)
@@ -102,7 +108,7 @@ export function formatMonthTitleShort(ms: number): string {
 export function formatWeekTitleShort(weekStartMs: number): string {
   const [first, last] = [new Date(weekStartMs), new Date(addDays(weekStartMs, 6))]
   const start = first.getMonth() === last.getMonth() ? `${first.getDate()}.` : numeric(first)
-  return `${start}–${numeric(last)}${last.getFullYear()} · KW ${isoWeek(weekStartMs)}`
+  return `${start}–${numeric(last)}${last.getFullYear()} · ${weekLabel(weekStartMs)}`
 }
 
 export function formatDayTitleShort(ms: number): string {

@@ -46,7 +46,18 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
         'Allgemein',
         ['startArea', 'startView', 'toastSeconds', 'oldTasksTab', 'showOld'],
       ],
-      ['views', 'Ansichten', ['todayColor', 'todayOpacity', 'completedShown', 'tasksInViews']],
+      [
+        'views',
+        'Ansichten',
+        [
+          'weekShows',
+          'dayColumnsShows',
+          'todayColor',
+          'todayOpacity',
+          'completedShown',
+          'tasksInViews',
+        ],
+      ],
       [
         'newItems',
         'Neue Einträge',
@@ -139,6 +150,34 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     expect(fieldOf('tasksInViews')).toMatchObject({ kind: 'check', value: true })
     expect(fieldOf('tasksInViews').hint).toBe(t('settingsTasksInViewsHint'))
     expect(fieldOf('placesOnline').hint).toBe(t('settingsPlacesOnlineHint'))
+  })
+
+  it('lässt für Woche und Tagesspalten wählen, wo heute steht; die Einzelheiten stehen im Tooltip', () => {
+    const options = [
+      { value: 'center', label: 'Heute in der Mitte' },
+      { value: 'left', label: 'Heute ganz links' },
+      { value: 'monday', label: 'Mo bis So' },
+    ]
+    expect(fieldOf('weekShows')).toMatchObject({
+      kind: 'select',
+      label: 'Woche zeigt',
+      value: 'center',
+      options,
+    })
+    expect(fieldOf('dayColumnsShows')).toMatchObject({
+      kind: 'select',
+      label: 'Tagesspalten zeigen',
+      value: 'center',
+      options,
+    })
+    expect(fieldOf('weekShows', { ...DEFAULT_SETTINGS, weekShows: 'monday' })).toMatchObject({
+      value: 'monday',
+    })
+    for (const key of ['weekShows', 'dayColumnsShows']) {
+      const field = fieldOf(key)
+      for (const { label } of options) expect(field.tip).toContain(`${label}:`)
+      expect(field.hint).toBeUndefined()
+    }
   })
 
   it('beschreibt die Farbe für heute als Farbfeld; ohne eigene Wahl ist der Wert leer', () => {
@@ -239,6 +278,14 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('findTimeDateFormat', 'numeric')?.findTimeDateFormat).toBe('numeric')
     expect(set('oldTasksTab', 'tasks')?.oldTasksTab).toBe('tasks')
     expect(set('oldTasksTab', 'irgendwo')).toBeNull()
+  })
+
+  it('nimmt für Woche und Tagesspalten nur eine Lage an, die zur Wahl steht', () => {
+    expect(set('weekShows', 'monday')?.weekShows).toBe('monday')
+    expect(set('dayColumnsShows', 'left')?.dayColumnsShows).toBe('left')
+    expect(set('weekShows', 'left')?.dayColumnsShows).toBe('center')
+    expect(set('weekShows', 'rechts')).toBeNull()
+    expect(set('dayColumnsShows', 3)).toBeNull()
   })
 
   it('macht aus dem Text wieder die Zahl', () => {

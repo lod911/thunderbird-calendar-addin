@@ -216,6 +216,15 @@ describe('Einstellungen', () => {
     )
   })
 
+  it('stellt heute in Woche und Tagesspalten in die Mitte, solange nichts anderes gewählt ist', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ weekShows: 'center', dayColumnsShows: 'center' })
+    expect(parseSettings({ weekShows: 'monday', dayColumnsShows: 'left' })).toMatchObject({
+      weekShows: 'monday',
+      dayColumnsShows: 'left',
+    })
+    expect(parseSettings({ weekShows: 'rechts', dayColumnsShows: 3 })).toEqual(DEFAULT_SETTINGS)
+  })
+
   it('übergeht unbekannte Stufen: Dort wird wieder gefragt', () => {
     expect(parseSettings({ excerptLevels: { cloud: 'alles', work: 3 } }).excerptLevels).toEqual({})
     expect(parseSettings({ excerptLevels: ['full'] }).excerptLevels).toEqual({})

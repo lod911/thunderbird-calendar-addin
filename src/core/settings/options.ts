@@ -11,6 +11,7 @@ import {
   type StartView,
   TOAST_SECONDS,
   TODAY_OPACITIES,
+  type TodayPlace,
   VIEWS,
   type View,
 } from './settings'
@@ -68,6 +69,13 @@ export const viewChoices = (t: Translate): Choice<View>[] =>
 export const startViewChoices = (t: Translate): Choice<StartView>[] => [
   ...viewChoices(t),
   { value: 'last', label: t('settingsStartViewLast') },
+]
+
+/** «Woche zeigt», «Tagesspalten zeigen»: die Vorgabe zuerst; `about` erklärt die Wahl im Tooltip */
+export const todayPlaceChoices = (t: Translate): (Choice<TodayPlace> & { about: string })[] => [
+  { value: 'center', label: t('settingsTodayCenter'), about: t('settingsTodayCenterAbout') },
+  { value: 'left', label: t('settingsTodayLeft'), about: t('settingsTodayLeftAbout') },
+  { value: 'monday', label: t('settingsTodayMonday'), about: t('settingsTodayMondayAbout') },
 ]
 
 /** «Thunderbirds alter Aufgaben-Tab führt zu» */

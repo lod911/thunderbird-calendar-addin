@@ -70,6 +70,8 @@ export default defineConfig({
         calendar: src('calendar/calendar.html'),
         // Der Tab «Linus-Aufgaben»: eigene Seite mit eigenem Symbol, dasselbe Skript
         tasks: src('calendar/tasks.html'),
+        // Der Tab, den der Schraubenschlüssel der Add-on-Verwaltung öffnet: nur die Einstellungen
+        settings: src('calendar/settings.html'),
       },
       output: {
         entryFileNames: '[name].js',

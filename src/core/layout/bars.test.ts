@@ -115,8 +115,14 @@ describe('Balken, die in eine Monatszeile passen', () => {
     expect(fittingLanes(107, 3)).toBe(3)
   })
 
-  it('zeigt nie mehr als vier', () => {
-    expect(fittingLanes(400, 6)).toBe(4)
+  it('füllt die Zeile: so viele, wie in ihrer Höhe Platz haben', () => {
+    expect(fittingLanes(400, 6)).toBe(6)
+    expect(fittingLanes(190, 5)).toBe(5)
+    expect(fittingLanes(400, 20)).toBe(14)
+  })
+
+  it('lässt Platz für «+n weitere», sobald nicht alle passen', () => {
+    expect(fittingLanes(145, 5)).toBe(5)
     expect(fittingLanes(145, 6)).toBe(4)
   })
 

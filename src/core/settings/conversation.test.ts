@@ -66,6 +66,13 @@ describe('Einstellungs-Gespräch: was ein Geschwister-Add-in über seine Einstel
     ])
   })
 
+  it('behält die Einzelheiten für den Tooltip; anderes als Text fällt weg', () => {
+    expect(fieldsOf({ ...select, tip: 'Mo bis So: die Kalenderwoche.' })).toEqual([
+      { ...select, tip: 'Mo bis So: die Kalenderwoche.' },
+    ])
+    expect(fieldsOf({ ...select, tip: 7 })).toEqual([select])
+  })
+
   it('liest ein Farbfeld; ohne Wert gilt die Vorgabe', () => {
     expect(fieldsOf(color, { ...color, key: 'frei', value: '' })).toEqual([
       color,

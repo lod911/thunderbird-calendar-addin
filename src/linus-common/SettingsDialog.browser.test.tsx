@@ -27,7 +27,13 @@ const OWN_SECTIONS: SettingSection[] = [
           { value: 'plan', label: 'Planen' },
         ],
       },
-      { key: 'sound', kind: 'check', label: 'Ton bei Erinnerung', value: false },
+      {
+        key: 'sound',
+        kind: 'check',
+        label: 'Ton bei Erinnerung',
+        value: false,
+        tip: 'Spielt den Ton des Systems.',
+      },
     ],
   },
   {
@@ -101,7 +107,7 @@ interface Shown {
 async function show(
   answers: SiblingSettings[] = [mail(), search()],
   own: Partial<OwnSettings> = {},
-  more: { about?: SiblingAccess['about']; openLink?(url: string): void } = {},
+  more: { about?: SiblingAccess['about']; openLink?(url: string): void; asPage?: boolean } = {},
 ): Promise<Shown> {
   const changed: Shown['changed'] = []
   const set = vi.fn(async (addonId: string) => answers.find((each) => each.addonId === addonId))
@@ -123,6 +129,7 @@ async function show(
       siblings={siblings}
       siblingHint={(_, name) => `Gehört zu ${name}.`}
       {...(more.openLink && { openLink: more.openLink })}
+      {...(more.asPage && { asPage: true })}
       onClose={onClose}
     />,
     host,
@@ -148,6 +155,13 @@ describe('Aufbau: Seitenleiste links, je Add-in eine Gruppe', () => {
     expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Suche'])
     expect(tabs()).toEqual(['Allgemein', 'Ansichten', 'Text', 'Bedienung'])
     expect($('[role="tab"][aria-selected="true"]')?.textContent).toBe('Allgemein')
+  })
+
+  it('zeigt die Einzelheiten zu einem Feld als Tooltip, nicht als Zeile darunter', async () => {
+    await show()
+    expect($('[data-row="sound"]')?.getAttribute('title')).toBe('Spielt den Ton des Systems.')
+    expect($('[data-row="sound"] .sub')).toBeNull()
+    expect($('[data-row="start"]')?.hasAttribute('title')).toBe(false)
   })
 
   it('stellt die Abschnitte links neben den Inhalt, auch ohne Stile des Add-ins', async () => {
@@ -313,6 +327,16 @@ describe('Suche über alle Add-ins', () => {
     expect($$('.fnd h3').map((heading) => heading.textContent)).toEqual(['Linus-Editor · Text'])
     expect($('.fnd mark')?.textContent).toBe('Schrift')
   })
+
+  it('findet eine Einstellung auch über ein Wort aus ihrem Tooltip', async () => {
+    await show()
+    const field = $<HTMLInputElement>('input[type="search"]')
+    if (!field) throw new Error('Suchfeld fehlt')
+    field.value = 'systems'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await settled()
+    expect($$('.fnd [data-row]').map((row) => row.getAttribute('data-row'))).toEqual(['sound'])
+  })
 })
 
 describe('Gleich in jedem Add-in', () => {
@@ -463,11 +487,20 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
     expect(sideTabs()).toEqual(['Allgemein', 'Ansichten', 'Text'])
   })
 
-  it('zeigt drei Tabs und zuerst den Change-Log bis zur installierten Version', async () => {
+  it('zeigt drei Tabs und zuerst «Über»', async () => {
     await withAbout()
     await openAbout()
-    expect(innerTabs()).toEqual(['Change-Log', '3rd-Party Libraries', 'Über'])
-    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('Change-Log')
+    expect(innerTabs()).toEqual(['Über', 'Change-Log', '3rd-Party Libraries'])
+    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('Über')
+    expect($('.abt [role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('about-tab-about')
+    expect($('.abt [role="tabpanel"] h3')?.textContent).toBe('Linus-Kalender')
+    expect($('.abt .clog')).toBeNull()
+  })
+
+  it('zeigt den Change-Log bis zur installierten Version', async () => {
+    await withAbout()
+    await openAbout()
+    await openInner('changelog')
     expect(panel()).toContain('Installiert: Version 1.2.0')
     expect($$('.abt .clog h4').map((heading) => heading.textContent)).toEqual([
       '1.2.0 20.12.2026',
@@ -482,6 +515,7 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
       newer: [{ version: '1.3.0', date: '2026-12-26', changes: ['Neu: Drittes'] }],
     })
     await openAbout()
+    await openInner('changelog')
     expect($('.abt .upd h3')?.textContent).toBe('Version 1.3.0 steht bereit')
     expect($('.abt .upd')?.textContent).toContain('Neu: Drittes')
   })
@@ -489,6 +523,7 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
   it('sagt, wenn sich nicht prüfen liess, ob es Neueres gibt', async () => {
     await withAbout({ newer: null })
     await openAbout()
+    await openInner('changelog')
     expect(panel()).toContain('liess sich nicht feststellen')
     expect(panel()).toContain('Neu: Zweites')
   })
@@ -496,6 +531,7 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
   it('schweigt zu Neuerem bei einem Add-in, das nicht selbst nachsieht', async () => {
     await withAbout({ newer: undefined })
     await openAbout()
+    await openInner('changelog')
     expect($('.abt [role="status"]')).toBeNull()
     expect(panel()).toContain('Neu: Zweites')
   })
@@ -516,7 +552,6 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
   it('nennt unter «Über» Name, Version, Vermerk und Lizenz', async () => {
     await withAbout()
     await openAbout()
-    await openInner('about')
     expect($('.abt [role="tabpanel"] h3')?.textContent).toBe('Linus-Kalender')
     expect(panel()).toContain('Version 1.2.0')
     expect(panel()).toContain('Copyright (C) 2026 Li.O.')
@@ -535,8 +570,8 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
     )
     await settled()
-    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('3rd-Party Libraries')
-    expect(document.activeElement?.textContent).toBe('3rd-Party Libraries')
+    expect($('.abt [role="tab"][aria-selected="true"]')?.textContent).toBe('Change-Log')
+    expect(document.activeElement?.textContent).toBe('Change-Log')
   })
 
   it('fragt für die Gruppe eines anderen Add-ins dieses Add-in', async () => {
@@ -575,6 +610,7 @@ describe('«Über»: ein Eintrag je Add-in, darin Change-Log, 3rd-Party Librarie
     const measure = async () => {
       await withAbout()
       await openAbout()
+      await openInner('changelog')
       const box = (selector: string) => {
         const rect = ($(selector) as Element).getBoundingClientRect()
         return [Math.round(rect.width), Math.round(rect.height)]
@@ -605,5 +641,32 @@ describe('Schliessen', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     $('.lsd')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Als einziger Inhalt eines Tabs', () => {
+  it('füllt den Tab ohne abgedunkelten Hintergrund; ein Klick daneben schliesst nichts', async () => {
+    const { onClose } = await show(undefined, {}, { asPage: true })
+    const frame = $('.lsd') as HTMLElement
+    expect(frame.classList.contains('page')).toBe(true)
+    expect(getComputedStyle(frame).backgroundColor).toBe(
+      getComputedStyle($('[role="dialog"]') as Element).backgroundColor,
+    )
+    frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('schliesst mit Escape und mit dem Knopf «Schliessen»', async () => {
+    const { onClose } = await show(undefined, {}, { asPage: true })
+    $('[role="dialog"]')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    $<HTMLButtonElement>('.shead .ib')?.click()
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('ist im Dialog über einer Seite nicht so gezeichnet', async () => {
+    await show()
+    expect($('.lsd')?.classList.contains('page')).toBe(false)
   })
 })

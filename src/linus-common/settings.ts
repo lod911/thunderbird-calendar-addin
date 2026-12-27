@@ -18,6 +18,8 @@ interface FieldBase {
   label: string
   /** Steht unter dem Feld */
   hint?: string
+  /** Einzelheiten, die erst erscheinen, wenn die Maus über dem Feld steht (Tooltip) */
+  tip?: string
   /** Das Feld ist gesperrt; der Hinweis sagt, warum */
   disabled?: boolean
 }
@@ -83,6 +85,7 @@ function parseField(value: unknown): SettingField | null {
     key: value.key,
     label: value.label,
     ...(isText(value.hint) && { hint: value.hint }),
+    ...(isText(value.tip) && { tip: value.tip }),
     ...(value.disabled === true && { disabled: true }),
   }
   if (value.kind === 'check') {

@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../core/settings/settings'
 import { startView } from '../core/tasks/task-view'
 import {
+  loadRecentCommands,
   loadSettings,
   loadStartSnapshot,
   loadTaskView,
+  rememberCommand,
   saveSettings,
   saveStartSnapshot,
   saveTaskView,
@@ -63,5 +65,27 @@ describe('Speicher', () => {
     await saveTaskView(view)
 
     expect(await loadTaskView()).toEqual(view)
+  })
+})
+
+describe('Zuletzt verwendete Befehle des Befehlsmenüs', () => {
+  it('sind am Anfang leer', async () => {
+    expect(await loadRecentCommands()).toEqual([])
+  })
+
+  it('führen den jüngsten zuerst und jeden nur einmal', async () => {
+    await rememberCommand('sync')
+    await rememberCommand('sibling-search-search')
+    await rememberCommand('sync')
+
+    expect(await loadRecentCommands()).toEqual(['sync', 'sibling-search-search'])
+  })
+
+  it('lesen nur, was eine Liste aus Kennungen ist', async () => {
+    data.set('recentCommands', ['sync', 7, null])
+    expect(await loadRecentCommands()).toEqual(['sync'])
+
+    data.set('recentCommands', 'sync')
+    expect(await loadRecentCommands()).toEqual([])
   })
 })

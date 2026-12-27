@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-12-27",
+    "changes": [
+      "Neu zeigen «Woche» und «Tagesspalten» heute in der Mitte. In den Einstellungen unter «Ansichten» lässt sich für beide einzeln auch «Heute ganz links» oder «Mo bis So» wählen. Die Pfeile springen zur Kalenderwoche.",
+      "Liegen die gezeigten sieben Tage in zwei Kalenderwochen, nennt der Titel beide.",
+      "Im Monat zeigt eine Woche so viele Einträge, wie in ihrer Höhe Platz haben, nicht mehr höchstens vier.",
+      "Das Befehlsmenü steht ohne Suchwort in Gruppen: «Zuletzt verwendet», die Befehle zur Mail oder zum gewählten Eintrag, Linus-Kalender, dann die anderen Linus-Add-ins.",
+      "Neu öffnet der Schraubenschlüssel in der Add-on-Verwaltung die Einstellungen in einem eigenen Tab.",
+      "In den Einstellungen steht unter «Über» die Lasche «Über» zuerst. Einstellungen können einen Tooltip mit Einzelheiten tragen.",
+      "Das README erklärt jede Berechtigung und nennt jede Verbindung ins Internet."
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-12-26",
     "changes": [

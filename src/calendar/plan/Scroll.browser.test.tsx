@@ -23,7 +23,7 @@ describe('Scrollen in der Woche', () => {
 
     expect(handled).toBe(true)
     expect(dayHeads()[0]).toBe('Di12')
-    expect(app.text('.tb .ttl')).toBe('12. – 18. Januar 2027 · KW 2')
+    expect(app.text('.tb .ttl')).toBe('12. – 18. Januar 2027 · KW 2/3')
 
     await wheel('.tgs', { deltaY: -100, shiftKey: true })
     await wheel('.tgs', { deltaY: -100, shiftKey: true })

@@ -20,6 +20,7 @@ import {
   startViewChoices,
   toastChoices,
   todayOpacityChoices,
+  todayPlaceChoices,
 } from './options'
 import type { Settings } from './settings'
 
@@ -62,11 +63,13 @@ function describe(
     key: K,
     label: string,
     choices: Choice<Settings[K]>[],
+    tip?: string,
   ): Entry => ({
     field: {
       key,
       kind: 'select',
       label,
+      ...(tip && { tip }),
       value: asText(settings[key]),
       options: choices.map((choice) => ({ value: asText(choice.value), label: choice.label })),
     },
@@ -130,6 +133,12 @@ function describe(
       },
     }
   }
+  const places = todayPlaceChoices(t)
+  // Kurze Beschriftung; was jede Wahl zeigt, steht im Tooltip
+  const placesTip = [
+    t('settingsTodayPlaceTip'),
+    ...places.map(({ label, about }) => `${label}: ${about}`),
+  ].join('\n')
   const findDay = (key: string) => `${t('areaFindTime')}: ${t(key)}`
   return [
     {
@@ -147,6 +156,8 @@ function describe(
       id: 'views',
       title: t('settingsTabViews'),
       entries: [
+        pick('weekShows', t('settingsWeekShows'), places, placesTip),
+        pick('dayColumnsShows', t('settingsDayColumnsShows'), places, placesTip),
         todayColor,
         pick('todayOpacity', t('settingsTodayOpacity'), todayOpacityChoices(t)),
         check('completedShown', t('settingsCompleted')),

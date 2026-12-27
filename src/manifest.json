@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
   "description": "__MSG_extensionDescription__",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "default_locale": "de",
   "author": "Li.O.",
   "homepage_url": "https://github.com/lod911/thunderbird-calendar-addin",
@@ -26,6 +26,10 @@
     "default_label": "__MSG_mailActionLabel__",
     "default_icon": "assets/icon.svg",
     "type": "menu"
+  },
+  "options_ui": {
+    "page": "calendar/settings.html",
+    "open_in_tab": true
   },
   "commands": {
     "open-commands": {

@@ -1,6 +1,6 @@
 // Was der Bereich Planen gerade zeigt, und wohin Blättern, Scrollen und Ansichtswechsel führen.
-import type { View } from '../settings/settings'
-import { addMonths, startOfMonth } from '../time/days'
+import type { TodayPlace, View } from '../settings/settings'
+import { addMonths, startOfDay, startOfMonth } from '../time/days'
 import { addDays, startOfWeek } from '../time/week'
 import { monthWeeks } from './bars'
 
@@ -17,6 +17,18 @@ export function positionAt(view: View, dayMs: number): PlanPosition {
   if (view !== 'month') return { view, firstDayMs: startOfWeek(dayMs), weekCount: 1 }
   const weeks = monthWeeks(dayMs)
   return { view, firstDayMs: weeks[0] ?? startOfWeek(dayMs), weekCount: weeks.length }
+}
+
+export type TodayPlaces = Readonly<Record<Exclude<View, 'month'>, TodayPlace>>
+
+const IN_WEEK: TodayPlaces = { week: 'monday', dayColumns: 'monday' }
+const DAYS_BEFORE = { center: 3, left: 0 } as const
+
+/** Die Ansicht beim Öffnen und nach «Heute», in der Lage aus den Einstellungen */
+export function todayPosition(view: View, nowMs: number, places: TodayPlaces): PlanPosition {
+  const place = view === 'month' ? 'monday' : places[view]
+  if (place === 'monday') return positionAt(view, nowMs)
+  return { view, firstDayMs: addDays(startOfDay(nowMs), -DAYS_BEFORE[place]), weekCount: 1 }
 }
 
 export const rangeOf = ({ firstDayMs, weekCount }: PlanPosition) => ({
@@ -54,11 +66,22 @@ export function miniStepped(position: PlanPosition, direction: number): PlanPosi
   return { ...position, firstDayMs: monday < target ? addDays(monday, 7) : monday }
 }
 
-export function switched(position: PlanPosition, view: View, nowMs: number): PlanPosition {
+export function switched(
+  position: PlanPosition,
+  view: View,
+  nowMs: number,
+  places: TodayPlaces = IN_WEEK,
+): PlanPosition {
   if (view === position.view) return position
-  if (view !== 'month' && position.view !== 'month') return { ...position, view }
+  if (view !== 'month' && position.view !== 'month') {
+    // Wer nicht geblättert hat, sieht auch in der anderen Ansicht deren eigene Lage von heute
+    const isAtToday = position.firstDayMs === todayPosition(position.view, nowMs, places).firstDayMs
+    return isAtToday ? todayPosition(view, nowMs, places) : { ...position, view }
+  }
   if (position.view !== 'month') return positionAt(view, addDays(position.firstDayMs, 3))
   // Vom Monat in die Woche von heute, wenn heute zu sehen ist; sonst in die erste des Monats
   const { startMs, endMs } = rangeOf(position)
-  return positionAt(view, nowMs >= startMs && nowMs < endMs ? nowMs : anchorMonth(position))
+  return nowMs >= startMs && nowMs < endMs
+    ? todayPosition(view, nowMs, places)
+    : positionAt(view, anchorMonth(position))
 }

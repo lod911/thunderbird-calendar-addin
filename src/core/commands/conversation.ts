@@ -84,6 +84,7 @@ export const siblingCommandList = (siblings: readonly SiblingCommands[]): Comman
         hint: keys ? `${name} · ${keys}` : name,
         run: { kind: 'sibling', addonId, id },
         keywords: [name, ...(keywords ?? [])],
+        addon: name,
         ...(hint && { title: hint }),
       }),
     )

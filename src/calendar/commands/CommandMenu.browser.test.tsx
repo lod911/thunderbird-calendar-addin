@@ -15,6 +15,8 @@ const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
 const calls = (name: string) => app.source.callsOf(name)
 const toast = () => app.text('.toast .msg')
 const options = () => app.$$('.pal [role="option"]').map((line) => line.firstChild?.textContent)
+/** Die Überschriften der Gruppen, wie sie ohne Suchwort stehen */
+const groups = () => app.$$('.pal .list .grp').map((line) => line.textContent)
 const chosen = () => app.$('.pal [role="option"][aria-selected="true"]')?.firstChild?.textContent
 const query = () => element<HTMLInputElement>('.pal input')
 
@@ -167,8 +169,8 @@ describe('Worauf das Befehlsmenü wirkt (V167)', () => {
     await shortcut()
 
     expect(app.text('.pal .cx')).toBe('Aufgabe: Belege')
-    expect(options()).toEqual(
-      alphabetical([
+    expect(options()).toEqual([
+      ...alphabetical([
         'Erledigt',
         'Verschieben: nächster Tag, 08:00',
         'Verschieben: in 3 Tagen, 08:00',
@@ -178,9 +180,9 @@ describe('Worauf das Befehlsmenü wirkt (V167)', () => {
         'In Termin umwandeln',
         'In Kalender «Privat» verschieben',
         'Löschen',
-        ...GENERAL,
       ]),
-    )
+      ...alphabetical(GENERAL),
+    ])
     const hintOf = (label: string) =>
       app
         .$$('.pal [role="option"]')
@@ -386,6 +388,85 @@ describe('Befehle ausführen (V168)', () => {
   })
 })
 
+describe('Ohne Suchwort: Gruppen, «Zuletzt verwendet» zuoberst', () => {
+  const siblingCommands = {
+    'search-addin@lod911': { name: 'Linus-Suche', commands: [{ id: 'search', title: 'Suche …' }] },
+  }
+  /** Die Zeilen des Menüs in ihrer Reihenfolge: Überschriften in eckigen Klammern */
+  const lines = () =>
+    app
+      .$$('.pal .list > *')
+      .map((line) =>
+        line.getAttribute('role') === 'option'
+          ? line.firstChild?.textContent
+          : `[${line.textContent}]`,
+      )
+
+  it('zeigt die Befehle zum gewählten Eintrag als eigene Gruppe vor dem eigenen Add-in', async () => {
+    app = await withItems({ siblingCommands })
+    await choose('belege')
+    await shortcut()
+
+    expect(groups()).toEqual(['Zur Aufgabe', 'Linus-Kalender', 'Linus-Suche'])
+    expect(lines().slice(0, 2)).toEqual(['[Zur Aufgabe]', 'Bearbeiten …'])
+    expect(chosen()).toBe('Bearbeiten …')
+  })
+
+  it('merkt sich, was ausgeführt wurde, und zeigt es beim nächsten Öffnen zuoberst', async () => {
+    app = await renderApp({ siblingCommands })
+    await shortcut()
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Suche'])
+
+    await run('Gehe zu: Heute')
+    await shortcut()
+    await run('Suche …')
+    await shortcut()
+
+    expect(app.recentCommands).toEqual(['sibling-search-search', 'goto-today'])
+    expect(lines().slice(0, 4)).toEqual([
+      '[Zuletzt verwendet]',
+      'Suche …',
+      'Gehe zu: Heute',
+      '[Linus-Kalender]',
+    ])
+    expect(options().filter((label) => label === 'Gehe zu: Heute')).toHaveLength(1)
+    expect(groups()).toEqual(['Zuletzt verwendet', 'Linus-Kalender'])
+  })
+
+  it('zeigt, was in einer früheren Sitzung zuletzt verwendet wurde', async () => {
+    app = await renderApp({ recentCommands: ['settings', 'gibt-es-nicht'] })
+    await shortcut()
+
+    expect(lines().slice(0, 3)).toEqual([
+      '[Zuletzt verwendet]',
+      'Einstellungen …',
+      '[Linus-Kalender]',
+    ])
+  })
+
+  it('wandert mit den Pfeiltasten über die Gruppen hinweg; Überschriften sind nicht wählbar', async () => {
+    app = await renderApp({ recentCommands: ['settings'] })
+    await shortcut()
+
+    expect(chosen()).toBe('Einstellungen …')
+    await key('ArrowDown')
+    expect(chosen()).toBe(alphabetical(GENERAL.filter((label) => label !== 'Einstellungen …'))[0])
+    await key('ArrowUp')
+    await key('ArrowUp')
+    expect(chosen()).toBe(options().at(-1))
+  })
+
+  it('zeigt mit Suchwort keine Gruppen: der beste Treffer zuerst', async () => {
+    app = await renderApp({ siblingCommands, recentCommands: ['settings'] })
+    await shortcut()
+
+    await search('heute')
+
+    expect(groups()).toEqual([])
+    expect(options()).toEqual(['Gehe zu: Heute'])
+  })
+})
+
 describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
   const SEARCH = 'search-addin@lod911'
   const MAIL = 'mail-addin@lod911'
@@ -408,11 +489,12 @@ describe('Befehle der anderen Linus-Add-ins (K12.14)', () => {
   const line = (label: string) =>
     app.$$('.pal [role="option"]').find((option) => option.firstChild?.textContent === label)
 
-  it('stehen mit den eigenen in einer Liste, alphabetisch, mit dem Namen ihres Add-ins und den Tasten', async () => {
+  it('stehen nach den eigenen, je Add-in eine Gruppe, mit dem Namen ihres Add-ins und den Tasten', async () => {
     app = await renderApp({ siblingCommands })
     await shortcut()
 
-    expect(options()).toEqual(alphabetical([...GENERAL, 'Neue Mail im Linus-Editor', 'Suche …']))
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Editor', 'Linus-Suche'])
+    expect(options()).toEqual([...alphabetical(GENERAL), 'Neue Mail im Linus-Editor', 'Suche …'])
     expect(line('Suche …')?.querySelector('span')?.textContent).toBe('Linus-Suche · Ctrl+K')
     expect(line('Neue Mail im Linus-Editor')?.querySelector('span')?.textContent).toBe(
       'Linus-Editor',

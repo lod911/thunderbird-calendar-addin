@@ -56,7 +56,7 @@ beforeAll(async () => {
     privateId,
     ics(icsEvent({ uid: 'zahnarzt', title: 'Zahnarzt', startMs: day(1, 16), endMs: day(1, 17) })),
   )
-  await client.openCalendarTab()
+  await client.openCalendarWeek()
 })
 afterAll(async () => {
   await thunderbird?.stop()

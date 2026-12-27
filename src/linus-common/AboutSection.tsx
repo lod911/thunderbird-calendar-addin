@@ -69,7 +69,7 @@ export const GERMAN_ABOUT_TEXTS: AboutTexts = {
 
 const fill = (text: string, value: string): string => text.replace('$1', value)
 
-const TABS = ['changelog', 'libraries', 'about'] as const
+const TABS = ['about', 'changelog', 'libraries'] as const
 type Tab = (typeof TABS)[number]
 
 interface AboutSectionProps {
@@ -82,7 +82,7 @@ interface AboutSectionProps {
 
 export function AboutSection({ load, texts, openLink }: AboutSectionProps) {
   const [about, setAbout] = useState<LinusAbout | 'loading' | null>('loading')
-  const [tab, setTab] = useState<Tab>('changelog')
+  const [tab, setTab] = useState<Tab>('about')
   useEffect(() => {
     let isCurrent = true
     load().then(

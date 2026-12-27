@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAddonVersion, openLink } from './runtime'
+import { closeTab, getAddonVersion, openLink } from './runtime'
 
 let opened: string[]
+let removed: number[]
+let currentTab: { id?: number } | undefined
 
 beforeEach(() => {
   opened = []
+  removed = []
+  currentTab = { id: 7 }
   vi.stubGlobal('messenger', {
     runtime: { getManifest: () => ({ version: '1.2.3' }) },
+    tabs: {
+      getCurrent: async () => currentTab,
+      remove: async (id: number) => void removed.push(id),
+    },
     windows: { openDefaultBrowser: async (url: string) => void opened.push(url) },
   })
 })
@@ -28,5 +36,16 @@ describe('Laufzeit', () => {
     await openLink('http://example.org/')
     await openLink('kein Link')
     expect(opened).toEqual([])
+  })
+
+  it('schliesst den Tab, in dem die Seite steht', async () => {
+    await closeTab()
+    expect(removed).toEqual([7])
+  })
+
+  it('schliesst nichts, wenn die Seite in keinem Tab steht', async () => {
+    currentTab = undefined
+    await closeTab()
+    expect(removed).toEqual([])
   })
 })

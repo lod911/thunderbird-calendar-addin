@@ -46,6 +46,11 @@ describe('Datum und Zeit in der Oberfläche', () => {
     expect(formatWeekTitle(at(2026, 12, 28))).toBe('28. Dezember – 3. Januar 2027 · KW 53')
   })
 
+  it('nennt beide Kalenderwochen, wenn die sieben Tage nicht am Montag beginnen', () => {
+    expect(formatWeekTitle(at(2027, 1, 9))).toBe('9. – 15. Januar 2027 · KW 1/2')
+    expect(formatWeekTitleShort(at(2027, 1, 9))).toBe('9.–15.1.2027 · KW 1/2')
+  })
+
   it('betitelt den Monat', () => {
     expect(formatMonthTitle(at(2027, 3, 15))).toBe('März 2027')
   })

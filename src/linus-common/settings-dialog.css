@@ -24,6 +24,12 @@
   background: rgba(0, 0, 0, 0.28);
 }
 
+/* Als einziger Inhalt eines Tabs: Dahinter liegt nichts, das abzudunkeln wäre */
+.lsd.page {
+  padding-top: 6vh;
+  background: var(--lsd-surface);
+}
+
 /* Was das Add-in für Knöpfe, Zeilen, Beschriftungen und Absätze regelt, gilt im Dialog nicht:
    Sonst sähe er in jedem Add-in anders aus. Ausgenommen sind die eigenen Abschnitte des Add-ins
    (.lsx) und Zeichnungen. Alles Folgende wiegt schwerer als diese Regel. */

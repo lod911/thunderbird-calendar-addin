@@ -267,7 +267,7 @@ describe('Befehlsmenü im Tab «Linus-Aufgaben» (K12.9)', () => {
     await client.pressCommandsShortcut('page')
 
     await client.waitForElements('.pal [role="option"]')
-    expect(await options()).toEqual(TABLE)
+    expect(alphabetical(await options())).toEqual(TABLE)
     expect(await client.texts('.pal .cx')).toEqual(['Nichts gewählt'])
     expect(await client.isMailWindowOpen()).toBe(false)
     await client.screenshot('aufgaben-befehle.png')
@@ -278,7 +278,7 @@ describe('Befehlsmenü im Tab «Linus-Aufgaben» (K12.9)', () => {
     await client.pressCommandsShortcut('window')
 
     await client.waitForElements('.pal [role="option"]')
-    expect(await options()).toEqual(TABLE)
+    expect(alphabetical(await options())).toEqual(TABLE)
     expect(await client.isMailWindowOpen()).toBe(false)
     await closeMenu()
   })

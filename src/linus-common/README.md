@@ -16,10 +16,10 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 |---|---|
 | `addons.ts` | Die Liste der Linus-Add-ins: Kennung, Name, Reihenfolge. Nur sie fragen einander, nur ihnen wird geantwortet. |
 | `settings.ts` | Das Einstellungs-Gespräch: Abschnitte mit Feldern (`select`, `check`, `color`) und die Prüfung dessen, was ein anderes Add-in sagt. |
-| `commands.ts` | Das Befehls-Gespräch, die Prüfung der Antworten und `byTitle`: die alphabetische Reihenfolge des Befehlsmenüs. |
+| `commands.ts` | Das Befehls-Gespräch, die Prüfung der Antworten und `menuGroups`: die Reihenfolge des Befehlsmenüs ohne Suchwort, samt «Zuletzt verwendet» (`withRecentCommand`, `parseRecentCommands`). |
 | `SettingsDialog.tsx`, `settings-dialog.css` | Der Dialog «Einstellungen»: Seitenleiste links mit Suchfeld, je Add-in eine einklappbare Gruppe, rechts der Abschnitt. |
 | `about.ts` | Das Über-Gespräch: was ein Add-in von sich sagt (Change-Log, Pakete, Vermerk, Lizenz), `buildAbout` zum Zusammentragen und die Prüfung dessen, was ein anderes Add-in sagt. |
-| `AboutSection.tsx` | Der Eintrag «Über» im Dialog, mit den Laschen «Change-Log», «3rd-Party Libraries» und «Über». |
+| `AboutSection.tsx` | Der Eintrag «Über» im Dialog, mit den Laschen «Über», «Change-Log» und «3rd-Party Libraries». |
 | `fuzzy.ts`, `highlight.ts` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
 
 ## Die Gespräche
@@ -38,7 +38,9 @@ aus `addons.ts`.
 Ein Add-in ohne Einstellungen antwortet auf `settings` mit `sections: []`. Es bekommt trotzdem
 eine Gruppe im Dialog, mit dem Eintrag «Über».
 
-Ein Feld hat `key`, `label`, wahlweise `hint` und `disabled`, dazu `kind`:
+Ein Feld hat `key`, `label`, wahlweise `hint`, `tip` und `disabled`, dazu `kind`. `hint` steht als
+Zeile unter dem Feld; `tip` erscheint erst, wenn die Maus über der Zeile steht, und eignet sich für
+Einzelheiten zu jeder Wahl (Zeilenumbrüche bleiben erhalten). Die Suche findet beide.
 
 - `select` mit `value` und `options: [{ value, label }]`; jeder Wert reist als Text
 - `check` mit `value` wahr oder falsch
@@ -71,7 +73,7 @@ Dialog als `extras` mit; die anderen Add-ins sehen sie nicht.
 ## «Über»
 
 Jede Gruppe im Dialog endet mit einem einzigen Eintrag «Über». Darin stehen als Laschen
-«Change-Log», «3rd-Party Libraries» und «Über». Der Dialog zeichnet sie selbst; das Add-in liefert
+«Über» (zuerst offen), «Change-Log» und «3rd-Party Libraries». Der Dialog zeichnet sie selbst; das Add-in liefert
 nur die Angaben.
 
 Jedes Add-in trägt sie an einer Stelle zusammen (Tabelle oben), mit `buildAbout`: Name, Version,
@@ -91,8 +93,20 @@ Hinweis statt der Angaben.
 
 Jedes Add-in führt die Befehle, die ohne das fragende Fenster gehen, an einer Stelle (Tabelle
 oben). Was dort steht, erscheint in jedem
-Befehlsmenü. Das Menü ordnet mit `byTitle`: eine Liste, alphabetisch nach dem Titel, die Befehle
-aller Add-ins gemischt; beim Tippen steht der beste Treffer zuoberst.
+Befehlsmenü.
+
+Ohne Suchwort ordnet das Menü mit `menuGroups`, in jedem Add-in gleich:
+
+1. «Zuletzt verwendet»: höchstens fünf Befehle aller Add-ins, der jüngste zuerst.
+2. Die Befehle zum gewählten Eintrag (zur Mail, zum Termin, zur Tabelle), falls es einen gibt.
+3. Das Add-in, das das Menü zeigt.
+4. Die anderen Add-ins nach ihrem Namen.
+
+In jeder Gruppe steht alphabetisch nach dem Titel; jeder Befehl steht einmal, leere Gruppen
+fehlen. Jede Gruppe hat eine Überschrift, die sich nicht wählen lässt. Was zuletzt verwendet wurde,
+merkt sich jedes Add-in selbst (`withRecentCommand`, gelesen mit `parseRecentCommands`), unter
+einer Kennung, die den Befehl und sein Add-in nennt. Beim Tippen gibt es keine Gruppen: Der beste
+Treffer steht zuoberst.
 
 ## Den Dialog einbauen
 
@@ -107,6 +121,11 @@ import '…/linus-common/settings-dialog.css'
   onClose={close}
 />
 ```
+
+Mit `asPage` ist der Dialog der einzige Inhalt eines Tabs: So öffnet ihn der Schraubenschlüssel
+in Thunderbirds Add-on-Verwaltung (`options_ui` mit `open_in_tab`). Der Hintergrund ist dann nicht
+abgedunkelt, ein Klick daneben schliesst nichts, und `onClose` schliesst den Tab. Die eigene
+Gruppe steht wie immer zuoberst.
 
 Die Farben gibt das Add-in über Variablen vor, am besten auf `.lsd`: `--linus-text`,
 `--linus-muted`, `--linus-surface`, `--linus-hover`, `--linus-line`, `--linus-line-soft`,

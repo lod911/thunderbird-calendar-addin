@@ -33,14 +33,14 @@ Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein
 
 ## Einstellungen aller Linus-Add-ins an einem Ort
 
-Der Dialog «Einstellungen» zeigt links in der Seitenleiste unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Ein Klick auf den Namen eines Add-ins klappt seine Abschnitte ein und aus. Die Suche im Dialog findet auch deren Einstellungen. Jede Gruppe endet mit dem Eintrag «Über»: Darin stehen als Laschen «Change-Log», «3rd-Party Libraries» und «Über» des jeweiligen Add-ins. Linus-Mail-Viewer hat keine Einstellungen; seine Gruppe zeigt nur «Über». Derselbe Dialog steht in Linus-Mail und Linus-Suche. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.
+Der Dialog «Einstellungen» zeigt links in der Seitenleiste unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Ein Klick auf den Namen eines Add-ins klappt seine Abschnitte ein und aus. Die Suche im Dialog findet auch deren Einstellungen. Jede Gruppe endet mit dem Eintrag «Über»: Darin stehen als Laschen «Über», «Change-Log» und «3rd-Party Libraries» des jeweiligen Add-ins. Linus-Mail-Viewer hat keine Einstellungen; seine Gruppe zeigt nur «Über». Derselbe Dialog steht in Linus-Mail und Linus-Suche. Der Schraubenschlüssel in Thunderbirds Add-on-Verwaltung öffnet denselben Dialog in einem eigenen Tab, bei jedem der vier Add-ins mit dessen Gruppe zuoberst. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.
 
 - **Gespeichert** wird immer beim Add-in, dem die Einstellung gehört. Eine Änderung aus einem anderen Add-in gilt in offenen Tabs von Linus-Kalender sofort.
 - **Nur die Linus-Add-ins** reden miteinander: Linus-Kalender fragt und antwortet nur den Kennungen `mail-addin@lod911`, `mail-viewer-addin@lod911` und `search-addin@lod911`. Ein Add-in, das fehlt, abgeschaltet ist oder die Frage noch nicht kennt, fehlt einfach im Dialog.
 
 ## Befehle aller Linus-Add-ins in einem Menü
 
-Das Befehlsmenü (Ctrl+Shift+P) zeigt die eigenen Befehle und die der anderen Linus-Add-ins in einer Liste nach dem Alphabet, mit dem Namen des Add-ins rechts in der Zeile. Beim Tippen steht der beste Treffer zuoberst. Die Suche im Menü findet sie über Titel, Suchwörter und den Namen des Add-ins. Ausgeführt wird ein Befehl immer von dem Add-in, dem er gehört.
+Das Befehlsmenü (Ctrl+Shift+P) zeigt die eigenen Befehle und die der anderen Linus-Add-ins, mit dem Namen des Add-ins rechts in der Zeile. Ohne Suchwort steht es in Gruppen: zuerst «Zuletzt verwendet» (höchstens fünf, auch Befehle der anderen Linus-Add-ins), dann die Befehle zur Mail oder zum gewählten Eintrag, dann die von Linus-Kalender, dann die anderen Add-ins nach ihrem Namen; in jeder Gruppe nach dem Alphabet. Beim Tippen steht der beste Treffer zuoberst. Die Suche im Menü findet sie über Titel, Suchwörter und den Namen des Add-ins. Ausgeführt wird ein Befehl immer von dem Add-in, dem er gehört.
 
 - **Linus-Kalender bietet an:** Linus-Kalender öffnen, Linus-Aufgaben öffnen, Neuer Termin, Neue Aufgabe, Gehe zu Planen, Zeit finden und Heute, Mit Server synchronisieren, Einstellungen von Linus-Kalender.
 - **Frage und Antwort:** `{ type: 'commands' }` ergibt `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }`, `{ type: 'runCommand', id }` ergibt `{ ok }`. Es gelten dieselben Kennungen wie bei den Einstellungen; wer fehlt, fehlt still.
@@ -74,7 +74,7 @@ Zum Ausprobieren: `npm run build`, dann in Thunderbird unter *Add-ons und Themes
 
 ## Grundsätze
 
-- Alles läuft lokal. Keine Daten verlassen den Rechner, ausser über den Abgleich, den Thunderbird ohnehin macht. Zwei Ausnahmen, beide ohne Angaben über dich: Die Lasche «Change-Log» unter «Über» liest die Liste der Versionen bei GitHub. Und nur wenn du es in den Einstellungen einschaltest, geht, was du im Feld «Ort» tippst, an geo.admin.ch und photon.komoot.io, um Adressen und Orte vorzuschlagen.
+- Linus-Kalender arbeitet lokal. Was trotzdem ins Netz geht, steht vollständig unter [Verbindungen ins Internet](#verbindungen-ins-internet).
 - Schnell nach dem Laden, nichts doppelt oder uneinheitlich in der Oberfläche.
 - Keine Mischlösung: Linus-Kalender ersetzt den alten Tab ganz oder gar nicht.
 
@@ -84,7 +84,7 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 
 | Recht | Wozu |
 |---|---|
-| Voller Zugriff (Experimente) | `calendarData`: Thunderbirds Kalender lesen und schreiben. `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben (siehe oben). `spaceButtons`: die Knöpfe «Linus-Kalender» und «Linus-Aufgaben» in der Bereichsleiste direkt unter «Mail» setzen; beim Abschalten des Add-ins bleibt nichts zurück. Dafür gibt es keine andere Schnittstelle. |
+| Voller Zugriff (Experimente) | `calendarData`: Thunderbirds Kalender lesen und schreiben. `oldCalendar`: Thunderbirds eigenen Kalender ersetzen und zurückgeben (siehe oben). `mailTools`: die gewählte Mail aus dem Befehlsmenü löschen oder als Spam einstufen und die Menüs der Linus-Add-ins im Rechtsklick-Menü einer Mail nach oben setzen. `spaceButtons`: die Knöpfe «Linus-Kalender» und «Linus-Aufgaben» in der Bereichsleiste direkt unter «Mail» setzen; beim Abschalten des Add-ins bleibt nichts zurück. Dafür gibt es keine andere Schnittstelle. |
 | `storage` | Einstellungen und den Stand vom letzten Mal im Profil ablegen. |
 | `messagesRead` | Aus einer Mail eine Aufgabe oder einen Termin machen: Betreff, Absender, Datum und Text lesen, die Mail später wieder öffnen. |
 | `scripting` | Die Einladungskarte in der gezeigten Mail: Thunderbird lädt dafür ein Skript des Add-ins in die Anzeige der Mail. Die Karte liest den Mailtext nicht und schickt nichts von selbst. |
@@ -92,9 +92,24 @@ Thunderbird zeigt bei der Installation, was das Add-in darf. Jedes Recht hat ein
 | `menus` | Das Menü am Knopf «Termin / Aufgabe» bei der Mail und die Schnellaktionen im Rechtsklick-Menü einer Mail. |
 | `compose` | «Antworten» und «Weiterleiten» bei der Original-Mail eines Eintrags und «Aufgabe zuweisen»: Thunderbirds Fenster zum Verfassen öffnen. Gesendet wird nur, was du dort selbst abschickst. Ist eine Mail abgeschickt, die eine Aufgabe zuweist, merkt sich die Aufgabe «wartet auf …». |
 
+## Verbindungen ins Internet
+
+Keine Statistik, keine Werbung, kein eigener Server. Das sind alle Verbindungen, die Linus-Kalender auslöst:
+
+| Ziel | Wann | Was hinausgeht |
+|---|---|---|
+| Deine Kalenderserver | Wenn du einen Termin oder eine Aufgabe in einem Netzkalender änderst oder «Mit Server synchronisieren» wählst. Den Abgleich erledigt Thunderbird. | Die geänderten Einträge |
+| Dein Mailserver | Wenn du eine Einladung beantwortest, Gäste einlädst oder eine Mail abschickst, die Linus-Kalender vorbereitet hat. Den Versand erledigt Thunderbird mit deinem Konto. | Die Mail, bei Einladungen mit dem Termin |
+| `api3.geo.admin.ch` (swisstopo) und `photon.komoot.io` (OpenStreetMap) | Nur wenn du in den Einstellungen die Ortssuche im Netz einschaltest; ab Werk ist sie aus. Dann beim Tippen im Feld «Ort», ab drei Zeichen. | Der Text im Feld «Ort», ohne Cookies |
+| `github.com` (Updates) | Thunderbird sucht regelmässig nach einer neuen Version und lädt sie herunter. Abschalten: *Add-ons und Themes* → Linus-Kalender → *Automatische Updates* → *Aus*. | Nur der Abruf von `updates.json` und der `.xpi` |
+| `api.github.com` (Change-Log) | Wenn du oder ein anderes Linus-Add-in in den Einstellungen «Über» von Linus-Kalender öffnet. | Nur der Abruf der Liste der Versionen, ohne Cookies |
+| Eine Webadresse, die du anklickst | Bei jedem Klick auf einen Link, etwa in einer Notiz, öffnet sie sich in deinem Browser. | Was dein Browser sendet |
+
+GitHub, swisstopo und Photon sehen bei jedem Abruf wie jede Website deine IP-Adresse und die Kennung von Thunderbird. Titel, Gäste und Notizen deiner Einträge gehen nicht dorthin.
+
 ## Tastenkürzel
 
-`Ctrl+Shift+P` öffnet das Befehlsmenü: im Kalender-Tab für den gewählten Eintrag, im Mail-Tab für die gezeigte Mail. Im Tab «Linus-Aufgaben» gibt es das Befehlsmenü noch nicht. Ändern lässt es sich in Thunderbird unter *Add-ons und Themes* → ⚙ → *Tastenkombinationen für Erweiterungen verwalten*. Im Fenster zum Verfassen bleibt `Ctrl+Shift+P` Thunderbirds Rechtschreibprüfung.
+`Ctrl+Shift+P` öffnet das Befehlsmenü: im Kalender-Tab für den gewählten Eintrag, im Mail-Tab für die gezeigte Mail, im Tab «Linus-Aufgaben» mit den Befehlen der Tabelle. Ändern lässt es sich in Thunderbird unter *Add-ons und Themes* → ⚙ → *Tastenkombinationen für Erweiterungen verwalten*. Im Fenster zum Verfassen bleibt `Ctrl+Shift+P` Thunderbirds Rechtschreibprüfung.
 
 ## Lizenz
 

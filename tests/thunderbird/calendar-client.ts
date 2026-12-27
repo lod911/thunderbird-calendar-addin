@@ -226,6 +226,22 @@ export class CalendarClient {
   }
 
   /**
+   * Öffnet den Kalender-Tab mit der Woche von Montag bis Sonntag statt der fliessenden, damit eine
+   * Prüfung mit Einträgen der laufenden Woche an jedem Wochentag dasselbe sieht.
+   */
+  async openCalendarWeek(): Promise<void> {
+    await this.openCalendarTab()
+    await this.page(`
+      const { storage } = content.wrappedJSObject.messenger;
+      const { settings } = await storage.local.get('settings');
+      const week = { weekShows: 'monday', dayColumnsShows: 'monday' };
+      await storage.local.set({ settings: { ...(settings ?? {}), ...week } });
+    `)
+    await this.closeCalendarTab()
+    await this.openCalendarTab()
+  }
+
+  /**
    * Liest den einmaligen Hinweis «Linus-Kalender ersetzt jetzt Thunderbirds Kalender» wie der
    * User mit «Verstanden» weg, sobald feststeht, ob die Übernahme gilt.
    */

@@ -17,6 +17,13 @@ export type View = (typeof VIEWS)[number]
 export const OLD_TASKS_TARGETS = ['plan', 'tasks'] as const
 export type OldTasksTarget = (typeof OLD_TASKS_TARGETS)[number]
 
+/**
+ * Wo heute in Woche und Tagesspalten steht, beim Öffnen und nach «Heute»: in der Mitte der sieben
+ * Tage, ganz links, oder in der Woche von Montag bis Sonntag
+ */
+export const TODAY_PLACES = ['center', 'left', 'monday'] as const
+export type TodayPlace = (typeof TODAY_PLACES)[number]
+
 export const MIN_MINI_MONTHS = 1
 export const MAX_MINI_MONTHS = 4
 
@@ -58,6 +65,10 @@ export interface Settings {
   completedShown: boolean
   /** Aufgaben stehen in Woche, Tagesspalten und Monat; sonst nur in der Aufgabenliste */
   tasksInViews: boolean
+  /** Welche sieben Tage die Woche beim Öffnen und nach «Heute» zeigt */
+  weekShows: TodayPlace
+  /** Dasselbe für die Tagesspalten */
+  dayColumnsShows: TodayPlace
   /** Die Aufgabenliste rechts im Bereich Planen ist aufgeklappt */
   taskListShown: boolean
   sidebarShown: boolean
@@ -126,6 +137,8 @@ export const DEFAULT_SETTINGS: Settings = {
   todayOpacity: 40,
   completedShown: false,
   tasksInViews: true,
+  weekShows: 'center',
+  dayColumnsShows: 'center',
   taskListShown: true,
   sidebarShown: true,
   miniMonths: 2,
@@ -197,6 +210,8 @@ export function parseSettings(value: unknown): Settings {
     completedShown: stored.completedShown === true,
     // Nur ein ausdrückliches «nein» blendet aus
     tasksInViews: stored.tasksInViews !== false,
+    weekShows: oneOf(TODAY_PLACES, stored.weekShows, DEFAULT_SETTINGS.weekShows),
+    dayColumnsShows: oneOf(TODAY_PLACES, stored.dayColumnsShows, DEFAULT_SETTINGS.dayColumnsShows),
     taskListShown: stored.taskListShown !== false,
     sidebarShown:
       typeof stored.sidebarShown === 'boolean'

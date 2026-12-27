@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import pkg from '../package.json'
 import messagesJson from './_locales/de/messages.json'
+import page from './calendar/settings.html?raw'
 import manifestJson from './manifest.json'
 
 const manifest: Record<string, unknown> = manifestJson
@@ -120,6 +121,12 @@ describe('manifest.json', () => {
       "connect-src 'self' https://api3.geo.admin.ch/rest/services/api/SearchServer https://photon.komoot.io/api/ https://api.github.com/repos/lod911/",
     )
     expect(csp.match(/https?:|wss?:|\*/g)).toEqual(['https:', 'https:', 'https:'])
+  })
+
+  it('öffnet über den Schraubenschlüssel der Add-on-Verwaltung einen eigenen Tab mit den Einstellungen', () => {
+    expect(manifest.options_ui).toEqual({ page: 'calendar/settings.html', open_in_tab: true })
+    expect(page).toContain('data-page="settings"')
+    expect(page).toContain('src="./main.tsx"')
   })
 
   it('findet jeden __MSG_…__-Schlüssel in _locales/de', () => {

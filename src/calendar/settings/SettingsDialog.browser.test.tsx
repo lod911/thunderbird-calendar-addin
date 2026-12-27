@@ -37,11 +37,10 @@ async function choose(key: string, label: string): Promise<void> {
   await app.settled()
 }
 
-/** «Über» der eigenen Gruppe, darin einer der drei Tabs; ohne Angabe der erste, «Change-Log» */
-async function openAbout(inner?: string): Promise<void> {
+/** «Über» der eigenen Gruppe, darin einer der drei Tabs; ohne Angabe «Change-Log» */
+async function openAbout(inner = 'Change-Log'): Promise<void> {
   await openTab('Über')
   await expect.poll(() => app.$$(`${DIALOG} .abt [role="tab"]`).length).toBe(3)
-  if (!inner) return
   const tab = app.$$(`${DIALOG} .abt [role="tab"]`).find((each) => each.textContent === inner)
   if (!tab) throw new Error(`Tab «${inner}» fehlt`)
   tab.click()
@@ -264,10 +263,12 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     expect(app.$(`${DIALOG} [data-row="showOld"]`)).not.toBeNull()
   })
 
-  it('«Ansichten»: Farbe für heute, Erledigte, Aufgaben', async () => {
+  it('«Ansichten»: Lage von heute, Farbe für heute, Erledigte, Aufgaben', async () => {
     await opened()
     await openTab('Ansichten')
     expect(rows()).toEqual([
+      'Woche zeigt',
+      'Tagesspalten zeigen',
       'Heutiger Tag: eigene Farbe',
       'Heutiger Tag: Deckkraft der eigenen Farbe',
       'Erledigte Aufgaben in den Ansichten zeigen',
@@ -1016,7 +1017,10 @@ describe('Einstellungen aller Linus-Add-ins im selben Dialog (K12.3)', () => {
     await app.click(`${DIALOG} #settings-tab-viewer-about`)
     await expect
       .poll(() => app.text(`${DIALOG} .abt [role="tabpanel"] h3`))
-      .toBe('Installiert: Version 0.4.0')
+      .toBe('Linus-Mail-Viewer')
+    expect(app.text(`${DIALOG} .abt [role="tab"][aria-selected="true"]`)).toBe('Über')
+    await app.click(`${DIALOG} #about-tab-changelog`)
+    expect(app.text(`${DIALOG} .abt [role="tabpanel"] h3`)).toBe('Installiert: Version 0.4.0')
     expect(app.text(`${DIALOG} .abt .clog`)).toContain('Neu: Über')
   })
 
@@ -1251,7 +1255,8 @@ describe('Was der eigene Dialog zur Wahl stellt, beschreibt Linus-Kalender auch 
   })
 
   it('bietet je Auswahl dieselben Möglichkeiten in derselben Reihenfolge', async () => {
-    await opened({ calendars: calendars() })
+    // Die Testumgebung gibt sonst für Woche und Tagesspalten «Mo bis So» vor
+    await opened({ calendars: calendars(), settings: DEFAULT_SETTINGS })
     const described = describeSettings(DEFAULT_SETTINGS, {
       t,
       nowMs: NOW,
