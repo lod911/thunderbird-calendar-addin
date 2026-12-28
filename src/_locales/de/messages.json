@@ -142,6 +142,15 @@
   "askLinkedText": {
     "message": "«Alle verknüpften» überträgt alle Angaben dieses Termins auch auf die anderen ($1): Titel, Ort, Beschreibung, Teilnehmende, Erinnerung und Kalender. Was dort abweicht, geht verloren. Datum und Zeit bleiben je Termin."
   },
+  "askLinkedDelete": {
+    "message": "Soll nur «$1» vom $2 gelöscht werden, oder auch die anderen verknüpften Termine?"
+  },
+  "askLinkedOthers": { "message": "Die anderen verknüpften Termine" },
+  "linkedReadFailed": {
+    "message": "Nichts gelöscht: Die verknüpften Termine liessen sich nicht lesen. ($1)"
+  },
+  "linkedStay": { "message": "Diese verknüpften Termine bleiben unverändert:" },
+  "linkedMore": { "message": "und $1 weitere" },
   "linkedAll": { "message": "Alle verknüpften ($1)" },
   "linkedThis": { "message": "Nur dieser" },
   "linkedTabsLabel": { "message": "Bereiche des Termins" },

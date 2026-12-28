@@ -14,6 +14,13 @@ export interface ToastState {
   isError: boolean
   undo?: (() => void) | undefined
   more?: ToastAction | undefined
+  list?: ToastList | undefined
+}
+
+/** Was unter der Meldung steht, eine Zeile je Eintrag */
+export interface ToastList {
+  title: string
+  lines: string[]
 }
 
 interface Props {
@@ -26,7 +33,19 @@ interface Props {
 export function ToastView({ toast, onUndo, onMore, onClose }: Props) {
   return (
     <div class={`toast${toast.isError ? ' bad' : ''}`} role={toast.isError ? 'alert' : 'status'}>
-      <span class="msg">{toast.message}</span>
+      <div>
+        <span class="msg">{toast.message}</span>
+        {toast.list && (
+          <div class="tl">
+            {toast.list.title}
+            <ul>
+              {toast.list.lines.map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
       {toast.undo && (
         <button type="button" data-act="undo" onClick={onUndo}>
           {t('toastUndo')}

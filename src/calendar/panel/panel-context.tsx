@@ -30,7 +30,6 @@ export interface PanelMail {
 /** Die Vorschläge aus «Zeit finden», die mit den Angaben im Feld gebucht werden */
 export interface Booking {
   slots: Slot[]
-  onBooked(linkId: string, slots: Slot[]): void
 }
 
 export interface PanelState {

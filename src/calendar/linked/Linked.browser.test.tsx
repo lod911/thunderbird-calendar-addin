@@ -2,7 +2,7 @@
 // Speichern für alle (K15.8).
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
-import { press, release } from '../../../tests/support/pointer'
+import { moveTo, press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import type { Item } from '../../core/calendar/types'
 
@@ -180,6 +180,78 @@ describe('Aus «Zeit finden» buchen (K15.6)', () => {
     await undo()
 
     expect(app.text('.panel [data-act="save"]')).toBe('2 Termine provisorisch buchen')
+  })
+
+  describe('gebucht ist, was im Kalender steht (K16.1)', () => {
+    /** Ein Termin von 08:00 bis 17:00, wie ihn ein ganzer Tag als Vorschlag deckt */
+    const standing = (fields: Partial<Item> = {}) =>
+      item({ id: 'da', title: 'Kurs', startMs: at(13, 8), endMs: at(13, 17), ...fields })
+
+    it('auch ein Termin, der nicht aus dem Vorschlag entstand', async () => {
+      app = await find({ items: [standing()] })
+      await propose('2027-01-13', '2027-01-14')
+
+      expect(texts('.zs ol .ok')).toEqual(['gebucht'])
+      expect(app.$('.zs ol .bad')).toBeNull()
+      expect(app.$('.zg .slot.bad')).toBeNull()
+      expect(app.text('.zs [data-act="book"]')).toBe('Als Termin buchen …')
+
+      await app.click('.zs .booked button')
+      expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Kurs')
+    })
+
+    it('bleibt gebucht, wenn die Verknüpfung gelöst ist', async () => {
+      await booked()
+      for (const { calendarId, id, recurrenceId } of [...app.source.items]) {
+        await app.store.modify(app.store.find({ calendarId, id, recurrenceId }) as Item, {
+          linkId: null,
+        })
+      }
+      await app.settled()
+
+      expect(texts('.zs ol .ok')).toEqual(['gebucht', 'gebucht'])
+      expect(app.$('.zs ol .bad')).toBeNull()
+    })
+
+    it('ist wieder frei, sobald der Termin verschoben ist', async () => {
+      app = await find({ items: [standing()] })
+      await propose('2027-01-13')
+      expect(texts('.zs ol .ok')).toEqual(['gebucht'])
+      await app.store.modify(standing(), { startMs: at(15, 8), endMs: at(15, 17) })
+      await app.settled()
+
+      expect(app.$('.zs ol .ok')).toBeNull()
+      expect(app.text('.zs [data-act="book"]')).toBe('Als Termin buchen …')
+    })
+
+    it('nennt weiter rot, was sich sonst noch überschneidet', async () => {
+      const other = item({ id: 'x', title: 'Zahnarzt', startMs: at(13, 9), endMs: at(13, 10) })
+      app = await find({ items: [standing(), other] })
+      await propose('2027-01-13')
+
+      expect(texts('.zs ol .ok')).toEqual(['gebucht'])
+      expect(texts('.zs ol .bad')).toEqual(['überschneidet sich mit Zahnarzt'])
+    })
+
+    it('gilt auch für Vorschläge ausserhalb der gezeigten Woche', async () => {
+      const other = item({ id: 'x', title: 'Zahnarzt', startMs: at(14, 9), endMs: at(14, 10) })
+      app = await find({ items: [standing(), other] })
+      await propose('2027-01-13', '2027-01-14')
+      for (const _ of [1, 2, 3]) await app.click('.tb [aria-label="Nächste Woche"]')
+
+      expect(texts('.zs ol .ok')).toEqual(['gebucht'])
+      expect(texts('.zs ol .bad')).toEqual(['überschneidet sich mit Zahnarzt'])
+    })
+
+    it('warnt vor dem Klick weiterhin rot vor dem, was dort steht', async () => {
+      app = await find({ items: [standing({ endMs: at(13, 9) })] })
+      const column = el('.zg .fc[data-date="2027-01-13"]')
+      const { left, top } = column.getBoundingClientRect()
+      moveTo({ x: left + 20, y: top + 5 })
+      await app.settled()
+
+      expect(app.text('.zg .pv.bad')).toBe('08:00–09:00 · besetzt: Kurs')
+    })
   })
 })
 

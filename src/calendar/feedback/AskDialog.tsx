@@ -1,6 +1,8 @@
 // Frage vor dem Speichern: Umfang bei Serien, Mitteilung an Eingeladene. Immer nur ein Dialog.
 import { useEffect, useRef } from 'preact/hooks'
 import type { SeriesScope } from '../../core/calendar/types'
+import { describeWhen } from '../../core/format/format'
+import { itemKey } from '../../core/view-cache/view-cache'
 import type { Answer, Question } from '../../core/write/question'
 import { t } from '../app-context'
 import { useDraggable } from './drag-dialog'
@@ -45,10 +47,16 @@ function groupTexts(question: Question, eventCount: number) {
 }
 
 function texts(question: Question) {
-  const { operation, notify, title, guestCount, calendarName, eventCount, linkedCount } = question
+  const { operation, notify, title, guestCount, calendarName, eventCount, linked } = question
   const one = guestCount === 1 ? 'One' : ''
-  if (linkedCount) {
-    return { title: t('askLinkedTitle'), text: t('askLinkedText', linkedCount - 1) }
+  if (linked) {
+    return {
+      title: t('askLinkedTitle'),
+      text:
+        operation === 'delete'
+          ? t('askLinkedDelete', title, describeWhen(linked.own, t))
+          : t('askLinkedText', linked.others.length),
+    }
   }
   if (eventCount || (operation === 'keep' && notify === 'ask')) {
     return groupTexts(question, eventCount ?? 1)
@@ -78,12 +86,13 @@ function texts(question: Question) {
 }
 
 /** Die Knöpfe von links nach rechts; der letzte ist der hervorgehobene und hat den Fokus */
-function choices({ notify, linkedCount }: Question): Choice[] {
+function choices({ notify, linked }: Question): Choice[] {
   const cancel: Choice = { id: 'cancel', label: t('buttonCancel'), answer: null }
-  if (linkedCount) {
+  if (linked) {
+    const count = linked.others.length + 1
     return [
       cancel,
-      { id: 'linked', label: t('linkedAll', linkedCount), answer: { allLinked: true } },
+      { id: 'linked', label: t('linkedAll', count), answer: { allLinked: true } },
       { id: 'this', label: t('linkedThis'), answer: {} },
     ]
   }
@@ -163,12 +172,22 @@ export function AskDialog({ question, onAnswer }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="ask-title"
-        aria-describedby="ask-text"
+        aria-describedby={question.linked ? 'ask-text ask-linked' : 'ask-text'}
         ref={dialog}
         onKeyDown={onKeyDown}
       >
         <h2 id="ask-title">{title}</h2>
         <p id="ask-text">{text}</p>
+        {question.linked && (
+          <div class="lkothers" id="ask-linked">
+            <span class="lb">{t('askLinkedOthers')}</span>
+            <ul class="lktimes">
+              {question.linked.others.map((other) => (
+                <li key={itemKey(other)}>{describeWhen(other, t)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {withScopeChoice && (
           <div class="opts" role="radiogroup" aria-label={t('askSeriesTitle')}>
             {(['this', 'all'] as const).map((value) => (

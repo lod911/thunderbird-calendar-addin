@@ -38,6 +38,7 @@ import { useCommandsShortcut } from './commands/shortcut'
 import { useSiblingCommand } from './commands/sibling-command'
 import { FindArea, type FindState } from './find/FindArea'
 import { Icon } from './icons'
+import { MovedNotice } from './linked/MovedNotice'
 import { useItemCommand } from './menu/item-command'
 import { PanelProvider, usePanel } from './panel/panel-context'
 import { PlanArea } from './plan/PlanArea'
@@ -353,6 +354,7 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
     <AreaContext.Provider value={areas}>
       <AppShell {...shell}>
         <TakeoverNotes />
+        <MovedNotice />
         <main
           class="area"
           data-area={area}

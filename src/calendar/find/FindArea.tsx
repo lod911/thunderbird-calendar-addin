@@ -57,7 +57,6 @@ import { t, useApp, useAreas, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { Icon, type IconName } from '../icons'
 import { BookButton } from '../linked/BookParts'
-import { useLinkedGroups } from '../linked/linked-actions'
 import { ItemPanel } from '../panel/ItemPanel'
 import { usePanel } from '../panel/panel-context'
 import { DayHead } from '../plan/DayHead'
@@ -176,49 +175,48 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     // Mitten im Ziehen bleibt die Woche stehen: Die Spalte unter der Maus gehört zu einem Tag
     if (step !== 0 && !drag.current) move(viewScrolled(state, step))
   }
-  const groups = useLinkedGroups(slots.flatMap(({ linkId }) => linkId ?? []))
-  /** Der Termin zum Vorschlag steht noch dort; solange die Gruppe gelesen wird, gilt er als gebucht */
-  const isBooked = (slot: Slot) =>
-    slot.linkId !== undefined &&
-    (groups.get(slot.linkId)?.some((item) => isBookedAs(slot, item)) ?? true)
-  const openSlots = slots.filter((slot) => !isBooked(slot))
-  const firstBooked = slots
-    .filter(isBooked)
-    .flatMap((slot) => groups.get(slot.linkId ?? '')?.find((item) => isBookedAs(slot, item)) ?? [])
-    .at(0)
+  // Die Liste reicht über den gezeigten Zeitraum hinaus: Auch ihre Tage müssen gelesen sein
+  useEffect(() => {
+    for (const { startMs: day } of slots) store.preload(day, addDays(day, 1)).catch(failed)
+  }, [store, slots])
   /**
-   * Mit wem sich der Vorschlag überschneidet; beim ganzen Tag zählt auch Ganztägiges. Der Termin,
-   * der aus dem Vorschlag entstand, ist keine Überschneidung.
+   * Zu jedem Vorschlag, was jetzt im Kalender steht (E37, E38): der Termin, mit dem er gebucht
+   * ist, und die Titel aller, die sich nur teilweise mit ihm decken.
    */
-  const conflictsOf = (slot: Slot) =>
-    slotConflicts(
-      items.filter((item) => !isBookedAs(slot, item)),
-      slot,
-      window,
-    )
+  const standings = new Map(
+    slots.map((slot) => {
+      const day = startOfDay(slot.startMs)
+      const there = filter(store.itemsIn(day, addDays(day, 1)))
+      const others = there.filter((item) => !isBookedAs(slot, item))
+      return [
+        slot,
+        {
+          booked: there.find((item) => isBookedAs(slot, item)),
+          conflicts: slotConflicts(others, slot, window),
+        },
+      ]
+    }),
+  )
+  const bookedAs = (slot: Slot) => standings.get(slot)?.booked
+  const overlaps = (slot: Slot) => standings.get(slot)?.conflicts ?? []
+  const openSlots = slots.filter((slot) => !bookedAs(slot))
+  const firstBooked = slots.map(bookedAs).find((item) => item !== undefined)
+  /** Was dort steht, wo noch kein Vorschlag ist; beim ganzen Tag zählt auch Ganztägiges */
+  const conflictsOf = (slot: Slot) => slotConflicts(items, slot, window)
   // Das Formular zum Buchen folgt der Liste, auch wenn ein gebuchter Termin verschwindet
   const isBooking = panel.state?.booking != null
+  const openKey = openSlots.map(({ startMs }) => startMs).join()
   useEffect(() => {
     if (isBooking) panel.setBookingSlots(openSlots)
-  }, [slots, groups, isBooking])
-  const book = () =>
-    panel.openBooking({
-      slots: openSlots,
-      onBooked: (linkId, booked) =>
-        onState((current) => ({
-          ...current,
-          slots: current.slots.map((slot) =>
-            booked.some(({ startMs }) => startMs === slot.startMs) ? { ...slot, linkId } : slot,
-          ),
-        })),
-    })
+  }, [slots, openKey, isBooking])
+  const book = () => panel.openBooking({ slots: openSlots })
   /** Der Monat: Ein Klick schlägt den ganzen Tag vor, ein zweiter nimmt ihn wieder weg */
   const pick: DayPick = {
     classOf: (day) => {
       const taken = slots.filter((slot) => isSameDay(slot.startMs, day))
       if (isPast(wholeDaySlot(day, window), nowMs)) return 'past'
       if (taken.length > 0) {
-        return taken.some((slot) => conflictsOf(slot).length > 0) ? 'picked bad' : 'picked'
+        return taken.some((slot) => overlaps(slot).length > 0) ? 'picked bad' : 'picked'
       }
       const weekday = new Date(day).getDay()
       const isFree = conflictsOf(wholeDaySlot(day, window)).length === 0
@@ -511,7 +509,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                           .map((slot) => (
                             <div
                               key={slot.startMs}
-                              class={`slot${conflictsOf(slot).length ? ' bad' : ''}`}
+                              class={`slot${overlaps(slot).length ? ' bad' : ''}`}
                               style={{
                                 top: `${top(minutesOfDay(slot.startMs))}px`,
                                 height: `${Math.max(minutesToPx((slot.endMs - slot.startMs) / 60_000) - 1, MIN_SLOT_PX)}px`,
@@ -586,12 +584,12 @@ export function FindArea({ area, onArea, state, onState }: Props) {
             {slots.length > 0 ? (
               <ol>
                 {slots.map((slot) => {
-                  const conflicts = conflictsOf(slot)
+                  const conflicts = overlaps(slot)
                   return (
                     <li key={slot.startMs}>
                       <span>
                         <span class="what">{slotLabel(slot)}</span>
-                        {isBooked(slot) && <span class="ok">{t('bookMark')}</span>}
+                        {bookedAs(slot) && <span class="ok">{t('bookMark')}</span>}
                         {conflicts.length > 0 && (
                           <span class="bad">{t('findOverlap', conflicts.join(', '))}</span>
                         )}

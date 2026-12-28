@@ -33,17 +33,31 @@ describe('Aus Vorschlägen werden Termine (K15.6)', () => {
     expect(timed).toMatchObject({ ...span, isAllDay: false })
     expect(day).toMatchObject({ startMs: at(14), endMs: at(15), isAllDay: true })
   })
+})
 
-  it('erkennt den Termin, der aus einem Vorschlag entstand, solange er dort steht', () => {
-    const slot = { ...span, linkId: 'g' }
-    expect(isBookedAs(slot, item({ ...span, linkId: 'g' }))).toBe(true)
-    expect(isBookedAs(slot, item({ ...span, linkId: 'andere' }))).toBe(false)
-    expect(isBookedAs(slot, item({ startMs: at(20, 9), endMs: at(20, 10), linkId: 'g' }))).toBe(
-      false,
-    )
-    const day = { startMs: at(14, 8), endMs: at(14, 17), shape: 'date' as const, linkId: 'g' }
-    const allDay = item({ startMs: at(14), endMs: at(15), isAllDay: true, linkId: 'g' })
+describe('Gebucht heisst: genau zu dieser Zeit steht ein Termin (K16.1)', () => {
+  it('gleich ob provisorisch, definitiv, verknüpft oder anders entstanden', () => {
+    expect(isBookedAs(span, item(span))).toBe(true)
+    expect(isBookedAs(span, item({ ...span, isProvisional: true, linkId: 'g' }))).toBe(true)
+  })
+
+  it('nicht, wenn sich die Zeiten nur teilweise decken', () => {
+    expect(isBookedAs(span, item({ ...span, endMs: at(13, 11) }))).toBe(false)
+    expect(isBookedAs(span, item({ ...span, startMs: at(13, 8) }))).toBe(false)
+  })
+
+  it('nicht bei Aufgaben und bei Terminen, die keine Zeit besetzen', () => {
+    expect(isBookedAs(span, item({ ...span, type: 'task' }))).toBe(false)
+    expect(isBookedAs(span, item({ ...span, isFree: true }))).toBe(false)
+    expect(isBookedAs(span, item({ ...span, isCancelled: true }))).toBe(false)
+  })
+
+  it('ein Vorschlag nur mit Datum ist mit einem ganztägigen Termin an diesem Tag gebucht', () => {
+    const day = { startMs: at(14, 8), endMs: at(14, 17), shape: 'date' } as const
+    const allDay = item({ startMs: at(14), endMs: at(15), isAllDay: true })
     expect(isBookedAs(day, allDay)).toBe(true)
+    expect(isBookedAs(day, { ...allDay, endMs: at(16) })).toBe(false)
+    expect(isBookedAs(day, item({ startMs: at(14, 8), endMs: at(14, 17) }))).toBe(false)
   })
 })
 

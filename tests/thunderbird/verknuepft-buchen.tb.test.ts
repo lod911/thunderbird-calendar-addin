@@ -95,3 +95,53 @@ describe('Verknüpfte Termine buchen im echten Thunderbird', () => {
     expect(new Set((await stored()).map(({ linkId }) => linkId)).size).toBe(1)
   })
 })
+
+describe('Ausserhalb der Lasche (K16.1 bis K16.3)', () => {
+  const others = (count: number) => client.waitForElements('.toast .tl li', count)
+  const starts = async () => (await stored()).map(({ startMs }) => isoDate(startMs ?? 0))
+  /** Der Block des ersten Termins, wo immer er gerade steht */
+  async function command(id: string): Promise<void> {
+    const [first] = await stored()
+    const block = `.blk[data-item="${first?.id}"]`
+    await client.waitForElements(block)
+    await client.rightClick(block)
+    await client.waitForElements(`.ctx [data-cmd="${id}"]`)
+    await client.click(`.ctx [data-cmd="${id}"]`)
+  }
+
+  it('verschiebt nur den einen und nennt die anderen; «Zeit finden» gibt die Zeit frei', async () => {
+    await client.waitForElements('.panel [data-act="close"]')
+    await client.click('.panel [data-act="close"]')
+    await command('shift')
+
+    expect(await others(2)).toHaveLength(2)
+    expect(await client.texts('.toast button')).toEqual(['Rückgängig', 'Anzeigen'])
+    await shots('verknuepft-verschoben')
+    const [, ...rest] = days.map((day) => isoDate(day))
+    expect(await starts()).toEqual([isoDate(addDays(monday, 2)), ...rest])
+
+    await client.click('.toast [data-act="more"]')
+    await client.waitForElements('.panel .lklist li', 3)
+
+    await client.click('.tb .seg [data-area="findTime"]')
+    await client.waitForElements('.zs ol li .ok', 2)
+    expect(await client.texts('.zs [data-act="book"]')).toEqual(['Als Termin buchen …'])
+    await shots('gebucht-verschoben')
+  })
+
+  it('fragt beim Löschen und löscht mit «Alle verknüpften» die ganze Gruppe', async () => {
+    // «Anzeigen» führt in die Woche der Termine
+    await client.click('.zs .booked button')
+    await client.waitForElements('.panel [data-act="close"]')
+    await client.click('.panel [data-act="close"]')
+    await command('delete')
+
+    await client.waitForElements('.dlg .lktimes li', 2)
+    await shots('verknuepft-loeschen')
+    await client.click('.dlg [data-answer="linked"]')
+
+    await client.waitFor('alle gelöscht', async () => (await stored()).length === 0)
+    await client.click('.toast [data-act="undo"]')
+    await client.waitFor('alle zurück', async () => (await stored()).length === 3)
+  })
+})

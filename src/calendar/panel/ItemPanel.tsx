@@ -7,7 +7,7 @@ import { writableCalendars } from '../../core/calendar/choice'
 import { describeRule } from '../../core/calendar/repeat-rule'
 import type { Item, ItemType } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
-import { concernsGroup } from '../../core/linked/linked'
+import { concernsGroup, othersOf } from '../../core/linked/linked'
 import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
 import {
@@ -50,7 +50,7 @@ import { DEFAULT_COLOR, t, useApp, useAreas } from '../app-context'
 import { Icon } from '../icons'
 import { BookTimes } from '../linked/BookParts'
 import { LinkedTab, PanelTabs } from '../linked/LinkedTab'
-import { ownLinkId, useLinkedActions, useLinkedGroups } from '../linked/linked-actions'
+import { ownLinkId, useLinkedActions, useLinkedGroup } from '../linked/linked-actions'
 import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
@@ -97,7 +97,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const actions = useActions()
   const linked = useLinkedActions()
   const linkId = ownLinkId(draft.item)
-  const group = useLinkedGroups(linkId ? [linkId] : []).get(linkId ?? '') ?? []
+  const group = useLinkedGroup(linkId)
   const hasGroup = linkId !== null && group.length > 1
   const isLinkedTab = hasGroup && state.tab === 'linked'
   const context = useDraftContext()
@@ -221,11 +221,8 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (booking) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
-      const { slots, onBooked } = booking
-      if (slots.length === 0) return
-      const bookedAs = await linked.book(entry, preview, slots)
-      if (bookedAs) onBooked(bookedAs, slots)
-      isDone = bookedAs !== null
+      if (booking.slots.length === 0) return
+      isDone = await linked.book(entry, preview, booking.slots)
     } else if (!tidy.item) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
@@ -252,8 +249,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
         const text = t('saveFailed', tidy.item.title, errorText(caught))
         return actions.toast(text, { isError: true })
       }
-      if (all.length > 1) {
-        const answer = await actions.ask(linkedQuestion(tidy.item, all.length))
+      const others = othersOf(tidy.item, all)
+      if (others.length > 0) {
+        const answer = await actions.ask(linkedQuestion(tidy.item, others, 'change'))
         if (!answer) return
         if (answer.allLinked) {
           if (await linked.saveAll(tidy, all)) panel.close()
@@ -804,7 +802,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                     data-act="delete"
                     aria-label={t('buttonDelete')}
                     title={t('buttonDelete')}
-                    onClick={() => void finish(actions.remove)}
+                    onClick={() => void finish(linked.removeAsked)}
                   >
                     <Icon name="trash" />
                   </button>

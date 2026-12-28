@@ -22,8 +22,6 @@ export interface Slot {
    * Datum und von–bis. Die Zeitspanne bleibt in jedem Fall erhalten (Raster, Überschneidungen).
    */
   shape?: 'start' | 'date'
-  /** Der Vorschlag ist gebucht: die Kennung der Gruppe, zu der sein Termin gehört */
-  linkId?: string
 }
 
 /** Der Tag gemäss Einstellung «Zeit finden: Tag von … bis …», in Minuten ab Mitternacht */

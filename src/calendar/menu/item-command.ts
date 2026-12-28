@@ -6,6 +6,7 @@ import { conversionOf, type ItemCommand } from '../../core/menu/item-menu'
 import { quickShift } from '../../core/shift/quick-shift'
 import { useActions } from '../actions'
 import { t, useApp } from '../app-context'
+import { useLinkedActions } from '../linked/linked-actions'
 import { useDraftContext, usePanel } from '../panel/panel-context'
 
 /**
@@ -17,6 +18,7 @@ export function useItemCommand(
   showInCalendar?: (item: Item) => void,
 ) {
   const actions = useActions()
+  const linked = useLinkedActions()
   const context = useDraftContext()
   const panel = usePanel()
   const { store } = useApp()
@@ -34,7 +36,7 @@ export function useItemCommand(
         return
       }
       if (command.id === 'duplicate') return void panel.openDuplicate(item)
-      if (command.id === 'delete') return void actions.remove(item)
+      if (command.id === 'delete') return void linked.removeAsked(item)
       if (command.id === 'toggle') return void actions.toggleDone(item)
       if (command.id === 'shift') {
         const changes = quickShift(item, command.key, context)

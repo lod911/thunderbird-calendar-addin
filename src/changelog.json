@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2026-12-28",
+    "changes": [
+      "Verknüpfte Termine: Wer einen ausserhalb der Lasche «Verknüpft» löscht, wählt «Nur dieser» oder «Alle verknüpften». Die Frage nennt die anderen Termine mit Datum und Zeit, auch beim Speichern.",
+      "Verknüpfte Termine: Wer einen verschiebt, sieht in der Meldung, welche anderen Termine unverändert bleiben. «Anzeigen» öffnet die Lasche «Verknüpft».",
+      "«Zeit finden»: Ein Vorschlag gilt als gebucht, sobald genau zu dieser Zeit ein Termin im Kalender steht, auch ein provisorischer oder einer ohne Verknüpfung. Wird der Termin verschoben oder gelöscht, ist die Zeit wieder frei.",
+      "«Zeit finden»: Die Liste der Vorschläge nennt Überschneidungen auch ausserhalb des gezeigten Zeitraums."
+    ]
+  },
+  {
     "version": "1.11.0",
     "date": "2026-12-28",
     "changes": [

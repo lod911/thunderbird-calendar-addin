@@ -1,5 +1,6 @@
 // Verknüpfte Termine: Aus den Vorschlägen von «Zeit finden» werden provisorische Termine mit
 // denselben Angaben und derselben Kennung; später lassen sie sich gemeinsam ändern.
+import { blocksDay, isBusy } from '../calendar/busy'
 import type { Item, ItemChanges, ItemDraft } from '../calendar/types'
 import type { Slot } from '../find-time/slots'
 import { appliedTo, type Draft, type DraftChanges, draftChanges } from '../panel/draft'
@@ -18,12 +19,22 @@ function timesOf({ startMs, endMs, shape }: Slot): Times {
 export const bookDrafts = (entry: ItemDraft, slots: Slot[], linkId: string): ItemDraft[] =>
   slots.map((slot) => ({ ...entry, ...timesOf(slot), linkId, isProvisional: true }))
 
-/** Der Termin entstand aus diesem Vorschlag und steht noch an seinem Ort */
-export const isBookedAs = (slot: Slot, item: Item): boolean =>
-  slot.linkId !== undefined && item.linkId === slot.linkId && item.startMs === timesOf(slot).startMs
+/** Der Termin besetzt genau die Zeit des Vorschlags, gleich wie er entstanden ist (E37) */
+export function isBookedAs(slot: Slot, item: Item): boolean {
+  const { startMs, endMs, isAllDay } = timesOf(slot)
+  return (
+    (isBusy(item) || blocksDay(item)) &&
+    item.startMs === startMs &&
+    item.endMs === endMs &&
+    item.isAllDay === isAllDay
+  )
+}
 
 export const sameItem = (a: Item, b: Item): boolean =>
   a.id === b.id && a.calendarId === b.calendarId
+
+export const othersOf = (item: Item, group: Item[]): Item[] =>
+  group.filter((other) => !sameItem(other, item))
 
 /** Was jeder Termin der Gruppe für sich behält */
 const OWN: ReadonlySet<string> = new Set<keyof ItemChanges>([
@@ -53,10 +64,11 @@ export interface GroupStep {
 export function groupSteps(draft: Draft, group: Item[]): GroupStep[] {
   const { item } = draft
   if (!item) throw new Error('groupSteps braucht einen bestehenden Termin')
-  const others = group.filter((other) => !sameItem(other, item))
-  return [draft, ...others.map((other) => appliedTo(draft, other))].flatMap((each) => {
-    const { changes, calendarId } = draftChanges(each)
-    const isSame = calendarId === null && Object.keys(changes).length === 0
-    return isSame ? [] : [{ item: each.item ?? item, changes, calendarId }]
-  })
+  return [draft, ...othersOf(item, group).map((other) => appliedTo(draft, other))].flatMap(
+    (each) => {
+      const { changes, calendarId } = draftChanges(each)
+      const isSame = calendarId === null && Object.keys(changes).length === 0
+      return isSame ? [] : [{ item: each.item ?? item, changes, calendarId }]
+    },
+  )
 }

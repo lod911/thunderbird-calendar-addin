@@ -33,7 +33,7 @@ Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein
 
 ## Verknüpfte Termine
 
-Vorgeschlagene Zeiten aus «Zeit finden» lassen sich als provisorische Termine buchen. Sie bleiben miteinander verknüpft: Beim Speichern fragt Linus-Kalender, ob die Angaben für alle gelten, und die Lasche «Verknüpft» im seitlichen Feld bucht definitiv, löst oder löscht einzelne oder alle.
+Vorgeschlagene Zeiten aus «Zeit finden» lassen sich als provisorische Termine buchen. Sie bleiben miteinander verknüpft: Beim Speichern und Löschen fragt Linus-Kalender, ob es nur diesen oder alle betrifft, und die Lasche «Verknüpft» im seitlichen Feld bucht definitiv, löst oder löscht einzelne oder alle.
 
 - **Gespeichert** wird die Verknüpfung am Termin selbst, im Feld `X-LINUS-LINK`, «provisorisch» als `STATUS:TENTATIVE`. Beides geht mit dem Abgleich auf den Server; andere Programme lassen das Feld unbeachtet und zeigen den Termin als vorläufig.
 

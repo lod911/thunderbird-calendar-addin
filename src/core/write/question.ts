@@ -23,8 +23,8 @@ export interface Question {
   eventCount?: number
   /** Gefragt wird, und trotzdem verschickt der Server dieses Kalenders seine Mails selbst */
   serverAnyway?: string
-  /** So viele Termine sind verknüpft: Der User wählt «Nur dieser» oder «Alle verknüpften» */
-  linkedCount?: number
+  /** Der Termin ist mit anderen verknüpft: Der User wählt «Nur dieser» oder «Alle verknüpften» */
+  linked?: { own: Item; others: Item[] }
 }
 
 export interface Answer {
@@ -127,15 +127,19 @@ export function questionFor(
   }
 }
 
-/** «Nur dieser» oder «Alle verknüpften», vor dem Speichern eines verknüpften Termins */
-export const linkedQuestion = ({ title }: Item, linkedCount: number): Question => ({
-  operation: 'change',
-  title,
+/** «Nur dieser» oder «Alle verknüpften», vor dem Speichern oder Löschen eines verknüpften Termins */
+export const linkedQuestion = (
+  own: Item,
+  others: Item[],
+  operation: 'change' | 'delete',
+): Question => ({
+  operation,
+  title: own.title,
   calendarName: '',
   askScope: false,
   notify: null,
   guestCount: 0,
-  linkedCount,
+  linked: { own, others },
 })
 
 export interface AskedStep {

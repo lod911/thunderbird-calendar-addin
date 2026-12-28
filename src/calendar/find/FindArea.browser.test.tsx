@@ -286,10 +286,12 @@ describe('Bereich Zeit finden: Rahmen und Vorschläge (E13 bis E15)', () => {
   it('lässt besetzte Zeit wählen und zeigt die Überschneidung rot (E14)', async () => {
     app = await find([meeting()])
 
-    await clickAt(TUESDAY, 9 * 60 + 10)
+    await clickAt(TUESDAY, 9 * 60 + 40)
 
+    expect(proposals()).toEqual(['Di. 12. Januar, 09:30–10:30'])
     expect(app.$$('.zg .slot.bad')).toHaveLength(1)
     expect(texts('.zs ol li .bad')).toEqual(['überschneidet sich mit Sitzung'])
+    expect(app.$('.zs ol li .ok')).toBeNull()
   })
 
   it('nimmt keinen zweiten Vorschlag am selben Ort auf', async () => {

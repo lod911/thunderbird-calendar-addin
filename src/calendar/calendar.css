@@ -1762,6 +1762,18 @@ body.resizing * {
   padding: 2px 8px;
 }
 
+/* Viele verknüpfte Termine: Die Liste scrollt, die Knöpfe bleiben im Bild */
+.dlg .lkothers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dlg .lktimes {
+  max-height: 35vh;
+  overflow-y: auto;
+}
+
 .lkkeep {
   display: flex;
   flex-direction: column;
@@ -2871,6 +2883,16 @@ button.gap:focus-visible {
   box-shadow: var(--shadow);
   z-index: 60;
   max-width: 92vw;
+}
+
+.toast .tl {
+  margin-top: 4px;
+}
+
+.toast .tl ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toast.bad {

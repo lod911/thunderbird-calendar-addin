@@ -31,11 +31,23 @@ export interface Prepared {
   isNotified: boolean
 }
 
+export interface Moved {
+  item: Item
+  toastId: number
+}
+
+const changesTime = (changes: ItemChanges): boolean =>
+  'startMs' in changes || 'endMs' in changes || 'isAllDay' in changes
+
 export interface Actions {
   /** Ein Eintrag, der schon am neuen Ort steht, während noch gefragt wird */
   pending: Item | null
   isToastShown: boolean
+  /** Der zuletzt verschobene Eintrag und die Meldung dazu */
+  moved: Moved | null
   toast(message: string, options?: ToastOptions): void
+  /** Ergänzt eine Meldung, wenn sie noch zu sehen ist; ihre Zeit beginnt von vorn */
+  extendToast(id: number, extra: Pick<ToastState, 'list' | 'more'>): void
   ask(question: Question): Promise<Answer | null>
   /**
    * Der erste Teil von `change`: fragt, wenn die Änderung eine Rückfrage braucht (Serie,
@@ -88,6 +100,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   const { store, settings } = useApp()
   const [toastState, setToast] = useState<ToastState | null>(null)
   const [pending, setPending] = useState<Item | null>(null)
+  const [moved, setMoved] = useState<Moved | null>(null)
   const [asked, setAsked] = useState<{
     question: Question
     resolve(answer: Answer | null): void
@@ -104,6 +117,14 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       more: options.more,
     })
   }, [])
+
+  const extendToast = useCallback(
+    (id: number, extra: Pick<ToastState, 'list' | 'more'>) =>
+      setToast((current) => (current?.id === id ? { ...current, ...extra } : current)),
+    [],
+  )
+  /** Gleich nach der Meldung zum gespeicherten Eintrag aufzurufen */
+  const noteMoved = useCallback((item: Item) => setMoved({ item, toastId: sequence.current }), [])
 
   // Eine Meldung verschwindet nach der eingestellten Zeit; ein Fehler bleibt, bis er geschlossen wird
   const toastMs = settings.toastSeconds * 1000
@@ -168,13 +189,14 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       try {
         const saved = await store.modify(item, changes, prepared.options)
         report(item, changes, saved, prepared, message)
+        if (changesTime(changes)) noteMoved(saved)
         return true
       } catch (error) {
         toast(t('saveFailed', item.title, errorText(error)), { isError: true })
         return false
       }
     },
-    [store, toast, prepare, report],
+    [store, toast, prepare, report, noteMoved],
   )
 
   const toggleDone = useCallback(
@@ -199,7 +221,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       run: (options: WriteOptions) => Promise<T>,
       message: (result: T) => string,
       undo: (result: T) => Promise<unknown>,
-      more?: (result: T) => ToastAction,
+      { more, after }: { more?: (result: T) => ToastAction; after?: (result: T) => void } = {},
     ): Promise<boolean> => {
       const failed = (error: unknown) =>
         toast(t('saveFailed', title, errorText(error)), { isError: true })
@@ -210,6 +232,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         const extra = { more: more?.(result) }
         if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'), extra)
         else toast(message(result), { undo: () => void undo(result).catch(failed), ...extra })
+        after?.(result)
         return true
       } catch (error) {
         failed(error)
@@ -227,7 +250,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         (options) => store.add(draft, options),
         message,
         (saved) => store.remove(saved),
-        more,
+        more && { more },
       ),
     [store, write],
   )
@@ -260,16 +283,19 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         (options) => store.move(item, target, changes, options),
         message,
         (saved) => store.bringBack(item, saved),
+        { after: noteMoved },
       )
     },
-    [store, write],
+    [store, write, noteMoved],
   )
 
   const actions = useMemo<Actions>(
     () => ({
       pending,
       isToastShown: toastState !== null,
+      moved,
       toast,
+      extendToast,
       ask,
       prepare,
       report,
@@ -279,7 +305,21 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       remove,
       move,
     }),
-    [pending, toastState, toast, ask, prepare, report, change, toggleDone, create, remove, move],
+    [
+      pending,
+      toastState,
+      moved,
+      toast,
+      extendToast,
+      ask,
+      prepare,
+      report,
+      change,
+      toggleDone,
+      create,
+      remove,
+      move,
+    ],
   )
 
   return (

@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Item, ItemChanges, ItemDraft, NotifyOption } from '../../core/calendar/types'
 import type { Slot } from '../../core/find-time/slots'
-import { bookDrafts, type GroupStep, groupSteps, sameItem } from '../../core/linked/linked'
+import { bookDrafts, type GroupStep, groupSteps, othersOf } from '../../core/linked/linked'
 import type { Draft } from '../../core/panel/draft'
 import {
   type AskedStep,
   groupQuestion,
+  linkedQuestion,
   type Operation,
   undoChanges,
   wasNotified,
@@ -20,19 +21,18 @@ type Undo = () => Promise<unknown>
 /** Schreibt einen Termin und liefert, was ihn wieder zurücknimmt */
 type Step = (options: NotifyOption) => Promise<Undo>
 
-/** Die Gruppen zu diesen Kennungen; was noch gelesen wird, fehlt */
-export function useLinkedGroups(linkIds: string[]): ReadonlyMap<string, Item[]> {
+/** Die Gruppe zu dieser Kennung; leer, solange sie gelesen wird */
+export function useLinkedGroup(linkId: string | null): Item[] {
   const { store } = useApp()
-  const [groups, setGroups] = useState<ReadonlyMap<string, Item[]>>(new Map())
-  const wanted = [...new Set(linkIds)].join('\n')
+  const [read, setRead] = useState<{ linkId: string; group: Item[] } | null>(null)
   // Der Speicher liest eine Gruppe erst wieder, wenn sich ein Termin geändert hat
   useEffect(() => {
-    if (!wanted) return
+    if (!linkId) return
     let isCurrent = true
-    const ids = wanted.split('\n')
-    Promise.all(ids.map((id) => store.linked(id)))
-      .then((read) => {
-        if (isCurrent) setGroups(new Map(ids.map((id, index) => [id, read[index] ?? []])))
+    store
+      .linked(linkId)
+      .then((group) => {
+        if (isCurrent) setRead({ linkId, group })
       })
       .catch((error: unknown) => {
         console.error('[Linus-Kalender] Verknüpfte Termine nicht gelesen', error)
@@ -40,8 +40,8 @@ export function useLinkedGroups(linkIds: string[]): ReadonlyMap<string, Item[]> 
     return () => {
       isCurrent = false
     }
-  }, [store, store.version, wanted])
-  return groups
+  }, [store, store.version, linkId])
+  return read && read.linkId === linkId ? read.group : []
 }
 
 /** Die Kennung der Gruppe. Bei einer Einladung gehört sie dem Organisator, nicht dem User. */
@@ -50,7 +50,7 @@ export const ownLinkId = (item: Item | null): string | null =>
 
 export function useLinkedActions() {
   const { store } = useApp()
-  const { ask, toast } = useActions()
+  const { ask, toast, remove } = useActions()
 
   /** Nimmt alles zurück, das Letzte zuerst */
   const undoAll = async (undos: Undo[]) => {
@@ -132,23 +132,32 @@ export function useLinkedActions() {
       message,
     )
 
+  const removeAll = (items: Item[]) =>
+    runAll(
+      items.map(removing),
+      'delete',
+      items.map((item) => inCalendar(item)),
+      items.length === 1
+        ? t('toastDeleted', items[0]?.title ?? '')
+        : t('linkedDeletedAll', items.length),
+    )
+
   return {
     /**
      * Bucht die Vorschläge als provisorische Termine: alle oder keinen.
      * @param preview Der Termin, wie er aussehen wird: für die Frage nach den Einladungen
-     * @returns die Kennung der Gruppe; `null`: abgebrochen oder gescheitert
+     * @returns `false`: abgebrochen oder gescheitert
      */
-    async book(entry: ItemDraft, preview: Item, slots: Slot[]): Promise<string | null> {
-      const linkId = crypto.randomUUID()
+    async book(entry: ItemDraft, preview: Item, slots: Slot[]): Promise<boolean> {
       const question = groupQuestion(
         slots.map(() => inCalendar(preview)),
         'create',
       )
       const answer = question ? await ask(question) : {}
-      if (!answer) return null
+      if (!answer) return false
       try {
         const added = await store.addAll(
-          bookDrafts(entry, slots, linkId),
+          bookDrafts(entry, slots, crypto.randomUUID()),
           writeOptions(question, answer),
         )
         const message = added.length === 1 ? t('bookDoneOne') : t('bookDoneMany', added.length)
@@ -158,10 +167,10 @@ export function useLinkedActions() {
             undo: () => void undoAll(added.map((item) => () => store.remove(item))),
           })
         }
-        return linkId
+        return true
       } catch (error) {
         toast(t('bookFailed', errorText(error)), { isError: true })
-        return null
+        return false
       }
     },
 
@@ -187,19 +196,33 @@ export function useLinkedActions() {
           : t('linkedUnlinkedAll', items.length),
       ),
 
-    remove: (items: Item[]) =>
-      runAll(
-        items.map(removing),
-        'delete',
-        items.map((item) => inCalendar(item)),
-        items.length === 1
-          ? t('toastDeleted', items[0]?.title ?? '')
-          : t('linkedDeletedAll', items.length),
-      ),
+    /** Löschen in der Lasche: Der Umfang ist gewählt */
+    remove: removeAll,
+
+    /**
+     * Löschen überall sonst: Gehören andere Termine dazu, wählt der User «Nur dieser» oder «Alle
+     * verknüpften» (E35). Ohne die Gruppe liesse sich nicht fragen; dann bleibt alles stehen.
+     */
+    async removeAsked(item: Item): Promise<boolean> {
+      const linkId = ownLinkId(item)
+      if (!linkId) return remove(item)
+      let group: Item[]
+      try {
+        group = await store.linked(linkId)
+      } catch (error) {
+        toast(t('linkedReadFailed', errorText(error)), { isError: true })
+        return false
+      }
+      const others = othersOf(item, group)
+      if (others.length === 0) return remove(item)
+      const answer = await ask(linkedQuestion(item, others, 'delete'))
+      if (!answer) return false
+      return answer.allLinked ? removeAll(group) : remove(item)
+    },
 
     /** Bucht einen definitiv und löscht die anderen. Zuerst das Buchen: Scheitert es, bleiben alle. */
     keepOnly(kept: Item, group: Item[]) {
-      const others = group.filter((item) => !sameItem(item, kept))
+      const others = othersOf(kept, group)
       return runAll(
         [
           changing({ item: kept, changes: { isProvisional: false }, calendarId: null }),
