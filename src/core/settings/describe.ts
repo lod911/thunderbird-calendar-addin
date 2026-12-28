@@ -165,6 +165,8 @@ function describe(
         pick('todayOpacity', t('settingsTodayOpacity'), todayOpacityChoices(t)),
         check('completedShown', t('settingsCompleted')),
         check('tasksInViews', t('settingsTasksInViews'), t('settingsTasksInViewsHint')),
+        check('dayMonthName', t('settingsDayMonthName'), t('settingsDayMonthNameHint')),
+        check('miniWeekNumbers', t('settingsMiniWeekNumbers')),
       ],
     },
     {

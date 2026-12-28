@@ -48,3 +48,15 @@ describe('Die eigene Antwort auf eine Einladung', () => {
     expect(isTentative(item())).toBe(false)
   })
 })
+
+describe('Provisorische Termine (K15.5)', () => {
+  it('sind gestrichelt und besetzen ihre Zeit', () => {
+    expect(isTentative(item({ isProvisional: true }))).toBe(true)
+    expect(isBusy(item({ isProvisional: true }))).toBe(true)
+  })
+
+  it('bei einer Einladung zählt nur die eigene Antwort, nicht der Status des Organisators', () => {
+    const fields = { isInvitation: true, isProvisional: true }
+    expect(isTentative(item({ ...fields, ownStatus: 'accepted' }))).toBe(false)
+  })
+})

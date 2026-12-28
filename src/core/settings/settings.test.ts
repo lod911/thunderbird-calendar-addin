@@ -120,6 +120,15 @@ describe('Einstellungen', () => {
     expect(parseSettings({ findTimeCtrlWheel: false }).findTimeCtrlWheel).toBe(false)
   })
 
+  it('zeigt Monatsname und Kalenderwoche, auch nach dem Update von 1.10.0; nur ein ausdrückliches Nein schaltet sie aus (K15.1)', () => {
+    const on = { dayMonthName: true, miniWeekNumbers: true }
+    const off = { dayMonthName: false, miniWeekNumbers: false }
+    expect(DEFAULT_SETTINGS).toMatchObject(on)
+    expect(parseSettings({ completedShown: true, miniMonths: 3 })).toMatchObject(on)
+    expect(parseSettings({ dayMonthName: 'nein', miniWeekNumbers: 0 })).toMatchObject(on)
+    expect(parseSettings(off)).toMatchObject(off)
+  })
+
   it('verwirft ein Fenster für freie Zeit, das nicht aufgeht', () => {
     expect(parseSettings({ findTimeFrom: 1020, findTimeTo: 480 })).toMatchObject({
       findTimeFrom: 480,

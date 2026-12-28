@@ -1120,14 +1120,11 @@ describe('Strg und Mausrad in der Woche (K13.7)', () => {
     expect(first()).toBe('2027-01-18')
   })
 
-  it('lässt das Rad ohne Strg, neben dem Raster und in den anderen Ansichten in Ruhe', async () => {
+  it('lässt das Rad ohne Strg und neben dem Raster in Ruhe', async () => {
     app = await find()
     expect(await wheel('.zg .tgs', { deltaY: 100 })).toBe(false)
     expect(await wheel('.zs', { deltaY: 100, ctrlKey: true })).toBe(false)
     expect(first()).toBe('2027-01-11')
-
-    await showView('day')
-    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
   })
 
   it('lässt sich in den Einstellungen ausschalten', async () => {
@@ -1138,9 +1135,48 @@ describe('Strg und Mausrad in der Woche (K13.7)', () => {
   })
 })
 
+describe('Rad im Tag und «Heute anzeigen» (K15.2)', () => {
+  const first = () => app.$('.zg .fc')?.getAttribute('data-date')
+  const day = (options: AppOptions = {}) =>
+    find([], { ...options, settings: { findTimeView: 'day', ...options.settings } })
+
+  it('blättert im Tag mit Strg oder Shift und Rad tageweise', async () => {
+    app = await day()
+
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(true)
+    expect(first()).toBe('2027-01-13')
+    expect(await wheel('.zg .tgs', { deltaY: -100, shiftKey: true })).toBe(true)
+    expect(first()).toBe(TUESDAY)
+  })
+
+  it('lässt im Tag das Rad allein die Uhrzeit scrollen, Strg nur mit der Einstellung', async () => {
+    app = await day({ settings: { findTimeCtrlWheel: false } })
+
+    expect(await wheel('.zg .tgs', { deltaY: 100 })).toBe(false)
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(first()).toBe(TUESDAY)
+  })
+
+  it.each([
+    ['day', 'Nächster Tag', 'Di. 12. Januar 2027'],
+    ['week', 'Nächste Woche', '11.–17. Januar · KW 2'],
+    ['month', 'Nächster Monat', 'Januar 2027'],
+  ] as const)('springt in der Ansicht «%s» zu heute', async (view, next, title) => {
+    app = await find([], { settings: { findTimeView: view } })
+    expect(app.text('.tb .nav-today')).toBe('Heute anzeigen')
+    await app.click(`.tb [aria-label="${next}"]`)
+    await app.click(`.tb [aria-label="${next}"]`)
+    expect(app.text('.tb .ttl')).not.toBe(title)
+
+    await app.click('.tb .nav-today')
+
+    expect(app.text('.tb .ttl')).toBe(title)
+  })
+})
+
 describe('Bereich Zeit finden in einem schmalen Fenster (V202)', () => {
   it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf', async () => {
-    app = await find([], { width: 1040 })
+    app = await find([], { width: 1040, settings: { dayMonthName: false } })
 
     const heads = app.$$('.wkh .dh').map((head) => ({
       hasWeekday: getComputedStyle(head.querySelector('.wd') as Element).display !== 'none',

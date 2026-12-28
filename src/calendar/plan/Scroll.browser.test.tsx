@@ -17,7 +17,7 @@ const dayHeads = () => app.$$('.wkh .dh').map((el: Element) => el.textContent)
 
 describe('Scrollen in der Woche', () => {
   it('wandert mit Shift und Mausrad tageweise weiter', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     const handled = await wheel('.tgs', { deltaY: 100, shiftKey: true })
 
@@ -31,7 +31,7 @@ describe('Scrollen in der Woche', () => {
   })
 
   it('versteht auch das seitliche Rad, das Firefox bei Shift meldet', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     await wheel('.tgs', { deltaX: 100, shiftKey: true })
 
@@ -39,7 +39,7 @@ describe('Scrollen in der Woche', () => {
   })
 
   it('lässt das Rad allein die Uhrzeit scrollen', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     const handled = await wheel('.tgs', { deltaY: 100 })
 
@@ -48,7 +48,7 @@ describe('Scrollen in der Woche', () => {
   })
 
   it('rastet mit den Pfeilen wieder auf Montag ein', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
     await wheel('.tgs', { deltaY: 100, shiftKey: true })
     await wheel('.tgs', { deltaY: 100, shiftKey: true })
 
@@ -68,7 +68,7 @@ describe('Scrollen in der Woche', () => {
 
     await wheel('.board', { deltaY: 100, shiftKey: true })
 
-    expect(app.text('.dcol .dhd b')).toBe('Dienstag')
+    expect(app.text('.dcol .dhd b')).toBe('Dienstag, 12. Januar 2027')
   })
 })
 

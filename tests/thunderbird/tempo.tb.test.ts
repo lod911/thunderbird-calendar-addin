@@ -21,6 +21,8 @@ const LIMITS_MS = {
   week: 400,
   month: 1500,
   openTasks: 400,
+  linkedFirst: 3000,
+  linked: 50,
   tabShown: 300,
   paging: 100,
   monthJump: 600,
@@ -205,6 +207,17 @@ describe.skipIf(!process.env.TB_TEMPO)('Tempo an der Testmenge', () => {
     report.weekRepeated = summarize(readings)
 
     expect(summarize(readings).medianMs).toBeLessThan(LIMITS_MS.week)
+  })
+
+  it('sucht eine Gruppe verknüpfter Termine über alle Kalender', async () => {
+    const readings: Reading[] = []
+    for (let run = 0; run < RUNS; run++) readings.push(await measure(`getLinked('gibt-es-nicht')`))
+    // Das erste Mal liest alle Termine, danach führt der Beobachter das Verzeichnis nach
+    report.linkedFirst = readings[0]
+    report.linked = summarize(readings.slice(1))
+
+    expect(readings[0]?.ms).toBeLessThan(LIMITS_MS.linkedFirst)
+    expect(summarize(readings.slice(1)).medianMs).toBeLessThan(LIMITS_MS.linked)
   })
 
   it('liest einen Monat (sechs Wochen im Raster)', async () => {

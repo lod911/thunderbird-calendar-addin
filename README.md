@@ -31,6 +31,12 @@ Ein zweiter Tab zeigt alle Aufgaben aus Thunderbirds Kalendern als Tabelle. Sein
 - **Aufgaben:** Ein Klick öffnet die Aufgabe im seitlichen Feld, der runde Haken erledigt sie, Strg+Klick wählt mehrere. Eine Serie steht als eine Zeile mit ihrer nächsten Fälligkeit.
 - **Gemerkt** werden Spalten, Breiten, Sortierung, Gruppierung, Suche, Filter und die Wahl in der Seitenleiste.
 
+## Verknüpfte Termine
+
+Vorgeschlagene Zeiten aus «Zeit finden» lassen sich als provisorische Termine buchen. Sie bleiben miteinander verknüpft: Beim Speichern fragt Linus-Kalender, ob die Angaben für alle gelten, und die Lasche «Verknüpft» im seitlichen Feld bucht definitiv, löst oder löscht einzelne oder alle.
+
+- **Gespeichert** wird die Verknüpfung am Termin selbst, im Feld `X-LINUS-LINK`, «provisorisch» als `STATUS:TENTATIVE`. Beides geht mit dem Abgleich auf den Server; andere Programme lassen das Feld unbeachtet und zeigen den Termin als vorläufig.
+
 ## Einstellungen aller Linus-Add-ins an einem Ort
 
 Der Dialog «Einstellungen» zeigt links in der Seitenleiste unter den eigenen Abschnitten je eine Gruppe für jedes andere Linus-Add-in, das installiert ist (Linus-Editor, Linus-Mail-Viewer, Linus-Suche). Ein Klick auf den Namen eines Add-ins klappt seine Abschnitte ein und aus. Die Suche im Dialog findet auch deren Einstellungen. Jede Gruppe endet mit dem Eintrag «Über»: Darin stehen als Laschen «Über», «Change-Log» und «3rd-Party Libraries» des jeweiligen Add-ins. Linus-Mail-Viewer hat keine Einstellungen; seine Gruppe zeigt nur «Über». Derselbe Dialog steht in Linus-Mail und Linus-Suche. Der Schraubenschlüssel in Thunderbirds Add-on-Verwaltung öffnet denselben Dialog in einem eigenen Tab, bei jedem der vier Add-ins mit dessen Gruppe zuoberst. Umgekehrt beschreibt Linus-Kalender seine Einstellungen diesen Add-ins, damit sie in deren Dialog erscheinen.

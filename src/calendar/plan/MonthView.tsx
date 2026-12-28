@@ -9,6 +9,7 @@ import { isoDate, isSameDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
+import { DayNumber } from './DayHead'
 import { ItemBar } from './items'
 
 /** Montag zuerst */
@@ -31,11 +32,22 @@ interface Props {
   items: Item[]
   nowMs: number
   selectedKey: string | null
+  /** Das ganze Datum statt der Zahl; das Overlay «Wann?» bleibt bei der Zahl */
+  withMonth?: boolean
   onShowWeek(dayMs: number): void
   pick?: DayPick
 }
 
-export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWeek, pick }: Props) {
+export function MonthView({
+  weeks,
+  monthMs,
+  items,
+  nowMs,
+  selectedKey,
+  withMonth = false,
+  onShowWeek,
+  pick,
+}: Props) {
   const month = new Date(monthMs).getMonth()
   const rows = useRef<HTMLDivElement>(null)
   const [rowPx, setRowPx] = useState(Number.POSITIVE_INFINITY)
@@ -101,10 +113,12 @@ export function MonthView({ weeks, monthMs, items, nowMs, selectedKey, onShowWee
                           disabled={pick.isDisabled(day)}
                           onClick={() => pick.onPick(day)}
                         >
-                          {new Date(day).getDate()}
+                          <DayNumber dayMs={day} withMonth={withMonth} />
                         </button>
                       ) : (
-                        <span class="n">{new Date(day).getDate()}</span>
+                        <span class="n">
+                          <DayNumber dayMs={day} withMonth={withMonth} />
+                        </span>
                       )}
                       {count > 0 && (
                         <button

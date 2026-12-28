@@ -28,6 +28,8 @@ export function item(fields: Partial<Item> = {}): Item {
     descriptionHtml: '',
     mail: null,
     waiting: null,
+    linkId: null,
+    isProvisional: false,
     reminders: [],
     attendees: [],
     isInvitation: false,

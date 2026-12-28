@@ -123,6 +123,10 @@ export interface Item {
   mail: MailLink | null
   /** `null`: nicht zugewiesen, oder die Antwort ist da */
   waiting: Waiting | null
+  /** Verknüpfte Termine tragen dieselbe Kennung; `null`: nicht verknüpft */
+  linkId: string | null
+  /** Provisorischer Termin (Status «vorläufig»); bei einer Einladung setzt ihn der Organisator */
+  isProvisional: boolean
   reminders: Reminder[]
   attendees: Attendee[]
   /** Der User ist eingeladen, nicht Organisator: Löschen kann dem Organisator absagen */
@@ -164,6 +168,8 @@ export type ItemChanges = Partial<
     | 'title'
     | 'mail'
     | 'waiting'
+    | 'linkId'
+    | 'isProvisional'
     | 'startMs'
     | 'endMs'
     | 'isAllDay'

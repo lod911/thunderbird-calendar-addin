@@ -80,6 +80,14 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     if (!found) throw new Error('Der Eintrag wurde nicht gefunden.')
     return found
   }
+  const put = (draft: ItemDraft): Item => {
+    sequence += 1
+    const added = item({ startMs: null, endMs: null, ...draft, id: `neu-${sequence}` })
+    if ('repeatRule' in draft) withRule(added)
+    source.items.push(added)
+    source.emit({ what: 'added', item: added })
+    return added
+  }
 
   const source: FakeSource = {
     calendars,
@@ -155,15 +163,20 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
         return { ...read, items: [...rows.values()] }
       })
     },
+    getLinked: async (linkId: string) => {
+      record('getLinked', [linkId])
+      await gate
+      return perCalendar(undefined, (i) => i.type === 'event' && i.linkId === linkId)
+    },
     addItem: async (draft: ItemDraft, options: WriteOptions = {}) => {
       record('addItem', [draft, options])
       write()
-      sequence += 1
-      const added = item({ startMs: null, endMs: null, ...draft, id: `neu-${sequence}` })
-      if ('repeatRule' in draft) withRule(added)
-      source.items.push(added)
-      source.emit({ what: 'added', item: added })
-      return added
+      return put(draft)
+    },
+    addItems: async (drafts: ItemDraft[], options = {}) => {
+      record('addItems', [drafts, options])
+      write()
+      return drafts.map(put)
     },
     modifyItem: async (ref: ItemRef, changes: ItemChanges, options: WriteOptions = {}) => {
       record('modifyItem', [ref, changes, options])

@@ -77,6 +77,10 @@ export interface Settings {
   completedShown: boolean
   /** Aufgaben stehen in Woche, Tagesspalten und Monat; sonst nur in der Aufgabenliste */
   tasksInViews: boolean
+  /** Planen, «Zeit finden» und Heute nennen das ganze Datum statt nur die Zahl des Tages */
+  dayMonthName: boolean
+  /** Die Monatsleiste links zeigt neben jeder Woche ihre Kalenderwoche */
+  miniWeekNumbers: boolean
   /** Welche sieben Tage die Woche beim Öffnen und nach «Heute» zeigt */
   weekShows: TodayPlace
   /** Dasselbe für die Tagesspalten */
@@ -115,7 +119,7 @@ export interface Settings {
   findTimeView: FindTimeView
   findTimeStartOnly: FindTimeStartOnly
   findTimeOutput: FindTimeOutput
-  /** Strg+Mausrad blättert in der Wochenansicht von «Zeit finden» tageweise */
+  /** Strg+Mausrad blättert in der Tages- und in der Wochenansicht von «Zeit finden» tageweise */
   findTimeCtrlWheel: boolean
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
@@ -155,6 +159,8 @@ export const DEFAULT_SETTINGS: Settings = {
   todayOpacity: 40,
   completedShown: false,
   tasksInViews: true,
+  dayMonthName: true,
+  miniWeekNumbers: true,
   weekShows: 'center',
   dayColumnsShows: 'center',
   taskListShown: true,
@@ -232,6 +238,8 @@ export function parseSettings(value: unknown): Settings {
     completedShown: stored.completedShown === true,
     // Nur ein ausdrückliches «nein» blendet aus
     tasksInViews: stored.tasksInViews !== false,
+    dayMonthName: stored.dayMonthName !== false,
+    miniWeekNumbers: stored.miniWeekNumbers !== false,
     weekShows: oneOf(TODAY_PLACES, stored.weekShows, DEFAULT_SETTINGS.weekShows),
     dayColumnsShows: oneOf(TODAY_PLACES, stored.dayColumnsShows, DEFAULT_SETTINGS.dayColumnsShows),
     taskListShown: stored.taskListShown !== false,

@@ -46,6 +46,7 @@ describe('Ansichten im Bereich Planen', () => {
 describe('Tagesspalten', () => {
   it('zeigt sieben Tage mit Wochentag, Datum und Zahl der Einträge', async () => {
     app = await renderApp({
+      settings: { dayMonthName: false },
       items: [
         item({ startMs: at(11, 9), endMs: at(11, 10) }),
         item({ startMs: at(11, 14), endMs: at(11, 15) }),
@@ -134,7 +135,7 @@ describe('Tagesspalten', () => {
 
 describe('Monat', () => {
   it('zeigt den Monat mit den Wochentagen und allen seinen Wochen', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     await view('month')
 

@@ -28,7 +28,11 @@ export interface CalendarSource {
   getDoneTasks(sinceMs: number): Promise<CalendarItems[]>
   /** Alle Aufgaben, offene und erledigte; eine Serie als ihr nächstes offenes Vorkommen */
   getTaskRows(): Promise<CalendarItems[]>
+  /** Die verknüpften Termine mit dieser Kennung, gleich wann sie sind */
+  getLinked(linkId: string): Promise<CalendarItems[]>
   addItem(draft: ItemDraft, options?: WriteOptions): Promise<Item>
+  /** Legt alle an oder keinen */
+  addItems(drafts: ItemDraft[], options?: NotifyOption): Promise<Item[]>
   modifyItem(ref: ItemRef, changes: ItemChanges, options?: WriteOptions): Promise<Item>
   deleteItem(ref: ItemRef, options?: WriteOptions): Promise<void>
   moveItem(
@@ -84,6 +88,8 @@ export class CalendarStore {
   private rowsWatched = false
   private rowsChanged = false
   private rowErrors: string[] = []
+  /** Gelesene Gruppen verknüpfter Termine; nach jeder Änderung an einem Termin wieder leer */
+  private readonly groups = new Map<string, Promise<Item[]>>()
   private readonly listeners = new Set<() => void>()
   private readonly dirty = new Set<string>()
   private readonly unsubscribe: (() => void)[] = []
@@ -281,11 +287,13 @@ export class CalendarStore {
   }
 
   private apply(item: Item): void {
+    this.groups.clear()
     this.cache.put(item)
     this.track(item)
   }
 
   private forget(item: Item): void {
+    this.groups.clear()
     this.cache.remove(item)
     this.track(item, true)
   }
@@ -317,6 +325,30 @@ export class CalendarStore {
     this.apply(saved)
     this.emit()
     return saved
+  }
+
+  /** Legt alle Einträge an oder keinen */
+  async addAll(drafts: ItemDraft[], options: NotifyOption = {}): Promise<Item[]> {
+    const saved = await this.source.addItems(drafts, options)
+    for (const item of saved) this.apply(item)
+    this.emit()
+    return saved
+  }
+
+  /** Die Gruppe verknüpfter Termine nach Beginn geordnet, auch was die Ansicht nicht zeigt */
+  linked(linkId: string): Promise<Item[]> {
+    const known = this.groups.get(linkId)
+    if (known) return known
+    const reading = this.source
+      .getLinked(linkId)
+      .then((results) =>
+        results
+          .flatMap(({ items }) => items)
+          .toSorted((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0)),
+      )
+    this.groups.set(linkId, reading)
+    reading.catch(() => this.groups.delete(linkId))
+    return reading
   }
 
   async remove(item: Item, options: WriteOptions = {}): Promise<void> {
@@ -363,6 +395,7 @@ export class CalendarStore {
 
   private itemChanged({ what, item }: Change): void {
     this.track(item, what === 'deleted')
+    this.groups.clear()
     // Thunderbird meldet eine Serie als Ganzes: Ihre Zeile steht erst nach dem Lesen fest
     if (item.type === 'task') this.rowsChanged = true
     this.scheduleReload(item.calendarId)
@@ -370,6 +403,7 @@ export class CalendarStore {
 
   private calendarChanged({ what, calendarId }: CalendarChange): void {
     this.calendarsChanged = true
+    this.groups.clear()
     if (what === 'removed') {
       this.cache.dropCalendar(calendarId)
       this.dirty.delete(calendarId)

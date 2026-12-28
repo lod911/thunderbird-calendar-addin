@@ -3,6 +3,7 @@ import { type ComponentChildren, createContext } from 'preact'
 import { useCallback, useContext, useState } from 'preact/hooks'
 import type { Item, ItemType, MailLink } from '../../core/calendar/types'
 import type { Find } from '../../core/detect/detect'
+import type { Slot } from '../../core/find-time/slots'
 import type { MailDraft } from '../../core/mail/mail-draft'
 import {
   type Draft,
@@ -15,6 +16,7 @@ import {
 } from '../../core/panel/draft'
 import type { PickView } from '../../core/pick/pick'
 import { useApp } from '../app-context'
+import type { PanelTab } from '../linked/LinkedTab'
 
 /** Was das Feld zusätzlich zeigt, wenn der Entwurf aus einer Mail kommt */
 export interface PanelMail {
@@ -25,8 +27,18 @@ export interface PanelMail {
   source: MailLink
 }
 
+/** Die Vorschläge aus «Zeit finden», die mit den Angaben im Feld gebucht werden */
+export interface Booking {
+  slots: Slot[]
+  onBooked(linkId: string, slots: Slot[]): void
+}
+
 export interface PanelState {
   draft: Draft
+  /** Die gezeigte Lasche; `linked` gilt nur, solange der Termin zu einer Gruppe gehört */
+  tab: PanelTab
+  /** Statt eines Eintrags entstehen mehrere: Datum und Zeit kommen aus den Vorschlägen */
+  booking: Booking | null
   /** Ein neuer Entwurf, dessen Zeit noch der Standard ist: Mit der Art wechselt auch die Zeit */
   isStandard: boolean
   /** `null`: kein Entwurf aus einer Mail */
@@ -39,7 +51,12 @@ export interface PanelApi {
   pickView: PickView
   setPickView(view: PickView): void
   openNew(type: ItemType, at?: Partial<Times>): void
-  openItem(item: Item): void
+  openItem(item: Item, tab?: PanelTab): void
+  setTab(tab: PanelTab): void
+  /** Ein neuer Termin, dessen Angaben für alle Vorschläge gelten */
+  openBooking(booking: Booking): void
+  /** Die Liste der Vorschläge hat sich bei offenem Formular geändert */
+  setBookingSlots(slots: Slot[]): void
   /** Das Duplikat eines Eintrags als neuer Entwurf: unverändert und noch nicht geschrieben */
   openDuplicate(item: Item): void
   /** Macht aus dem Entwurf im Feld ein Duplikat, mit allem, was dort gerade steht */
@@ -52,6 +69,9 @@ export interface PanelApi {
   update(change: (draft: Draft) => Draft, keepsStandard?: boolean): void
   close(): void
 }
+
+/** Ein Entwurf ohne Mail, Vorschläge oder zweite Lasche */
+const PLAIN = { isStandard: false, tab: 'data', booking: null, mail: null } as const
 
 const PanelContext = createContext<PanelApi | null>(null)
 
@@ -73,34 +93,45 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
   const [pickView, setPickView] = useState<PickView>('week')
 
   const openNew = (type: ItemType, at?: Partial<Times>) =>
-    setState({ draft: newDraft(type, context, at), isStandard: !at, mail: null })
+    setState({ ...PLAIN, draft: newDraft(type, context, at), isStandard: !at })
   const openItem = useCallback(
-    (item: Item) => setState({ draft: draftOf(item), isStandard: false, mail: null }),
+    (item: Item, tab: PanelTab = 'data') => setState({ ...PLAIN, draft: draftOf(item), tab }),
+    [],
+  )
+  const setTab = useCallback(
+    (tab: PanelTab) => setState((current) => current && { ...current, tab }),
+    [],
+  )
+  const openBooking = (booking: Booking) =>
+    setState({ ...PLAIN, draft: newDraft('event', context), booking })
+  const setBookingSlots = useCallback(
+    (slots: Slot[]) =>
+      setState((current) =>
+        current?.booking ? { ...current, booking: { ...current.booking, slots } } : current,
+      ),
     [],
   )
   const openDuplicate = useCallback(
-    (item: Item) => setState({ draft: duplicated(draftOf(item)), isStandard: false, mail: null }),
+    (item: Item) => setState({ ...PLAIN, draft: duplicated(draftOf(item)) }),
     [],
   )
   const duplicate = useCallback(
-    () =>
-      setState(
-        (current) => current && { draft: duplicated(current.draft), isStandard: false, mail: null },
-      ),
+    () => setState((current) => current && { ...PLAIN, draft: duplicated(current.draft) }),
     [],
   )
   const openMail = useCallback(({ draft, finds, chosen }: MailDraft) => {
     if (!draft.mail) return
     // Ohne Fund gilt der Standard: Mit der Art wechselt dann auch die Zeit
-    setState({ draft, isStandard: chosen < 0, mail: { finds, chosen, source: draft.mail } })
+    const mail = { finds, chosen, source: draft.mail }
+    setState({ ...PLAIN, draft, isStandard: chosen < 0, mail })
   }, [])
   const chooseFind = (index: number) =>
     setState((current) => {
       const find = current?.mail?.finds[index]
       if (!current?.mail || !find) return current
       return {
+        ...PLAIN,
         draft: withFind(current.draft, find, context),
-        isStandard: false,
         mail: { ...current.mail, chosen: index },
       }
     })
@@ -124,6 +155,9 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     setPickView,
     openNew,
     openItem,
+    setTab,
+    openBooking,
+    setBookingSlots,
     openDuplicate,
     duplicate,
     openMail,

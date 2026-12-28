@@ -450,6 +450,18 @@ kbd {
   text-align: center;
 }
 
+.mini .mg.wks {
+  grid-template-columns: 20px repeat(7, 1fr);
+}
+
+.mini .kw {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  align-self: center;
+  border-right: 1px solid var(--line-soft);
+}
+
 .mini .mw {
   font-size: 11px;
   color: var(--muted);
@@ -992,6 +1004,74 @@ input[type="number"] {
   padding: 0 7px;
 }
 
+/* Mit Monatsname: Wochentag und darunter das Datum. Hat das ganze Datum nicht Platz, steht die
+   Kurzform da («Mi», «13. Jan.»); lange Monatsnamen brauchen mehr Platz. */
+.wkh .dh :is(.ld, .sd) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.wkh .dh :is(.ld, .sd) b {
+  font-size: 12px;
+  margin-left: 0;
+}
+
+.wkh .dh.today :is(.ld, .sd) b {
+  padding: 0 5px;
+  margin-left: -5px;
+}
+
+.wkh .dh .sd,
+.mc .n .sn {
+  display: none;
+}
+
+.mow .mc {
+  container-type: inline-size;
+}
+
+.mc .n {
+  white-space: nowrap;
+}
+
+@container (max-width: 132px) {
+  .wkh .dh .ld.lm,
+  .mc .n .ln.lm {
+    display: none;
+  }
+
+  .wkh .dh .ld.lm + .sd {
+    display: flex;
+  }
+
+  .mc .n .ln.lm + .sn {
+    display: inline;
+  }
+}
+
+@container (max-width: 108px) {
+  .wkh .dh .ld,
+  .mc .n .ln {
+    display: none;
+  }
+
+  .wkh .dh .sd {
+    display: flex;
+  }
+
+  .mc .n .sn {
+    display: inline;
+  }
+}
+
+@container (max-width: 54px) {
+  .wkh .dh .mm,
+  .mc .n .mm {
+    display: none;
+  }
+}
+
 .wka .lab {
   font-size: 10.5px;
   color: var(--muted);
@@ -1317,6 +1397,11 @@ body.dragging * {
   display: block;
 }
 
+/* In der schmalen Spalte rückt das Datum als Ganzes auf die nächste Zeile */
+.dcol .dhd .nw {
+  white-space: nowrap;
+}
+
 .dcol.today .dhd b {
   color: var(--accent);
 }
@@ -1549,6 +1634,139 @@ body.resizing * {
 
 .panel .pf .btn.ic {
   padding-inline: 7px;
+}
+
+.panel :is(.pc, .pf).off {
+  display: none;
+}
+
+/* Verknüpfte Termine: die zweite Lasche */
+.ltabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ltabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.ltabs button:hover {
+  color: var(--text);
+}
+
+.ltabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.lkhead {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.chip.prov {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.chip.ok {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  align-self: flex-start;
+  background: var(--ok-soft);
+  border-color: var(--success);
+  padding: 4px 10px;
+}
+
+.chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+:is(.lklist, .lktimes) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lklist li {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding-right: 4px;
+}
+
+.lklist li.own {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lklist .go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.lklist .go:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.lklist .go b {
+  display: block;
+  font-weight: 600;
+}
+
+.lklist .go:hover:not(:disabled) b {
+  text-decoration: underline;
+}
+
+.lktimes li {
+  border-left: 3px solid var(--accent);
+  padding: 2px 8px;
+}
+
+.lkkeep {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
 }
 
 /* Feld «Ort» mit Vorschlägen (K10.4) */
@@ -2146,6 +2364,11 @@ body.resizing * {
   margin-top: 2px;
 }
 
+.hl .hday {
+  margin: -4px 4px 6px;
+  color: var(--muted);
+}
+
 .hrow {
   display: flex;
   gap: 8px;
@@ -2532,6 +2755,21 @@ button.gap:focus-visible {
   color: var(--danger);
   font-size: 12px;
   display: block;
+}
+
+.zs li .ok {
+  color: var(--success);
+  font-size: 12px;
+  display: block;
+}
+
+.zs > [data-act="book"] {
+  align-self: flex-start;
+}
+
+/* Beim Buchen steht das Formular an der Stelle der Liste; für beide nebeneinander fehlt der Platz */
+.zf.booking .zs {
+  display: none;
 }
 
 /* Die Einladung, auf welche die Tabelle antwortet */

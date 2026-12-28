@@ -7,6 +7,7 @@ import { writableCalendars } from '../../core/calendar/choice'
 import { describeRule } from '../../core/calendar/repeat-rule'
 import type { Item, ItemType } from '../../core/calendar/types'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
+import { concernsGroup } from '../../core/linked/linked'
 import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
 import {
@@ -43,9 +44,13 @@ import { recentOf } from '../../core/quick/quick'
 import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
 import { MINUTE_MS, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
-import { useActions } from '../actions'
+import { linkedQuestion } from '../../core/write/question'
+import { errorText, useActions } from '../actions'
 import { DEFAULT_COLOR, t, useApp, useAreas } from '../app-context'
 import { Icon } from '../icons'
+import { BookTimes } from '../linked/BookParts'
+import { LinkedTab, PanelTabs } from '../linked/LinkedTab'
+import { ownLinkId, useLinkedActions, useLinkedGroups } from '../linked/linked-actions'
 import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
@@ -86,10 +91,15 @@ export function ItemPanel({ filter }: Props) {
 }
 
 function OpenPanel({ state, filter }: Props & { state: PanelState }) {
-  const { draft, isStandard } = state
+  const { draft, isStandard, booking } = state
   const { store, settings, updateSettings, mailWindow } = useApp()
   const panel = usePanel()
   const actions = useActions()
+  const linked = useLinkedActions()
+  const linkId = ownLinkId(draft.item)
+  const group = useLinkedGroups(linkId ? [linkId] : []).get(linkId ?? '') ?? []
+  const hasGroup = linkId !== null && group.length > 1
+  const isLinkedTab = hasGroup && state.tab === 'linked'
   const context = useDraftContext()
   const [error, setError] = useState<FieldError | null>(null)
   const areas = useAreas()
@@ -151,7 +161,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (dayMs !== null) store.preload(dayMs, addDays(dayMs, 1)).catch(() => {})
   }, [store, dayMs])
   const overlaps =
-    dayMs === null ? [] : draftOverlaps(draft, filter(store.itemsIn(dayMs, addDays(dayMs, 2))))
+    dayMs === null || booking
+      ? []
+      : draftOverlaps(draft, filter(store.itemsIn(dayMs, addDays(dayMs, 2))))
 
   const calendars = writableCalendars(store.calendars, draft.type)
   const ownCalendar = store.calendar(draft.calendarId)
@@ -206,7 +218,15 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
         describeWhen(entry, t),
       )
     let isDone: boolean
-    if (!tidy.item) {
+    if (booking) {
+      const entry = draftItem(tidy)
+      const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
+      const { slots, onBooked } = booking
+      if (slots.length === 0) return
+      const bookedAs = await linked.book(entry, preview, slots)
+      if (bookedAs) onBooked(bookedAs, slots)
+      isDone = bookedAs !== null
+    } else if (!tidy.item) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
       // Aus dem Fenster bei der Mail führt die Meldung in den Kalender
@@ -221,7 +241,25 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       const recent = isDone && mailWindow && tidy.mail ? recentOf(preview, context.nowMs) : null
       if (recent) mailWindow?.remember(recent)
     } else {
-      const { changes: edited, calendarId, type } = draftChanges(tidy)
+      const drafted = draftChanges(tidy)
+      const { changes: edited, calendarId, type } = drafted
+      // Gelesen wird frisch: Die Gruppe kann sich seit dem Öffnen geändert haben
+      let all: Item[] = []
+      try {
+        if (linkId && concernsGroup(drafted)) all = await store.linked(linkId)
+      } catch (caught) {
+        // Ohne die Gruppe liesse sich nicht fragen; still nur den einen zu ändern wäre falsch
+        const text = t('saveFailed', tidy.item.title, errorText(caught))
+        return actions.toast(text, { isError: true })
+      }
+      if (all.length > 1) {
+        const answer = await actions.ask(linkedQuestion(tidy.item, all.length))
+        if (!answer) return
+        if (answer.allLinked) {
+          if (await linked.saveAll(tidy, all)) panel.close()
+          return
+        }
+      }
       const wasDone = tidy.item.isCompleted
       const changes = endsWaiting(
         tidy.item,
@@ -254,7 +292,12 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (event.key === 'Escape') {
       event.stopPropagation()
       panel.close()
-    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !isLocked) {
+    } else if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !isLocked &&
+      !isLinkedTab
+    ) {
       event.preventDefault()
       void save()
     }
@@ -343,22 +386,28 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
         onKeyDown={onKeyDown}
       >
         <div class="ph">
-          {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
-          <div class="seg" role="group" aria-label={t('panelTypeLabel')}>
-            {TYPES.map(({ type, label, icon }) => (
-              <button
-                key={type}
-                type="button"
-                data-type={type}
-                aria-pressed={draft.type === type}
-                disabled={isLocked || (type === 'task' && !canBeTask)}
-                onClick={() => set((current) => withType(current, type, context, isStandard), true)}
-              >
-                <Icon name={icon} />
-                {t(label)}
-              </button>
-            ))}
-          </div>
+          {booking ? (
+            <b>{t('bookTitle')}</b>
+          ) : (
+            // biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular
+            <div class="seg" role="group" aria-label={t('panelTypeLabel')}>
+              {TYPES.map(({ type, label, icon }) => (
+                <button
+                  key={type}
+                  type="button"
+                  data-type={type}
+                  aria-pressed={draft.type === type}
+                  disabled={isLocked || (type === 'task' && !canBeTask)}
+                  onClick={() =>
+                    set((current) => withType(current, type, context, isStandard), true)
+                  }
+                >
+                  <Icon name={icon} />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          )}
           <span class="sp" />
           <button
             type="button"
@@ -372,11 +421,30 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           </button>
         </div>
 
-        <div class="pc">
+        {hasGroup && <PanelTabs tab={state.tab} count={group.length} onTab={panel.setTab} />}
+        {isLinkedTab && item && (
+          <LinkedTab item={item} group={group} isUnsaved={isUnsaved(draft)} />
+        )}
+        {/* Bleibt hinter der zweiten Lasche stehen: Sonst ginge verloren, was getippt ist */}
+        <div class={`pc${isLinkedTab ? ' off' : ''}`}>
           {isLocked && (
             <div class="dayp">
               <Icon name="lock" />
               {t('panelReadOnly')}
+            </div>
+          )}
+          {item?.isProvisional && !item.isInvitation && !isLocked && !isTask && (
+            <div class="lkhead">
+              <span class="chip prov">{t('linkedProvisional')}</span>
+              <button
+                type="button"
+                class="btn sm"
+                data-act="confirm-one"
+                onClick={() => void linked.confirm([item])}
+              >
+                <Icon name="check" />
+                {t('linkedConfirmOne')}
+              </button>
             </div>
           )}
           <div class="fld">
@@ -435,7 +503,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             </div>
           )}
 
-          {isTask ? (
+          {booking ? (
+            <BookTimes slots={booking.slots} />
+          ) : isTask ? (
             <div class="fld">
               <span class="lb">{t('panelDue')}</span>
               <div class="frow">
@@ -491,7 +561,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             </div>
           )}
 
-          {hasDate && !isLocked && (
+          {hasDate && !isLocked && !booking && (
             <div class="fld">
               <span class="lb">{t('panelShift')}</span>
               <div class="frow">
@@ -569,31 +639,32 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             </select>,
           )}
 
-          {field(
-            'repeat',
-            t('panelRepeat'),
-            <>
-              <button
-                type="button"
-                class="btn rptb"
-                id="lk-repeat"
-                data-f="repeat"
-                aria-haspopup="dialog"
-                title={t('repeatDialogOpen')}
-                disabled={isLocked || !hasDate}
-                onClick={() => setRepeating(true)}
-              >
-                {draft.isRepeatKept
-                  ? t('repeatCustom')
-                  : describeRule(hasDate ? draft.repeatRule : null, repeatStartMs, t)}
-              </button>
-              {isSeriesReplaced && (
-                <span class="muted small" data-note="repeat-series">
-                  {t('panelRepeatSeries')}
-                </span>
-              )}
-            </>,
-          )}
+          {!booking &&
+            field(
+              'repeat',
+              t('panelRepeat'),
+              <>
+                <button
+                  type="button"
+                  class="btn rptb"
+                  id="lk-repeat"
+                  data-f="repeat"
+                  aria-haspopup="dialog"
+                  title={t('repeatDialogOpen')}
+                  disabled={isLocked || !hasDate}
+                  onClick={() => setRepeating(true)}
+                >
+                  {draft.isRepeatKept
+                    ? t('repeatCustom')
+                    : describeRule(hasDate ? draft.repeatRule : null, repeatStartMs, t)}
+                </button>
+                {isSeriesReplaced && (
+                  <span class="muted small" data-note="repeat-series">
+                    {t('panelRepeatSeries')}
+                  </span>
+                )}
+              </>,
+            )}
 
           {!isTask && (
             <>
@@ -681,15 +752,25 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           )}
         </div>
 
-        <div class="pf">
+        <div class={`pf${isLinkedTab ? ' off' : ''}`}>
           {isLocked ? (
             <button type="button" class="btn" data-act="close-foot" onClick={panel.close}>
               {t('buttonClose')}
             </button>
           ) : (
             <>
-              <button type="button" class="btn pri" data-act="save" onClick={() => void save()}>
-                {t('buttonSave')}
+              <button
+                type="button"
+                class="btn pri"
+                data-act="save"
+                disabled={booking?.slots.length === 0}
+                onClick={() => void save()}
+              >
+                {!booking
+                  ? t('buttonSave')
+                  : booking.slots.length === 1
+                    ? t('bookSaveOne')
+                    : t('bookSaveMany', booking.slots.length)}
               </button>
               <button type="button" class="btn" data-act="cancel" onClick={panel.close}>
                 {t('buttonCancel')}

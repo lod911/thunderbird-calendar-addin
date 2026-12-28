@@ -2,13 +2,14 @@
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { type FreeWindow, freeGaps } from '../../core/find-time/gaps'
-import { formatMinutes, weekdayShort } from '../../core/format/format'
+import { formatMinutes } from '../../core/format/format'
 import { layoutBars } from '../../core/layout/bars'
 import { layoutDay } from '../../core/layout/day-grid'
 import { isoDate, isSameDay, minutesOfDay, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t } from '../app-context'
+import { DayHead } from './DayHead'
 import { HOUR_PX, ItemBar, ItemBlock, minutesToPx } from './items'
 
 /** Beim Öffnen steht diese Stunde zuoberst */
@@ -22,6 +23,8 @@ interface Props {
   items: Item[]
   nowMs: number
   selectedKey: string | null
+  /** Das ganze Datum statt der Zahl; das Overlay «Wann?» bleibt bei der Zahl */
+  withMonth?: boolean
   /** Overlay «Wann?»: freie Zeit in diesem Fenster grün zeigen */
   free?: Free
 }
@@ -102,7 +105,15 @@ export function DayColumn({
   )
 }
 
-export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, free }: Props) {
+export function WeekView({
+  firstDayMs,
+  dayCount = 7,
+  items,
+  nowMs,
+  selectedKey,
+  withMonth = false,
+  free,
+}: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (scroller.current) {
@@ -121,8 +132,7 @@ export function WeekView({ firstDayMs, dayCount = 7, items, nowMs, selectedKey, 
             data-drop="day"
             data-date={isoDate(day)}
           >
-            <span class="wd">{weekdayShort(day)}</span>
-            <b>{new Date(day).getDate()}</b>
+            <DayHead dayMs={day} withMonth={withMonth} />
           </div>
         ))}
       </div>

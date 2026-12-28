@@ -214,6 +214,8 @@ const MAIL_ID = 'X-LINUS-MAIL-ID'
 const MAIL_EXCERPT = 'X-LINUS-MAIL-EXCERPT'
 /** «wartet auf …» an einer zugewiesenen Aufgabe (V172); kodiert vom Add-in, hier nur abgelegt */
 const WAITING = 'X-LINUS-WAITING'
+/** Verknüpfte Termine tragen dieselbe Kennung */
+const LINK = 'X-LINUS-LINK'
 
 function setText(item, name, value) {
   if (value) item.setProperty(name, value)
@@ -255,6 +257,8 @@ function describeItem(item) {
     mailId: item.getProperty(MAIL_ID) ?? '',
     mailExcerpt: item.getProperty(MAIL_EXCERPT) ?? '',
     waiting: item.getProperty(WAITING) ?? '',
+    linkId: item.getProperty(LINK) ?? null,
+    isProvisional: !isTask && item.getProperty('STATUS') === 'TENTATIVE',
     reminders: describeReminders(item, startMs, endMs),
     attendees: describeAttendees(item),
     isInvitation: cal.itip.isInvitation(item),
@@ -390,6 +394,8 @@ const CHANGEABLE = new Set([
   'mailId',
   'mailExcerpt',
   'waiting',
+  'linkId',
+  'isProvisional',
   'reminders',
   'isCompleted',
   'percentComplete',
@@ -575,11 +581,16 @@ function applyChanges(item, changes, calendar = item.calendar) {
   if ('mailId' in changes) setText(item, MAIL_ID, changes.mailId)
   if ('mailExcerpt' in changes) setText(item, MAIL_EXCERPT, changes.mailExcerpt)
   if ('waiting' in changes) setText(item, WAITING, changes.waiting)
+  if ('linkId' in changes) setText(item, LINK, changes.linkId)
   if ('reminders' in changes) applyReminders(item, changes.reminders)
   if (item.isTodo()) {
     if ('isCompleted' in changes) item.isCompleted = changes.isCompleted
     if ('percentComplete' in changes) item.percentComplete = changes.percentComplete
-  } else if ('attendees' in changes) applyAttendees(item, changes.attendees, calendar)
+  } else {
+    if ('attendees' in changes) applyAttendees(item, changes.attendees, calendar)
+    if ('isProvisional' in changes)
+      item.setProperty('STATUS', changes.isProvisional ? 'TENTATIVE' : 'CONFIRMED')
+  }
   applyTimes(item, changes)
   applyRepeat(item, changes)
 }
@@ -771,7 +782,8 @@ function notifyAttendees(operation, item, oldItem, notify) {
   }
 }
 
-async function addItem({ calendarId, type, ...fields }, notify) {
+/** Der neue Eintrag, geprüft, aber noch nicht gespeichert */
+function prepareNew({ calendarId, type, ...fields }) {
   const calendar = findCalendar(calendarId, cal.acl.userCanAddItemsToCalendar)
   const isTask = type === 'task'
   if (isTask && calendar.getProperty('capabilities.tasks.supported') === false) {
@@ -783,9 +795,38 @@ async function addItem({ calendarId, type, ...fields }, notify) {
   const item = isTask ? new CalTodo() : new CalEvent()
   item.id = cal.getUUID()
   applyChanges(item, fields, calendar)
+  return { calendar, item }
+}
+
+async function addItem(draft, notify) {
+  const { calendar, item } = prepareNew(draft)
   const saved = await store(() => calendar.addItem(item))
   notifyAttendees('ADD', saved, null, notify)
   return describeItem(saved)
+}
+
+/**
+ * Legt alle Einträge an oder keinen: Scheitert einer, verschwinden die schon angelegten wieder.
+ * Verständigt wird erst, wenn alle gespeichert sind.
+ */
+async function addItems(drafts, notify) {
+  const prepared = drafts.map(prepareNew)
+  const added = []
+  try {
+    for (const { calendar, item } of prepared) {
+      added.push({ calendar, saved: await store(() => calendar.addItem(item)) })
+    }
+  } catch (error) {
+    const undone = await Promise.allSettled(
+      added.map(({ calendar, saved }) => calendar.deleteItem(saved)),
+    )
+    if (undone.some(({ status }) => status === 'rejected')) {
+      throw new DataError('partly-added', error.message)
+    }
+    throw error
+  }
+  for (const { saved } of added) notifyAttendees('ADD', saved, null, notify)
+  return added.map(({ saved }) => describeItem(saved))
 }
 
 async function modifyItem(ref, changes, scope, notify) {
@@ -832,7 +873,8 @@ async function deleteItem(ref, scope, notify) {
  * mit `restoreItem` zurück, samt allem, was Linus-Kalender nicht kennt.
  */
 const removed = new Map()
-const REMOVED_MAX = 20
+/** Reicht auch, wenn eine grosse Gruppe verknüpfter Termine auf einmal gelöscht wird */
+const REMOVED_MAX = 200
 const removedKey = (calendarId, id) => `${calendarId}\n${id}`
 
 function remember(item) {
@@ -1297,12 +1339,52 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
     },
   }
 
+  /**
+   * Welche Termine eines Kalenders verknüpft sind: Kalender → { Kennung des Termins → Gruppe }.
+   * Thunderbird sucht nicht nach Eigenschaften, und alle Termine zu lesen dauert bei 20 000
+   * Einträgen über eine Sekunde. Darum wird einmal gelesen und danach nachgeführt, was der
+   * Beobachter meldet.
+   */
+  links = new Map()
+
+  async linksOf(calendar) {
+    const known = this.links.get(calendar.id)
+    if (known) {
+      await known.reading
+      return known.found
+    }
+    const found = new Map()
+    const read = async () => {
+      const events = calendar.getItems(Ci.calICalendar.ITEM_FILTER_TYPE_EVENT, 0, null, null)
+      for await (const chunk of cal.iterate.streamValues(events)) {
+        for (const event of chunk) {
+          const link = event.getProperty(LINK)
+          // Was der Beobachter inzwischen gemeldet hat, ist neuer
+          if (link && !found.has(event.id)) found.set(event.id, link)
+        }
+      }
+    }
+    const reading = read()
+    const entry = { found, reading }
+    if (this.isObserving) this.links.set(calendar.id, entry)
+    try {
+      await reading
+    } catch (error) {
+      if (this.links.get(calendar.id) === entry) this.links.delete(calendar.id)
+      throw error
+    }
+    return found
+  }
+
   itemChanged(what, item) {
+    const link = what === 'deleted' ? null : item.getProperty(LINK)
+    this.links.get(item.calendar.id)?.found.set(item.id, link)
     const change = { what, item: describeItem(item) }
     for (const fire of this.changeListeners) fire.async(change)
   }
 
   calendarChanged(what, calendar) {
+    this.links.delete(calendar.id)
     for (const fire of this.calendarListeners) fire.async({ what, calendarId: calendar.id })
   }
 
@@ -1338,6 +1420,7 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
     } else {
       cal.manager.removeCalendarObserver(this.observer)
       cal.manager.removeObserver(this.managerObserver)
+      this.links.clear()
     }
   }
 
@@ -1428,7 +1511,17 @@ this.calendarData = class extends ExtensionCommon.ExtensionAPIPersistent {
         })
       },
 
+      /** Die Termine einer Gruppe, gleich wann sie sind; eine Serie als ein Eintrag */
+      getLinked: (linkId) =>
+        readAllCalendars(async (calendar) => {
+          const links = await this.linksOf(calendar)
+          const ids = [...links].filter(([, link]) => link === linkId).map(([id]) => id)
+          const events = await Promise.all(ids.map((id) => calendar.getItem(id)))
+          return events.filter(Boolean).map(describeItem)
+        }),
+
       addItem,
+      addItems,
       modifyItem,
       deleteItem,
       moveItem,

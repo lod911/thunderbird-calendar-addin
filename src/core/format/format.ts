@@ -98,6 +98,20 @@ const MONTHS_SHORT = [
   'Nov.',
   'Dez.',
 ] as const
+/** «29. Januar 2026» */
+export const formatDayFull = (ms: number): string =>
+  `${new Date(ms).getDate()}. ${formatMonthTitle(ms)}`
+
+/** «Dienstag, 29. Januar 2026» */
+export const formatDayWithWeekday = (ms: number): string =>
+  `${weekdayLong(ms)}, ${formatDayFull(ms)}`
+
+/** «29.» und «Jan.»: getrennt, weil der Monat in der schmalsten Spalte wegfällt */
+export function formatDayAndMonthShort(ms: number): [day: string, month: string] {
+  const date = new Date(ms)
+  return [`${date.getDate()}.`, MONTHS_SHORT[date.getMonth()] ?? '']
+}
+
 const numeric = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
 
 export function formatMonthTitleShort(ms: number): string {

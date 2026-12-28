@@ -4,7 +4,12 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { visibleItems } from '../../core/calendar/choice'
 import type { Item, MailLink } from '../../core/calendar/types'
 import { describeChange } from '../../core/drag/drop-rule'
-import { describeWhen, formatDateLong, formatDayTitleShort } from '../../core/format/format'
+import {
+  describeWhen,
+  formatDateLong,
+  formatDayTitleShort,
+  formatDayWithWeekday,
+} from '../../core/format/format'
 import { senderName } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
 import { canComplete, reminderShifts } from '../../core/reminder/reminder'
@@ -95,6 +100,9 @@ export function TodayArea({ area, onArea, shown = null, onGoto }: Props) {
               list.length > 0 && (
                 <section key={label} data-group={label}>
                   <h3 class={tone}>{t('todayGroupCount', t(label), list.length)}</h3>
+                  {settings.dayMonthName && (label === 'todayTasks' || label === 'todayEvents') && (
+                    <p class="hday">{formatDayWithWeekday(today)}</p>
+                  )}
                   {list.map((entry) => (
                     <Row
                       key={itemKey(entry)}

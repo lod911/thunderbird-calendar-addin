@@ -32,13 +32,9 @@ import {
   viewTitle,
   viewWeeks,
 } from '../../core/find-time/view'
-import {
-  formatDateLong,
-  formatDuration,
-  formatMinutes,
-  weekdayShort,
-} from '../../core/format/format'
+import { formatDateLong, formatDuration, formatMinutes } from '../../core/format/format'
 import { isBar, isScheduled } from '../../core/layout/day-grid'
+import { isBookedAs } from '../../core/linked/linked'
 import { findViewChoices } from '../../core/settings/options'
 import {
   type Area,
@@ -57,13 +53,18 @@ import {
 } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { useActions } from '../actions'
-import { t, useApp, useNow } from '../app-context'
+import { t, useApp, useAreas, useNow } from '../app-context'
 import { Toolbar } from '../CalendarApp'
 import { Icon, type IconName } from '../icons'
+import { BookButton } from '../linked/BookParts'
+import { useLinkedGroups } from '../linked/linked-actions'
 import { ItemPanel } from '../panel/ItemPanel'
+import { usePanel } from '../panel/panel-context'
+import { DayHead } from '../plan/DayHead'
 import { HOUR_PX, minutesToPx } from '../plan/items'
 import { type DayPick, MonthView } from '../plan/MonthView'
 import { Sidebar } from '../side/Sidebar'
+import { TodayButton } from '../TodayButton'
 import { wheelStep } from '../wheel'
 import { ProposalDraft } from './ProposalDraft'
 
@@ -81,7 +82,7 @@ interface Props {
   area: Area
   onArea(area: Area): void
   state: FindState
-  onState(state: FindState): void
+  onState(state: FindState | ((current: FindState) => FindState)): void
 }
 
 /** Der Rahmen unter der Maus oder die gezogene Zeitspanne */
@@ -111,6 +112,8 @@ const failed = (error: unknown) => console.error('[Linus-Kalender] Lesen fehlges
 export function FindArea({ area, onArea, state, onState }: Props) {
   const { store, settings, now } = useApp()
   const actions = useActions()
+  const panel = usePanel()
+  const areas = useAreas()
   const nowMs = useNow(now)
   const { view, dayMs, durationMinutes, slots, reply, editor } = state
   const editorSubject = editor?.subject.trim() || t('mailNoSubject')
@@ -159,24 +162,56 @@ export function FindArea({ area, onArea, state, onState }: Props) {
     move(to)
   }
   /**
-   * Wie im Bereich Planen: In der Woche wandern Shift und Rad tageweise, das Rad allein scrollt
-   * die Uhrzeit; im Monat läuft das Rad wochenweise weiter. Dazu in der Woche Strg und Rad, wenn
-   * die Einstellung es will; `preventDefault` hält dabei Thunderbirds Zoom zurück.
+   * Wie im Bereich Planen: In Tag und Woche wandern Shift und Rad tageweise, das Rad allein
+   * scrollt die Uhrzeit; im Monat läuft das Rad wochenweise weiter. Dazu in Tag und Woche Strg
+   * und Rad, wenn die Einstellung es will; `preventDefault` hält dabei Thunderbirds Zoom zurück.
    */
   const onWheel = (event: WheelEvent) => {
     const { shiftKey, ctrlKey } = event
     const isWanted =
-      view === 'month'
-        ? !shiftKey && !ctrlKey
-        : view === 'week' && (ctrlKey ? settings.findTimeCtrlWheel : shiftKey)
+      view === 'month' ? !shiftKey && !ctrlKey : ctrlKey ? settings.findTimeCtrlWheel : shiftKey
     if (!isWanted || (event.deltaY || event.deltaX) === 0) return
     event.preventDefault()
     const step = wheelStep(event, wheelRest)
     // Mitten im Ziehen bleibt die Woche stehen: Die Spalte unter der Maus gehört zu einem Tag
     if (step !== 0 && !drag.current) move(viewScrolled(state, step))
   }
-  /** Mit wem sich der Vorschlag überschneidet; beim ganzen Tag zählt auch Ganztägiges */
-  const conflictsOf = (slot: Slot) => slotConflicts(items, slot, window)
+  const groups = useLinkedGroups(slots.flatMap(({ linkId }) => linkId ?? []))
+  /** Der Termin zum Vorschlag steht noch dort; solange die Gruppe gelesen wird, gilt er als gebucht */
+  const isBooked = (slot: Slot) =>
+    slot.linkId !== undefined &&
+    (groups.get(slot.linkId)?.some((item) => isBookedAs(slot, item)) ?? true)
+  const openSlots = slots.filter((slot) => !isBooked(slot))
+  const firstBooked = slots
+    .filter(isBooked)
+    .flatMap((slot) => groups.get(slot.linkId ?? '')?.find((item) => isBookedAs(slot, item)) ?? [])
+    .at(0)
+  /**
+   * Mit wem sich der Vorschlag überschneidet; beim ganzen Tag zählt auch Ganztägiges. Der Termin,
+   * der aus dem Vorschlag entstand, ist keine Überschneidung.
+   */
+  const conflictsOf = (slot: Slot) =>
+    slotConflicts(
+      items.filter((item) => !isBookedAs(slot, item)),
+      slot,
+      window,
+    )
+  // Das Formular zum Buchen folgt der Liste, auch wenn ein gebuchter Termin verschwindet
+  const isBooking = panel.state?.booking != null
+  useEffect(() => {
+    if (isBooking) panel.setBookingSlots(openSlots)
+  }, [slots, groups, isBooking])
+  const book = () =>
+    panel.openBooking({
+      slots: openSlots,
+      onBooked: (linkId, booked) =>
+        onState((current) => ({
+          ...current,
+          slots: current.slots.map((slot) =>
+            booked.some(({ startMs }) => startMs === slot.startMs) ? { ...slot, linkId } : slot,
+          ),
+        })),
+    })
   /** Der Monat: Ein Klick schlägt den ganzen Tag vor, ein zweiter nimmt ihn wieder weg */
   const pick: DayPick = {
     classOf: (day) => {
@@ -269,6 +304,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   return (
     <>
       <Toolbar area={area} onArea={onArea}>
+        <TodayButton onClick={() => move(viewAt(view, nowMs))} />
         <button
           type="button"
           class="ib"
@@ -341,7 +377,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
             )
           }
         />
-        <div class="zf">
+        <div class={`zf${isBooking ? ' booking' : ''}`}>
           {view === 'month' ? (
             <div class="zg" onWheel={onWheel}>
               <MonthView
@@ -350,6 +386,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                 items={items}
                 nowMs={nowMs}
                 selectedKey={null}
+                withMonth={settings.dayMonthName}
                 onShowWeek={(day) => changeView('week', viewAt('week', day))}
                 pick={pick}
               />
@@ -377,8 +414,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                       title={t('findWholeDay', ...range)}
                       onClick={() => propose(wholeDay(day))}
                     >
-                      <span class="wd">{weekdayShort(day)}</span>
-                      <b>{new Date(day).getDate()}</b>
+                      <DayHead dayMs={day} withMonth={settings.dayMonthName} />
                       {allDay.length > 0 && (
                         <span class="ad">
                           {t('findAllDay', allDay.map((item) => item.title).join(', '))}
@@ -555,6 +591,7 @@ export function FindArea({ area, onArea, state, onState }: Props) {
                     <li key={slot.startMs}>
                       <span>
                         <span class="what">{slotLabel(slot)}</span>
+                        {isBooked(slot) && <span class="ok">{t('bookMark')}</span>}
                         {conflicts.length > 0 && (
                           <span class="bad">{t('findOverlap', conflicts.join(', '))}</span>
                         )}
@@ -584,6 +621,21 @@ export function FindArea({ area, onArea, state, onState }: Props) {
               />{' '}
               {t('findStartOnly')}
             </label>
+            {slots.length > 0 && (
+              <BookButton
+                open={openSlots}
+                bookedCount={slots.length - openSlots.length}
+                onBook={book}
+                onShow={
+                  firstBooked
+                    ? () => {
+                        areas?.show(firstBooked)
+                        panel.openItem(firstBooked, 'linked')
+                      }
+                    : null
+                }
+              />
+            )}
             {slots.length > 0 && (
               <ProposalDraft
                 slots={slots}

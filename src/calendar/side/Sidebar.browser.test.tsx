@@ -19,6 +19,36 @@ describe('Monatsleiste', () => {
     expect(first.map((el) => el.textContent)).toEqual(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
   })
 
+  it('nennt links die Kalenderwochen, jede nur in ihrem Monat (K15.4)', async () => {
+    app = await renderApp({ settings: { miniMonths: 2 } })
+
+    const weeks = app
+      .$$('.mini .mg')
+      .map((month) => [...month.querySelectorAll('.kw')].map((el) => el.textContent))
+    // Der 1. Februar 2027 ist ein Montag: Dieser Monat hat genau vier Wochen
+    expect(weeks).toEqual([
+      ['53', '1', '2', '3', '4'],
+      ['5', '6', '7', '8'],
+    ])
+    expect(app.$('.mini .kw')?.title).toBe('Kalenderwoche 53')
+    // Die Woche steht in der Zeile ihrer Tage, links davon
+    const box = (el: HTMLElement | null | undefined) => el?.getBoundingClientRect()
+    const [week, monday] = [box(app.$$('.mini .kw')[2]), box(miniDay('2027-01-11'))]
+    const middle = (rect: DOMRect | undefined) => (rect ? rect.top + rect.height / 2 : 0)
+    expect(middle(week)).toBeCloseTo(middle(monday), 0)
+    expect(week?.right).toBeLessThanOrEqual(monday?.left ?? 0)
+  })
+
+  it('zeigt ohne die Einstellung keine Kalenderwochen (K15.4)', async () => {
+    app = await renderApp({ settings: { miniWeekNumbers: false } })
+
+    expect(app.$('.mini .kw')).toBeNull()
+    expect(miniDay('2027-01-11')?.getBoundingClientRect().left).toBeCloseTo(
+      app.$('.mini .mw')?.getBoundingClientRect().left ?? 0,
+      0,
+    )
+  })
+
   it('markiert heute und die gezeigte Woche', async () => {
     app = await renderApp()
 

@@ -56,6 +56,8 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
           'todayOpacity',
           'completedShown',
           'tasksInViews',
+          'dayMonthName',
+          'miniWeekNumbers',
         ],
       ],
       [
@@ -205,6 +207,26 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     expect(fieldOf('placesOnline').hint).toBe(t('settingsPlacesOnlineHint'))
   })
 
+  it('beschreibt Datum mit Monatsname und Kalenderwoche links als Haken, beide an (K15.1)', () => {
+    expect(fieldOf('dayMonthName')).toEqual({
+      key: 'dayMonthName',
+      kind: 'check',
+      label: 'Kalendertag mit Monatsname anzeigen',
+      hint: t('settingsDayMonthNameHint'),
+      value: true,
+    })
+    expect(fieldOf('miniWeekNumbers')).toEqual({
+      key: 'miniWeekNumbers',
+      kind: 'check',
+      label: 'Kalenderwoche in der Monatsanzeige links anzeigen',
+      value: true,
+    })
+  })
+
+  it('nennt beim Strg+Mausrad von «Zeit finden» Tag und Woche (K15.1)', () => {
+    expect(fieldOf('findTimeCtrlWheel').hint).toBe('In der Tages- und in der Wochenansicht.')
+  })
+
   it('lässt für Woche und Tagesspalten wählen, wo heute steht; die Einzelheiten stehen im Tooltip', () => {
     const options = [
       { value: 'center', label: 'Heute in der Mitte' },
@@ -350,6 +372,13 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('findTimeStartOnly', true)).toBeNull()
     expect(set('findTimeOutput', 'csv')).toBeNull()
     expect(set('findTimeCtrlWheel', 'false')).toBeNull()
+  })
+
+  it('schaltet Monatsname und Kalenderwoche je für sich aus (K15.1)', () => {
+    expect(set('dayMonthName', false)).toEqual(settingsWith({ dayMonthName: false }))
+    expect(set('miniWeekNumbers', false)).toEqual(settingsWith({ miniWeekNumbers: false }))
+    expect(set('dayMonthName', 'false')).toBeNull()
+    expect(set('miniWeekNumbers', 0)).toBeNull()
   })
 
   it('macht aus dem Text wieder die Zahl', () => {

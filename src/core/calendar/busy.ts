@@ -7,9 +7,11 @@ import type { Item } from './types'
 export const isDeclined = (item: Item): boolean =>
   item.isInvitation && item.ownStatus === 'declined'
 
-/** Vorläufig zugesagt oder noch unbeantwortet: gestrichelt (V42) */
+/** Gestrichelt: provisorisch, vorläufig zugesagt oder noch unbeantwortet (V42) */
 export const isTentative = (item: Item): boolean =>
-  item.isInvitation && (item.ownStatus === 'tentative' || item.ownStatus === 'pending')
+  item.isInvitation
+    ? item.ownStatus === 'tentative' || item.ownStatus === 'pending'
+    : item.isProvisional
 
 /**
  * Besetzt ist ein Termin mit Uhrzeit, auch vorläufig zugesagt oder unbeantwortet. Nicht besetzt

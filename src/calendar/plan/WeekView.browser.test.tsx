@@ -11,7 +11,7 @@ const px = (value: string) => Math.round(Number.parseFloat(value))
 
 describe('Woche im Bereich Planen', () => {
   it('zeigt die laufende Woche mit Kalenderwoche und markiert heute', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     expect(app.text('.tb .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
     expect(app.$$('.wkh .dh').map((day) => day.textContent)).toEqual([
@@ -211,14 +211,14 @@ describe('Woche in einem schmalen Fenster', () => {
   }
 
   it('zeigt bei genug Platz Wochentag und Zahl', async () => {
-    app = await renderApp()
+    app = await renderApp({ settings: { dayMonthName: false } })
 
     expect(heads()).toEqual(Array(7).fill({ hasWeekday: true, isInside: true }))
   })
 
   it('lässt in schmalen Spalten den Wochentag weg; die Zahl bleibt im Kopf (V202)', async () => {
     // Im schmalen Fenster ist die Aufgabenliste zu; hier ist nur die Seite schmal, nicht das Fenster
-    app = await renderApp({ width: 700, settings: { taskListShown: false } })
+    app = await renderApp({ width: 700, settings: { taskListShown: false, dayMonthName: false } })
 
     expect(heads()).toEqual(Array(7).fill({ hasWeekday: false, isInside: true }))
   })

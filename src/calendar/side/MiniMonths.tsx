@@ -1,10 +1,11 @@
 // Monatsleiste: ein bis vier Monate, jeder Tag nach der Zahl seiner Termine gefärbt (E17).
+import { Fragment } from 'preact'
 import { useEffect, useMemo } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
 import { formatMonthTitle, WEEKDAYS_SHORT } from '../../core/format/format'
 import { densityLevel, eventCount, miniMonthCells } from '../../core/layout/mini-month'
 import { MAX_MINI_MONTHS, MIN_MINI_MONTHS } from '../../core/settings/settings'
-import { addMonths, isoDate, isSameDay, startOfMonth } from '../../core/time/days'
+import { addMonths, isoDate, isoWeek, isSameDay, startOfMonth } from '../../core/time/days'
 import { startOfWeek } from '../../core/time/week'
 import { t, useApp } from '../app-context'
 import { Icon } from '../icons'
@@ -71,6 +72,7 @@ export function MiniMonths({ monthMs, week, nowMs, filter, onGoto, onMonthStep }
           key={month}
           monthMs={month}
           withTitle={index > 0}
+          withWeeks={settings.miniWeekNumbers}
           showNeighbours={count === 1}
           items={items}
           week={week}
@@ -122,6 +124,8 @@ export function MiniMonths({ monthMs, week, nowMs, filter, onGoto, onMonthStep }
 interface MonthProps {
   monthMs: number
   withTitle: boolean
+  /** Links neben jeder Woche ihre Nummer */
+  withWeeks: boolean
   showNeighbours: boolean
   items: Item[]
   week: Props['week']
@@ -129,7 +133,16 @@ interface MonthProps {
   onGoto(dayMs: number): void
 }
 
-function MiniMonth({ monthMs, withTitle, showNeighbours, items, week, nowMs, onGoto }: MonthProps) {
+function MiniMonth({
+  monthMs,
+  withTitle,
+  withWeeks,
+  showNeighbours,
+  items,
+  week,
+  nowMs,
+  onGoto,
+}: MonthProps) {
   const cells = useMemo(
     () =>
       miniMonthCells(monthMs, showNeighbours).map(
@@ -140,30 +153,50 @@ function MiniMonth({ monthMs, withTitle, showNeighbours, items, week, nowMs, onG
   return (
     <>
       {withTitle && <div class="mt">{formatMonthTitle(monthMs)}</div>}
-      <div class="mg">
+      <div class={`mg${withWeeks ? ' wks' : ''}`}>
+        {withWeeks && <span />}
         {HEAD.map((name) => (
           <span key={name} class="mw">
             {name}
           </span>
         ))}
         {cells.map((cell, index) => {
-          if (!cell) return <span key={`leer-${index}`} />
+          const shown = index % 7 === 0 && cells.slice(index, index + 7).find(Boolean)
+          const number = shown ? isoWeek(shown.dayMs) : ''
+          const weekNumber = withWeeks && index % 7 === 0 && (
+            <span
+              class={shown ? 'kw' : undefined}
+              title={shown ? t('miniWeek', number) : undefined}
+            >
+              {number}
+            </span>
+          )
+          if (!cell) {
+            return (
+              <Fragment key={`leer-${index}`}>
+                {weekNumber}
+                <span />
+              </Fragment>
+            )
+          }
           const { dayMs, isOther, events } = cell
           const inWeek = week !== null && dayMs >= week.startMs && dayMs < week.endMs
           return (
-            <button
-              key={dayMs}
-              type="button"
-              class={`md${isOther ? ' o' : ''}${isSameDay(dayMs, nowMs) ? ' t' : ''}${
-                inWeek ? ' w' : ''
-              }${LEVEL_CLASS[densityLevel(events)]}`}
-              data-drop="miniday"
-              data-date={isoDate(dayMs)}
-              title={t(events === 1 ? 'countEvent' : 'countEvents', events)}
-              onClick={() => onGoto(dayMs)}
-            >
-              {new Date(dayMs).getDate()}
-            </button>
+            <Fragment key={dayMs}>
+              {weekNumber}
+              <button
+                type="button"
+                class={`md${isOther ? ' o' : ''}${isSameDay(dayMs, nowMs) ? ' t' : ''}${
+                  inWeek ? ' w' : ''
+                }${LEVEL_CLASS[densityLevel(events)]}`}
+                data-drop="miniday"
+                data-date={isoDate(dayMs)}
+                title={t(events === 1 ? 'countEvent' : 'countEvents', events)}
+                onClick={() => onGoto(dayMs)}
+              >
+                {new Date(dayMs).getDate()}
+              </button>
+            </Fragment>
           )
         })}
       </div>

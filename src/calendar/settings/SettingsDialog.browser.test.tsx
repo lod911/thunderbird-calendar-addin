@@ -273,7 +273,7 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     expect(app.$(`${DIALOG} [data-row="showOld"]`)).not.toBeNull()
   })
 
-  it('«Ansichten»: Lage von heute, Farbe für heute, Erledigte, Aufgaben', async () => {
+  it('«Ansichten»: Lage von heute, Farbe für heute, Erledigte, Aufgaben, Monatsname, Kalenderwoche', async () => {
     await opened()
     await openTab('Ansichten')
     expect(rows()).toEqual([
@@ -283,6 +283,8 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Heutiger Tag: Deckkraft der eigenen Farbe',
       'Erledigte Aufgaben in den Ansichten zeigen',
       'Aufgaben in Woche, Tagesspalten und Monat zeigen',
+      'Kalendertag mit Monatsname anzeigen',
+      'Kalenderwoche in der Monatsanzeige links anzeigen',
     ])
   })
 
@@ -384,7 +386,9 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     expect(app.$<HTMLElement>(`${DIALOG} [data-row="findTimeOutput"]`)?.title).toBe(
       t('settingsFindOutputTip'),
     )
-    expect(app.text(`${DIALOG} #setting-findTimeCtrlWheel-hint`)).toBe('In der Wochenansicht.')
+    expect(app.text(`${DIALOG} #setting-findTimeCtrlWheel-hint`)).toBe(
+      'In der Tages- und in der Wochenansicht.',
+    )
 
     await choose('findTimeView', 'Tag')
     await choose('findTimeStartOnly', 'In allen Ansichten')
@@ -562,6 +566,19 @@ describe('Neue Zeilen der Einstellungen', () => {
     await app.click(`${DIALOG} input[data-k="completedShown"]`)
     await app.click(`${DIALOG} input[data-k="tasksInViews"]`)
     expect(app.settings()).toMatchObject({ completedShown: true, tasksInViews: false })
+  })
+
+  it('Monatsname und Kalenderwoche: zwei Haken, beide an, jeder für sich (K15.1)', async () => {
+    await opened()
+    await openTab('Ansichten')
+    const box = (key: string) => app.$<HTMLInputElement>(`${DIALOG} input[data-k="${key}"]`)
+    expect(box('dayMonthName')?.checked).toBe(true)
+    expect(box('miniWeekNumbers')?.checked).toBe(true)
+    expect(app.text(`${DIALOG} #setting-dayMonthName-hint`)).toBe(t('settingsDayMonthNameHint'))
+    await app.click(`${DIALOG} input[data-k="dayMonthName"]`)
+    expect(app.settings()).toMatchObject({ dayMonthName: false, miniWeekNumbers: true })
+    await app.click(`${DIALOG} input[data-k="miniWeekNumbers"]`)
+    expect(app.settings()).toMatchObject({ dayMonthName: false, miniWeekNumbers: false })
   })
 })
 

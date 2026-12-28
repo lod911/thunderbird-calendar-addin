@@ -42,7 +42,9 @@ interface CalendarDataApi {
   getTasks(filter: TaskFilter): Promise<StoredItems[]>
   getDoneTasks(sinceMs: number): Promise<StoredItems[]>
   getTaskRows(): Promise<StoredItems[]>
+  getLinked(linkId: string): Promise<StoredItems[]>
   addItem(draft: StoredDraft, notify: boolean): Promise<StoredItem>
+  addItems(drafts: StoredDraft[], notify: boolean): Promise<StoredItem[]>
   modifyItem(
     ref: ItemRef,
     changes: StoredChanges,
@@ -117,6 +119,10 @@ export const getDoneTasks = (sinceMs: number): Promise<CalendarItems[]> =>
  */
 export const getTaskRows = (): Promise<CalendarItems[]> => api().getTaskRows().then(toItems)
 
+/** Die verknüpften Termine mit dieser Kennung aus allen Kalendern, gleich wann sie sind */
+export const getLinked = (linkId: string): Promise<CalendarItems[]> =>
+  api().getLinked(linkId).then(toItems)
+
 /** Die Kennwörter, mit denen das Experiment einen Fehler beim Schreiben meldet */
 const ERROR_MESSAGES = {
   'calendar-read-only': 'errorCalendarReadOnly',
@@ -126,6 +132,7 @@ const ERROR_MESSAGES = {
   'item-not-found': 'errorItemNotFound',
   'calendar-not-found': 'errorCalendarNotFound',
   'invalid-item': 'errorInvalidItem',
+  'partly-added': 'errorPartlyAdded',
   failed: 'errorFailed',
 } as const
 
@@ -162,6 +169,18 @@ const writingItem = (call: Promise<StoredItem>): Promise<Item> => writing(call).
  */
 export const addItem = (draft: ItemDraft, { notify = false }: NotifyOption = {}): Promise<Item> =>
   writingItem(api().addItem(toStored(draft) as StoredDraft, notify))
+
+/** Legt alle Einträge an oder keinen; verständigt wird erst, wenn alle gespeichert sind */
+export const addItems = (
+  drafts: ItemDraft[],
+  { notify = false }: NotifyOption = {},
+): Promise<Item[]> =>
+  writing(
+    api().addItems(
+      drafts.map((draft) => toStored(draft) as StoredDraft),
+      notify,
+    ),
+  ).then((saved) => saved.map(toItem))
 
 /**
  * Ändert nur die genannten Felder. Bei einem Vorkommen einer Serie bestimmt `scope`, ob die

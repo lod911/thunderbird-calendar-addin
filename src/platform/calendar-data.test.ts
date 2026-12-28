@@ -3,6 +3,7 @@ import messages from '../_locales/de/messages.json'
 import type { Change } from '../core/calendar/types'
 import {
   addItem,
+  addItems,
   answerInvitation,
   applyInvitation,
   CalendarDataError,
@@ -10,6 +11,7 @@ import {
   dismissReminder,
   getDoneTasks,
   getItems,
+  getLinked,
   getReminders,
   getTaskRows,
   getTasks,
@@ -42,6 +44,10 @@ const api = {
   getItems: vi.fn(async () => [{ calendarId: 'k1', items: [], durationMs: 1, error: null }]),
   getTasks: vi.fn(async () => []),
   addItem: vi.fn(async () => ({ id: 'neu' })),
+  addItems: vi.fn(async (drafts: unknown[], _notify: boolean) =>
+    drafts.map((_, index) => ({ id: `neu-${index + 1}` })),
+  ),
+  getLinked: vi.fn(async (..._args: unknown[]) => []),
   modifyItem: vi.fn(async () => ({ id: 'a' })),
   deleteItem: vi.fn(async () => undefined),
   moveItem: vi.fn(async (..._args: unknown[]) => ({ id: 'b' })),
@@ -110,6 +116,35 @@ describe('Hülle um calendarData', () => {
     ])
     expect(api.modifyItem).toHaveBeenCalledExactlyOnceWith(ref, { title: 'Neu' }, 'this', true)
     expect(api.deleteItem).toHaveBeenCalledExactlyOnceWith(ref, 'all', true)
+  })
+
+  it('legt mehrere Einträge auf einmal an, je in der gespeicherten Form', async () => {
+    const draft = { calendarId: 'k1', type: 'event', title: 'x', startMs: 0, endMs: 1 } as const
+    const linked = { ...draft, linkId: 'g', isProvisional: true }
+
+    const added = await addItems([linked, { ...linked, mail: null }])
+    await addItems([linked], { notify: true })
+
+    expect(added.map(({ id, mail }) => [id, mail])).toEqual([
+      ['neu-1', null],
+      ['neu-2', null],
+    ])
+    expect(api.addItems.mock.calls).toEqual([
+      [[linked, { ...linked, mailId: '', mailExcerpt: '' }], false],
+      [[linked], true],
+    ])
+  })
+
+  it('sagt es, wenn nach einem Fehler beim Buchen Termine stehen geblieben sind', async () => {
+    api.addItems.mockRejectedValueOnce(new Error('partly-added: failed: Netz weg'))
+    const error = await addItems([]).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ code: 'partly-added', detail: 'failed: Netz weg' })
+    expect((error as Error).message).toContain('im Kalender nachsehen')
+  })
+
+  it('fragt nach der Gruppe verknüpfter Termine', async () => {
+    await getLinked('g')
+    expect(api.getLinked).toHaveBeenCalledExactlyOnceWith('g')
   })
 
   it('zieht um, wandelt um und holt zurück, je nur mit der Kennung', async () => {

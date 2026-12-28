@@ -1,7 +1,7 @@
 // Ansicht «Tagesspalten»: sieben Tage nebeneinander, jeder mit seinen Einträgen als Karten.
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Item } from '../../core/calendar/types'
-import { monthName, weekdayLong } from '../../core/format/format'
+import { formatDayFull, monthName, weekdayLong } from '../../core/format/format'
 import { countDay, itemsOnDay } from '../../core/layout/day-list'
 import { isoDate, isSameDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
@@ -14,11 +14,20 @@ interface Props {
   items: Item[]
   nowMs: number
   selectedKey: string | null
+  /** Das ganze Datum neben dem Wochentag */
+  withMonth: boolean
   /** Zählt, wie oft «Heute» gedrückt wurde */
   todayAsked: number
 }
 
-export function DayColumnsView({ firstDayMs, items, nowMs, selectedKey, todayAsked }: Props) {
+export function DayColumnsView({
+  firstDayMs,
+  items,
+  nowMs,
+  selectedKey,
+  withMonth,
+  todayAsked,
+}: Props) {
   const board = useRef<HTMLDivElement>(null)
   // In einem schmalen Fenster passen nicht alle Tage; beim Öffnen und nach «Heute» steht die
   // Spalte von heute im Bild. Beim Blättern bleibt die Ansicht, wo sie ist.
@@ -39,9 +48,16 @@ export function DayColumnsView({ firstDayMs, items, nowMs, selectedKey, todayAsk
         return (
           <div key={day} class={`dcol${isSameDay(day, nowMs) ? ' today' : ''}`}>
             <div class="dhd" data-drop="day" data-date={isoDate(day)}>
-              <b>{weekdayLong(day)}</b>
+              {withMonth ? (
+                <b>
+                  {weekdayLong(day)}, <span class="nw">{formatDayFull(day)}</span>
+                </b>
+              ) : (
+                <b>{weekdayLong(day)}</b>
+              )}
               <span class="muted">
-                {new Date(day).getDate()}. {monthName(day)} · {counts}
+                {!withMonth && `${new Date(day).getDate()}. ${monthName(day)} · `}
+                {counts}
               </span>
             </div>
             <div class="dl" data-drop="daycol" data-date={isoDate(day)}>

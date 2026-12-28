@@ -64,7 +64,7 @@ beforeAll(async () => {
       }),
     ),
   )
-  await client.openCalendarTab()
+  await client.openCalendarWeek()
   await client.waitForElements('.tb')
 })
 afterAll(async () => {

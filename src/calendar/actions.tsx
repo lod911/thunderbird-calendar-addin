@@ -81,7 +81,7 @@ export const usePendingKey = (): string | null => {
   return pending ? itemKey(pending) : null
 }
 
-const errorText = (error: unknown): string =>
+export const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 export function ActionsProvider({ children }: { children: ComponentChildren }) {

@@ -1,7 +1,8 @@
 // Was vor dem Speichern zu fragen ist: Umfang bei Serien, Mitteilung an Eingeladene.
 import type { Calendar, Item, ItemChanges, SeriesScope, WriteOptions } from '../calendar/types'
 
-export type Operation = 'change' | 'delete' | 'create'
+/** `keep`: Ein Termin der Gruppe wird definitiv, die anderen verschwinden */
+export type Operation = 'change' | 'delete' | 'create' | 'keep'
 
 /**
  * `ask`: Der User wählt, ob die Eingeladenen eine Mail bekommen. `decline`: Er ist selbst
@@ -18,11 +19,19 @@ export interface Question {
   askScope: boolean
   notify: NotifyKind | null
   guestCount: number
+  /** Die Mitteilung betrifft so viele Termine auf einmal; ohne Angabe einen */
+  eventCount?: number
+  /** Gefragt wird, und trotzdem verschickt der Server dieses Kalenders seine Mails selbst */
+  serverAnyway?: string
+  /** So viele Termine sind verknüpft: Der User wählt «Nur dieser» oder «Alle verknüpften» */
+  linkedCount?: number
 }
 
 export interface Answer {
   scope?: SeriesScope
   notify?: boolean
+  /** «Alle verknüpften» */
+  allLinked?: boolean
 }
 
 /** Nur was sich hier ändert, geht die Eingeladenen etwas an; eine Erinnerung etwa nicht */
@@ -35,6 +44,7 @@ const CONCERNS_GUESTS: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'descriptionText',
   'descriptionHtml',
   'attendees',
+  'isProvisional',
 ])
 const REPEAT: ReadonlySet<string> = new Set<keyof ItemChanges>([
   'repeat',
@@ -117,6 +127,40 @@ export function questionFor(
   }
 }
 
+/** «Nur dieser» oder «Alle verknüpften», vor dem Speichern eines verknüpften Termins */
+export const linkedQuestion = ({ title }: Item, linkedCount: number): Question => ({
+  operation: 'change',
+  title,
+  calendarName: '',
+  askScope: false,
+  notify: null,
+  guestCount: 0,
+  linkedCount,
+})
+
+export interface AskedStep {
+  item: Item
+  calendar: Calendar | undefined
+  changes?: ItemChanges
+}
+
+/** Eine Frage für mehrere Termine auf einmal; `null`: Niemand ist eingeladen */
+export function groupQuestion(steps: AskedStep[], operation: Operation): Question | null {
+  const asked = steps
+    .map(({ item, calendar, changes }) => questionFor(item, calendar, operation, changes))
+    .filter((question): question is Question => question !== null && question.notify !== null)
+  const server = asked.find(({ notify }) => notify === 'server')
+  const main = asked.find(({ notify }) => notify !== 'server') ?? server
+  if (!main) return null
+  return {
+    ...main,
+    askScope: false,
+    guestCount: Math.max(...asked.map(({ guestCount }) => guestCount)),
+    ...(asked.length > 1 && { eventCount: asked.length }),
+    ...(server && server !== main && { serverAnyway: server.calendarName }),
+  }
+}
+
 export function writeOptions(question: Question | null, answer: Answer): WriteOptions {
   const options: WriteOptions = {}
   if (question?.askScope && answer.scope) options.scope = answer.scope
@@ -127,7 +171,9 @@ export function writeOptions(question: Question | null, answer: Answer): WriteOp
 
 /** Eine Mail ist hinausgegangen: Danach gibt es kein «Rückgängig» mehr */
 export const wasNotified = (question: Question | null, answer: Answer): boolean =>
-  question?.notify === 'server' || (question?.notify != null && answer.notify === true)
+  question?.notify === 'server' ||
+  question?.serverAnyway !== undefined ||
+  (question?.notify != null && answer.notify === true)
 
 export interface Undo {
   item: Item

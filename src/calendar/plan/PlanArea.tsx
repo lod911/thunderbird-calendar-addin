@@ -39,6 +39,7 @@ import { usePanel } from '../panel/panel-context'
 import { WhenPicker } from '../pick/WhenPicker'
 import { Sidebar } from '../side/Sidebar'
 import { TaskList } from '../side/TaskList'
+import { TodayButton } from '../TodayButton'
 import { useMedia } from '../use-media'
 import { wheelStep } from '../wheel'
 import { DayColumnsView } from './DayColumnsView'
@@ -258,20 +259,12 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           </button>
         }
       >
-        <button
-          type="button"
-          class="btn nav-today"
-          data-shrink="5"
-          aria-label={t('navToday')}
-          title={t('navTodayHint')}
+        <TodayButton
           onClick={() => {
             setPosition(todayPosition(view, now(), places))
             setTodayAsked((count) => count + 1)
           }}
-        >
-          <Icon name="today" />
-          <span class="lbl">{t('navToday')}</span>
-        </button>
+        />
         <button
           type="button"
           class="ib"
@@ -336,7 +329,13 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
           onMonthStep={(direction) => move((current) => miniStepped(current, direction))}
         />
         {view === 'week' && (
-          <WeekView firstDayMs={firstDayMs} items={items} nowMs={nowMs} selectedKey={selectedKey} />
+          <WeekView
+            firstDayMs={firstDayMs}
+            items={items}
+            nowMs={nowMs}
+            selectedKey={selectedKey}
+            withMonth={settings.dayMonthName}
+          />
         )}
         {view === 'dayColumns' && (
           <DayColumnsView
@@ -344,6 +343,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
             items={items}
             nowMs={nowMs}
             selectedKey={selectedKey}
+            withMonth={settings.dayMonthName}
             todayAsked={todayAsked}
           />
         )}
@@ -356,6 +356,7 @@ export function PlanArea({ area, onArea, shown = null, startDayMs = null }: Prop
             items={items}
             nowMs={nowMs}
             selectedKey={selectedKey}
+            withMonth={settings.dayMonthName}
             onShowWeek={(dayMs) => setPosition(positionAt('week', dayMs))}
           />
         )}

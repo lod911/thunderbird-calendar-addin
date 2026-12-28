@@ -17,10 +17,42 @@ interface Choice {
   answer: Answer | null
 }
 
-const WHAT = { change: 'askWhatChange', delete: 'askWhatDelete', create: 'askWhatCreate' } as const
+const WHAT = {
+  change: 'askWhatChange',
+  delete: 'askWhatDelete',
+  create: 'askWhatCreate',
+  keep: 'askWhatDelete',
+} as const
 
-function texts({ operation, notify, title, guestCount, calendarName }: Question) {
+/** Eine Frage für mehrere verknüpfte Termine auf einmal */
+function groupTexts(question: Question, eventCount: number) {
+  const { operation, notify, guestCount, calendarName, serverAnyway } = question
+  if (notify === 'server') {
+    return {
+      title: t('askServerTitle'),
+      text: t('askGroupServer', calendarName, eventCount, guestCount),
+    }
+  }
+  const anyway = serverAnyway ? ` ${t('askServerAnyway', serverAnyway)}` : ''
+  const keys = {
+    change: ['askGroupChangeTitle', 'askGroupChange'],
+    delete: ['askGroupDeleteTitle', 'askGroupDelete'],
+    create: ['askGroupCreateTitle', 'askGroupCreate'],
+    keep: ['askNotifyTitle', 'askGroupKeep'],
+  } as const
+  const [title, text] = keys[operation]
+  return { title: t(title, eventCount), text: t(text, guestCount) + anyway }
+}
+
+function texts(question: Question) {
+  const { operation, notify, title, guestCount, calendarName, eventCount, linkedCount } = question
   const one = guestCount === 1 ? 'One' : ''
+  if (linkedCount) {
+    return { title: t('askLinkedTitle'), text: t('askLinkedText', linkedCount - 1) }
+  }
+  if (eventCount || (operation === 'keep' && notify === 'ask')) {
+    return groupTexts(question, eventCount ?? 1)
+  }
   if (notify === 'server') {
     return {
       title: t('askServerTitle'),
@@ -31,7 +63,12 @@ function texts({ operation, notify, title, guestCount, calendarName }: Question)
     return { title: t('askDeclineTitle'), text: t('askDeclineText', title) }
   }
   if (notify === 'ask') {
-    const key = { change: 'askNotifyChange', delete: 'askNotifyDelete', create: 'askNotifyCreate' }
+    const key = {
+      change: 'askNotifyChange',
+      delete: 'askNotifyDelete',
+      create: 'askNotifyCreate',
+      keep: 'askNotifyDelete',
+    }
     return { title: t('askNotifyTitle'), text: t(`${key[operation]}${one}`, title, guestCount) }
   }
   return {
@@ -41,8 +78,15 @@ function texts({ operation, notify, title, guestCount, calendarName }: Question)
 }
 
 /** Die Knöpfe von links nach rechts; der letzte ist der hervorgehobene und hat den Fokus */
-function choices({ notify }: Question): Choice[] {
+function choices({ notify, linkedCount }: Question): Choice[] {
   const cancel: Choice = { id: 'cancel', label: t('buttonCancel'), answer: null }
+  if (linkedCount) {
+    return [
+      cancel,
+      { id: 'linked', label: t('linkedAll', linkedCount), answer: { allLinked: true } },
+      { id: 'this', label: t('linkedThis'), answer: {} },
+    ]
+  }
   if (notify === 'server') return [cancel, { id: 'save', label: t('buttonSave'), answer: {} }]
   if (notify) {
     return [

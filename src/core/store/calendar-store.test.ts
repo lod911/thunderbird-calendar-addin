@@ -201,6 +201,35 @@ describe('Speicher des Kalender-Tabs', () => {
     expect(source.callsOf('deleteItem')[0]?.[1]).toEqual({ scope: 'this' })
   })
 
+  it('legt mehrere Termine auf einmal an und zeigt sie sofort', async () => {
+    const source = fakeSource()
+    const store = await started(source)
+    await store.show(WEEK, NEXT)
+    const draft = (day: number, title: string) => ({
+      calendarId: 'work',
+      type: 'event' as const,
+      title,
+      startMs: at(day, 9),
+      endMs: at(day, 10),
+    })
+
+    const added = await store.addAll([draft(12, 'Erster'), draft(13, 'Zweiter')], { notify: true })
+
+    expect(added.map(({ title }) => title)).toEqual(['Erster', 'Zweiter'])
+    expect(titles(store)).toEqual(['Erster', 'Zweiter'])
+    expect(source.callsOf('addItems')[0]?.[1]).toEqual({ notify: true })
+  })
+
+  it('findet die Gruppe verknüpfter Termine nach Beginn geordnet, auch ausserhalb der Anzeige', async () => {
+    const linked = (title: string, day: number, linkId: string | null = 'g') =>
+      item({ title, linkId, startMs: at(day, 9), endMs: at(day, 10) })
+    const store = await started(
+      fakeSource([linked('Später', 60), linked('Früher', 12), linked('Allein', 13, null)]),
+    )
+
+    expect((await store.linked('g')).map(({ title }) => title)).toEqual(['Früher', 'Später'])
+  })
+
   it('findet einen Eintrag anhand seiner Kennung, auch eine ungeplante Aufgabe', async () => {
     const event = item({ id: 'a', title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
     const loose = item({ id: 't', type: 'task', title: 'Belege', startMs: null, endMs: null })

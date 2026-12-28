@@ -154,6 +154,8 @@ export interface AreaServices {
    * @param durationMinutes `null`: die Standard-Dauer
    */
   findTime(startMs: number | null, durationMinutes: number | null): void
+  /** Zeigt den Eintrag im Bereich Planen, in der Woche seines Beginns */
+  show(item: Item): void
   /** Ein Befehl von aussen, den die Kopfzeile noch ausführen muss (V168); `null`: keiner */
   command: TabCommandRun | null
   /** Die Kopfzeile hat den Befehl übernommen; er läuft kein zweites Mal */

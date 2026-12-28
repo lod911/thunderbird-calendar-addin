@@ -341,6 +341,11 @@ export function CalendarApp({ shown = null, findRequest = null, command = null, 
   }, [findRequest])
   const areas: AreaServices = {
     findTime: (startMs, durationMinutes) => openFind(startMs, durationMinutes, null),
+    show: ({ calendarId, id, recurrenceId, startMs }) => {
+      changeArea('plan')
+      const at = (shell.now ?? Date.now)()
+      setTarget({ ref: { calendarId, id, recurrenceId }, startMs, at, area: 'plan' })
+    },
     command: pending,
     commandTaken: () => setPending(null),
   }

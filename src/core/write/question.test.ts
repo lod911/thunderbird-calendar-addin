@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import type { Attendee } from '../calendar/types'
-import { impliedScope, questionFor, undoChanges, wasNotified, writeOptions } from './question'
+import {
+  groupQuestion,
+  impliedScope,
+  questionFor,
+  undoChanges,
+  wasNotified,
+  writeOptions,
+} from './question'
 
 const guests: Attendee[] = [
   { name: 'Anna Muster', email: 'anna@example.org', status: 'pending' },
@@ -156,6 +163,45 @@ describe('Was die Eingeladenen und die Serie betrifft', () => {
     expect(questionFor(organized, { ...mute, notifiesAttendees: true }, 'delete')).toMatchObject({
       notify: 'server',
     })
+  })
+})
+
+describe('Eine Frage für mehrere verknüpfte Termine (K15.6)', () => {
+  const step = (entry = organized, where = local) => ({ item: entry, calendar: where })
+
+  it('fragt nichts, solange niemand eingeladen ist', () => {
+    expect(groupQuestion([step(plain), step(plain)], 'delete')).toBeNull()
+  })
+
+  it('fragt einmal und nennt die Zahl der Termine mit Eingeladenen', () => {
+    expect(groupQuestion([step(plain), step(), step()], 'delete')).toMatchObject({
+      operation: 'delete',
+      notify: 'ask',
+      eventCount: 2,
+      guestCount: 2,
+      askScope: false,
+    })
+  })
+
+  it('fragt bei einem einzigen Termin wie sonst auch', () => {
+    expect(groupQuestion([step()], 'delete')?.eventCount).toBeUndefined()
+  })
+
+  it('sagt, dass der Server selbst verschickt; danach gibt es kein «Rückgängig»', () => {
+    const question = groupQuestion([step(organized, server), step(organized, server)], 'create')
+    expect(question).toMatchObject({ notify: 'server', calendarName: 'Firma', eventCount: 2 })
+    expect(wasNotified(question, {})).toBe(true)
+  })
+
+  it('verschweigt bei gemischten Kalendern nicht, dass ein Server trotzdem verschickt', () => {
+    const question = groupQuestion([step(), step(organized, server)], 'delete')
+    expect(question).toMatchObject({ notify: 'ask', serverAnyway: 'Firma' })
+    expect(wasNotified(question, { notify: false })).toBe(true)
+  })
+
+  it('«provisorisch» wird «definitiv»: Das geht die Eingeladenen etwas an', () => {
+    expect(questionFor(organized, local, 'change', { isProvisional: false })?.notify).toBe('ask')
+    expect(questionFor(organized, local, 'change', { linkId: null })).toBeNull()
   })
 })
 

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CalendarItems } from '../../src/core/calendar/types'
+import { formatDayFull } from '../../src/core/format/format'
 import { atMinutes, isoDate } from '../../src/core/time/days'
 import { addDays, startOfWeek } from '../../src/core/time/week'
 import { ics, icsEvent, icsTask } from '../support/ics'
@@ -170,7 +171,7 @@ describe('Woche im echten Thunderbird', () => {
     await client.click('.tb [data-view="month"]')
     await client.waitForElements('.mow', 4)
 
-    expect(await client.texts('.mc.t .n')).toEqual([String(new Date().getDate())])
+    expect(await client.texts('.mc.t .n .ln')).toEqual([formatDayFull(Date.now())])
     expect(await client.texts('.mow .bar .bt')).toContain('Messe Luzern')
     await client.screenshot('monat.png')
 

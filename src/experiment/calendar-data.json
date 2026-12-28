@@ -33,11 +33,30 @@
       },
       { "name": "getTaskRows", "type": "function", "async": true, "parameters": [] },
       {
+        "name": "getLinked",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "linkId", "type": "string" }]
+      },
+      {
         "name": "addItem",
         "type": "function",
         "async": true,
         "parameters": [
           { "name": "draft", "type": "object", "additionalProperties": true },
+          { "name": "notify", "type": "boolean", "optional": true }
+        ]
+      },
+      {
+        "name": "addItems",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          {
+            "name": "drafts",
+            "type": "array",
+            "items": { "type": "object", "additionalProperties": true }
+          },
           { "name": "notify", "type": "boolean", "optional": true }
         ]
       },

@@ -86,6 +86,8 @@ const EMPTY_ITEM: Item = {
   descriptionHtml: '',
   mail: null,
   waiting: null,
+  linkId: null,
+  isProvisional: false,
   reminders: [],
   attendees: [],
   isInvitation: false,
@@ -182,16 +184,22 @@ export function draftOf(item: Item): Draft {
   }
 }
 
-/**
- * Der Eintrag hat sich geändert, während das Feld offen ist (gezogen, abgehakt, Abgleich): Was
- * der User im Feld nicht angefasst hat, folgt dem neuen Stand; was er geändert hat, bleibt.
- */
+/** Dieselben Angaben für einen anderen Termin; Datum, Zeit und Wiederholung bleiben die seinen */
+export function appliedTo(draft: Draft, item: Item): Draft {
+  const { startMs, endMs, isAllDay, repeatRule, isRepeatKept } = draftOf(item)
+  return { ...draft, item, startMs, endMs, isAllDay, repeatRule, isRepeatKept }
+}
+
 /**
  * Das Duplikat (K9.5): derselbe Entwurf als neuer Eintrag, ohne jede Anpassung. Eine Regel aus
  * Thunderbird, die das Feld nicht abbildet, hängt am alten Eintrag und geht nicht mit.
  */
 export const duplicated = (draft: Draft): Draft => ({ ...draft, item: null, isRepeatKept: false })
 
+/**
+ * Der Eintrag hat sich geändert, während das Feld offen ist (gezogen, abgehakt, Abgleich): Was
+ * der User im Feld nicht angefasst hat, folgt dem neuen Stand; was er geändert hat, bleibt.
+ */
 export function rebased(draft: Draft, fresh: Item): Draft {
   if (!draft.item) return draft
   const [was, now] = [draftOf(draft.item), draftOf(fresh)]

@@ -183,6 +183,8 @@ describe('calendarData: Einträge eines Zeitraums', () => {
       mailId: '',
       mailExcerpt: '',
       waiting: '',
+      linkId: null,
+      isProvisional: false,
       completedMs: null,
       reminders: [{ minutesBefore: 30 }],
       attendees: [],

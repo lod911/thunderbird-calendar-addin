@@ -25,6 +25,7 @@
   "sidebarToggleShort": { "message": "Seitenleiste" },
   "miniPrevious": { "message": "Voriger Monat" },
   "miniNext": { "message": "Nächster Monat" },
+  "miniWeek": { "message": "Kalenderwoche $1" },
   "miniMonthsLabel": { "message": "Monate" },
   "miniFewer": { "message": "Weniger Monate zeigen" },
   "miniMore": { "message": "Mehr Monate zeigen" },
@@ -116,6 +117,83 @@
   "askWhatChange": { "message": "die Änderung" },
   "askWhatDelete": { "message": "die Absage" },
   "askWhatCreate": { "message": "die Einladung" },
+  "askGroupCreateTitle": { "message": "Einladungen für $1 Termine senden?" },
+  "askGroupCreate": {
+    "message": "Eingeladene: $1. Je Termin geht eine Einladung per Mail hinaus. Löschst du später einen der Termine, fragt Linus-Kalender nach der Absage."
+  },
+  "askGroupChangeTitle": { "message": "Eingeladene über $1 Termine benachrichtigen?" },
+  "askGroupChange": {
+    "message": "Eingeladene: $1. Je Termin geht eine Mail mit der Änderung hinaus."
+  },
+  "askGroupDeleteTitle": { "message": "Absagen für $1 Termine senden?" },
+  "askGroupDelete": {
+    "message": "Eingeladene: $1. Je gelöschtem Termin geht eine Absage per Mail hinaus."
+  },
+  "askGroupKeep": {
+    "message": "Eingeladene: $1. Zu diesem Termin geht die Bestätigung hinaus, zu jedem gelöschten eine Absage."
+  },
+  "askGroupServer": {
+    "message": "Der Server von «$1» verschickt zu diesen $2 Terminen selbst je eine Mail an die Eingeladenen ($3). Das lässt sich hier nicht abwählen."
+  },
+  "askServerAnyway": {
+    "message": "Der Server von «$1» verschickt seine Mails in jedem Fall selbst."
+  },
+  "askLinkedTitle": { "message": "Dieser Termin ist verknüpft" },
+  "askLinkedText": {
+    "message": "«Alle verknüpften» überträgt alle Angaben dieses Termins auch auf die anderen ($1): Titel, Ort, Beschreibung, Teilnehmende, Erinnerung und Kalender. Was dort abweicht, geht verloren. Datum und Zeit bleiben je Termin."
+  },
+  "linkedAll": { "message": "Alle verknüpften ($1)" },
+  "linkedThis": { "message": "Nur dieser" },
+  "linkedTabsLabel": { "message": "Bereiche des Termins" },
+  "linkedTabData": { "message": "Angaben" },
+  "linkedTab": { "message": "Verknüpft ($1)" },
+  "linkedProvisional": { "message": "Provisorisch" },
+  "linkedDefinite": { "message": "Definitiv" },
+  "linkedHint": { "message": "Ein Klick auf einen Termin zeigt ihn im Kalender." },
+  "linkedUnsaved": {
+    "message": "Unter «Angaben» stehen Änderungen. Bitte zuerst speichern oder abbrechen."
+  },
+  "linkedOpen": { "message": "geöffnet" },
+  "linkedUnlink": { "message": "Verknüpfung dieses Termins lösen" },
+  "linkedDelete": { "message": "Diesen Termin löschen" },
+  "linkedKeep": { "message": "Nur diesen behalten" },
+  "linkedKeepHint": {
+    "message": "Bucht den geöffneten Termin definitiv und löscht die anderen ($1)."
+  },
+  "linkedConfirmAll": { "message": "Alle $1 definitiv buchen" },
+  "linkedConfirmOne": { "message": "Definitiv buchen" },
+  "linkedUnlinkAll": { "message": "Alle lösen" },
+  "linkedDeleteAll": { "message": "Alle löschen" },
+  "linkedConfirmed": { "message": "Definitiv gebucht: $1" },
+  "linkedConfirmedAll": { "message": "$1 Termine definitiv gebucht" },
+  "linkedUnlinked": { "message": "Verknüpfung gelöst: $1" },
+  "linkedUnlinkedAll": { "message": "Verknüpfung für $1 Termine gelöst" },
+  "linkedDeletedAll": { "message": "$1 Termine gelöscht" },
+  "linkedKept": { "message": "Definitiv gebucht, andere gelöscht: $1" },
+  "linkedSaved": { "message": "$1 Termine gespeichert" },
+  "linkedPartly": {
+    "message": "Nur $1 von $2 Terminen sind bearbeitet, dann kam ein Fehler: $3"
+  },
+  "linkedUndoFailed": {
+    "message": "«Rückgängig» ist nicht für alle Termine gelungen: $1"
+  },
+  "bookAsOne": { "message": "Als Termin buchen …" },
+  "bookAsMany": { "message": "Als $1 Termine buchen …" },
+  "bookTitle": { "message": "Termine buchen" },
+  "bookTimes": { "message": "Zeiten aus «Zeit finden»" },
+  "bookTimesHint": {
+    "message": "Alle Termine erhalten dieselben Angaben, sind provisorisch und miteinander verknüpft."
+  },
+  "bookUntil": { "message": "bis $1" },
+  "bookSaveOne": { "message": "Termin provisorisch buchen" },
+  "bookSaveMany": { "message": "$1 Termine provisorisch buchen" },
+  "bookDoneOne": { "message": "Termin provisorisch gebucht" },
+  "bookDoneMany": { "message": "$1 Termine provisorisch gebucht" },
+  "bookFailed": { "message": "Das Buchen ist nicht gelungen. $1" },
+  "bookMark": { "message": "gebucht" },
+  "bookedOne": { "message": "1 Termin gebucht" },
+  "bookedMany": { "message": "$1 Termine gebucht" },
+  "bookedShow": { "message": "Anzeigen" },
   "askSeriesTitle": { "message": "Dieser Eintrag wiederholt sich" },
   "askSeriesChange": { "message": "Was soll geändert werden?" },
   "askSeriesDelete": { "message": "Was soll gelöscht werden?" },
@@ -337,6 +415,9 @@
   "errorItemNotFound": { "message": "Den Eintrag gibt es nicht mehr." },
   "errorCalendarNotFound": { "message": "Den Kalender gibt es nicht mehr." },
   "errorInvalidItem": { "message": "Diese Angaben lassen sich nicht speichern." },
+  "errorPartlyAdded": {
+    "message": "Das Buchen ist mittendrin gescheitert, und einzelne Termine sind stehen geblieben. Bitte im Kalender nachsehen."
+  },
   "errorFailed": { "message": "Thunderbird konnte die Änderung nicht speichern." },
 
   "settingsTitle": { "message": "Einstellungen" },
@@ -381,6 +462,11 @@
   "settingsTasksInViewsHint": {
     "message": "Ohne Haken stehen Aufgaben nur noch rechts in der Aufgabenliste."
   },
+  "settingsDayMonthName": { "message": "Kalendertag mit Monatsname anzeigen" },
+  "settingsDayMonthNameHint": {
+    "message": "Planen, Zeit finden und Heute zeigen das ganze Datum, zum Beispiel «29. Januar 2026», statt nur die Zahl; in schmalen Spalten gekürzt."
+  },
+  "settingsMiniWeekNumbers": { "message": "Kalenderwoche in der Monatsanzeige links anzeigen" },
   "settingsPlacesOnline": { "message": "Ort: auch Adressen und Orte aus dem Netz vorschlagen" },
   "settingsPlacesOnlineHint": {
     "message": "Ohne Haken kommen die Vorschläge nur aus deinen bisherigen Terminen und dem Adressbuch. Mit Haken geht, was du im Feld «Ort» tippst, ab drei Zeichen zu geo.admin.ch (Adressen der Schweiz) und zu photon.komoot.io (Orte und Lokale aus OpenStreetMap)."
@@ -414,7 +500,7 @@
   "settingsFindOutputList": { "message": "Liste" },
   "settingsFindOutputTip": { "message": "Gilt für Mails und für «Kopieren»." },
   "settingsFindCtrlWheel": { "message": "Zeit finden: Strg+Mausrad blättert tageweise" },
-  "settingsFindCtrlWheelHint": { "message": "In der Wochenansicht." },
+  "settingsFindCtrlWheelHint": { "message": "In der Tages- und in der Wochenansicht." },
   "settingsStartArea": { "message": "Startbereich" },
   "settingsStartView": { "message": "Startansicht" },
   "settingsHint": {

@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-12-28",
+    "changes": [
+      "«Zeit finden»: Die vorgeschlagenen Zeiten lassen sich als Termine buchen. Alle erhalten dieselben Angaben, sind provisorisch und miteinander verknüpft. Die Liste bleibt stehen und zeigt «gebucht».",
+      "Verknüpfte Termine haben im seitlichen Feld die Lasche «Verknüpft»: zu einem anderen Termin springen, alle definitiv buchen, nur diesen behalten, die Verknüpfung lösen oder löschen, einzeln oder alle auf einmal.",
+      "Beim Speichern eines verknüpften Termins fragt Linus-Kalender, ob die Angaben nur für diesen oder für alle verknüpften gelten. Datum und Zeit bleiben je Termin.",
+      "Provisorische Termine lassen sich im seitlichen Feld mit einem Klick definitiv buchen.",
+      "Die Kalendertage nennen das Datum mit Monatsname, zum Beispiel «29. Januar 2026». In schmalen Spalten steht es gekürzt. Abschalten lässt es sich in den Einstellungen unter «Ansichten».",
+      "«Heute» nennt unter «Aufgaben heute» und «Termine heute» den Tag.",
+      "Die Monatsanzeige in der Seitenleiste zeigt links die Kalenderwoche. Auch das lässt sich unter «Ansichten» abschalten.",
+      "«Zeit finden» hat den Knopf «Heute anzeigen». In der Ansicht «Tag» blättert Umschalt+Mausrad tageweise, Strg+Mausrad nach Einstellung."
+    ]
+  },
+  {
     "version": "1.10.0",
     "date": "2026-12-27",
     "changes": [

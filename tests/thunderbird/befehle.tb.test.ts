@@ -204,7 +204,7 @@ describe('Befehle aus dem kleinen Fenster (V168)', () => {
 
 describe('Befehlsmenü im Kalender-Tab (V166, V167)', () => {
   it('öffnet mit Ctrl+Shift+P das Overlay, wenn der Fokus in der Seite liegt', async () => {
-    await client.openCalendarTab()
+    await client.openCalendarWeek()
     await client.click('.tb .seg [data-area="plan"]')
 
     await client.pressCommandsShortcut('page')
