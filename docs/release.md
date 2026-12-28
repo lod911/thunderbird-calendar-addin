@@ -9,7 +9,7 @@ Ein Tag `v<version>` startet `.github/workflows/release.yml`: zuerst die ganze C
    npm run set-version -- 0.1.0
    ```
    Dazu in `src/changelog.json` zuoberst einen Eintrag mit Version, Datum des Releases und Neuerungen schreiben. Er wird zur Notiz des Release; ohne ihn schlägt `npm test` fehl.
-2. Änderung committen und pushen, auf grüne CI warten.
+2. `npm run lint`, `npm test` und `npm run test:browser` lokal laufen lassen, dann committen und pushen. Die CI läuft erst beim Tag.
 3. Tag setzen und pushen:
    ```
    git tag v0.1.0

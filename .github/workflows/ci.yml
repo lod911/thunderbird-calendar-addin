@@ -1,11 +1,7 @@
 name: CI
 
+# Läuft nur beim Tag (release.yml ruft sie auf) oder von Hand, nicht bei jedem Push.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
-  pull_request:
-    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
   workflow_call:
 
