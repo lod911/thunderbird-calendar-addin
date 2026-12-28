@@ -71,29 +71,39 @@ export function addRelease(updates: UpdatesJson, release: Release): UpdatesJson 
   }
 }
 
+/** Trägt die gepackte .xpi ein. Ihre Version muss die erwartete sein. */
+export function addXpi(
+  updates: UpdatesJson,
+  xpi: { content: Uint8Array; fileName: string },
+  downloadUrl: string,
+  expectedVersion: string,
+): UpdatesJson {
+  const manifest = readXpiManifest(xpi.content)
+  if (manifest.version !== expectedVersion) {
+    throw new Error(
+      `Version der .xpi (${manifest.version}) passt nicht zum Tag (${expectedVersion}). package.json und manifest.json anpassen.`,
+    )
+  }
+  return addRelease(updates, {
+    manifest,
+    updateLink: releaseAssetUrl(downloadUrl, manifest.version, xpi.fileName),
+    sha256: createHash('sha256').update(xpi.content).digest('hex'),
+  })
+}
+
 async function main([updatesPath, xpiPath, downloadUrl, expectedVersion]: string[]): Promise<void> {
   if (!updatesPath || !xpiPath || !downloadUrl || !expectedVersion) {
     throw new Error(
       'Aufruf: update-manifest.ts <updates.json> <datei.xpi> <download-url> <version>',
     )
   }
-  const xpi = await readFile(xpiPath)
-  const manifest = readXpiManifest(xpi)
-  if (manifest.version !== expectedVersion) {
-    throw new Error(
-      `Version der .xpi (${manifest.version}) passt nicht zum Tag (${expectedVersion}). package.json und manifest.json anpassen.`,
-    )
-  }
   const updates: UpdatesJson = existsSync(updatesPath)
     ? JSON.parse(await readFile(updatesPath, 'utf8'))
     : { addons: {} }
-  const result = addRelease(updates, {
-    manifest,
-    updateLink: releaseAssetUrl(downloadUrl, manifest.version, basename(xpiPath)),
-    sha256: createHash('sha256').update(xpi).digest('hex'),
-  })
+  const xpi = { content: await readFile(xpiPath), fileName: basename(xpiPath) }
+  const result = addXpi(updates, xpi, downloadUrl, expectedVersion)
   await writeFile(updatesPath, `${JSON.stringify(result, null, 2)}\n`)
-  console.info(`updates.json: ${manifest.id} ${manifest.version} eingetragen`)
+  console.info(`updates.json: ${expectedVersion} eingetragen`)
 }
 
 const isCli =
