@@ -634,6 +634,24 @@ describe('Tab «Linus-Aufgaben»: Tabellen-Menü und Spalten', () => {
     expect(app.text('.toast .msg')).toBe('Aufgaben neu gelesen.')
   })
 
+  it('meldet ein gescheitertes Neulesen nur als Fehler und nimmt ihn nach dem gelungenen weg', async () => {
+    await open()
+    const messages = () => app.$$('.toast .msg').map((message) => message.textContent)
+    const refresh = async () => {
+      await app.click('.tb [data-act="table-menu"]')
+      await app.click('.tmenu [data-cmd="refresh"]')
+    }
+    const read = app.source.getTaskRows
+    app.source.getTaskRows = () => Promise.reject(new Error('Server nicht erreichbar'))
+    await refresh()
+    expect(messages()).toEqual(['Die Aufgaben liessen sich nicht lesen. (Server nicht erreichbar)'])
+
+    app.source.getTaskRows = read
+    await refresh()
+
+    expect(messages()).toEqual(['Aufgaben neu gelesen.'])
+  })
+
   it('öffnet über «Einstellungen …» den Dialog der Einstellungen', async () => {
     await open()
 
@@ -982,9 +1000,10 @@ describe('Tab «Linus-Aufgaben»: mit Aufgaben arbeiten', () => {
     expect(changes).toMatchObject({ isCompleted: true })
     expect(options).toMatchObject({ scope: 'this' })
     expect(cell('serie', 'due')).toBe('Fr. 22.01.2027')
-    expect(app.text('.toast .msg')).toBe(
+    // Eine Aktion, eine Meldung: Das allgemeine «Erledigt: …» steht nicht auch noch da
+    expect(app.$$('.toast .msg').map((message) => message.textContent)).toEqual([
       '«Wochenbericht» erledigt · nächste Fälligkeit Fr. 22.01.2027',
-    )
+    ])
 
     await app.click('.toast [data-act="undo"]')
     await app.settled()
@@ -1046,6 +1065,50 @@ describe('Tab «Linus-Aufgaben»: mit Aufgaben arbeiten', () => {
 
     expect(titles()).toContain('Belege sortieren')
     expect(titles()).toContain('Bericht lesen')
+  })
+
+  it('bietet nach dem Erledigen kein «Rückgängig», wenn eine der Aufgaben inzwischen geändert wurde', async () => {
+    await open()
+    for (const id of ['belege', 'bericht']) {
+      row(id)
+        ?.querySelector('td[data-col="title"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+      await app.settled()
+    }
+    const finish = app.source.holdWrites('bericht')
+    await app.click('.tbulk [data-act="bulk-done"]')
+    await app.click('.tside .tview[data-view="done"]')
+    await app.click('.ttable tr.trow[data-id="belege"] .tbox')
+    finish()
+    await app.settled()
+
+    const offers = app
+      .$$('.toast')
+      .map((toast) => [
+        toast.querySelector('.msg')?.textContent,
+        toast.querySelector('[data-act="undo"]') !== null,
+      ])
+    expect(offers).toEqual([
+      ['2 Aufgaben erledigt.', false],
+      ['Wieder offen: Belege sortieren', true],
+    ])
+  })
+
+  it('bietet zur nächsten Fälligkeit kein «Rückgängig», wenn die Serie inzwischen geändert wurde', async () => {
+    await open(flat())
+    const finish = app.source.holdWrites('serie')
+    await app.click('.ttable tr.trow[data-id="serie"] .tbox')
+    // Das Abhaken wartet weiter, das Wieder-Öffnen nicht
+    app.source.holdWrites('andere Aufgabe')
+    await app.click('.ttable tr.trow[data-id="serie"] .tbox')
+    finish()
+    await app.settled()
+
+    const series = app
+      .$$('.toast')
+      .find((toast) => toast.textContent?.includes('nächste Fälligkeit'))
+    expect(series).toBeDefined()
+    expect(series?.querySelector('[data-act="undo"]')).toBeNull()
   })
 
   it('hebt die Auswahl wieder auf', async () => {

@@ -42,6 +42,7 @@ import {
 import type { PickTarget } from '../../core/pick/pick'
 import { recentOf } from '../../core/quick/quick'
 import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
+import { rowKey } from '../../core/store/calendar-store'
 import { MINUTE_MS, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { linkedQuestion } from '../../core/write/question'
@@ -91,7 +92,7 @@ export function ItemPanel({ filter }: Props) {
 }
 
 function OpenPanel({ state, filter }: Props & { state: PanelState }) {
-  const { draft, isStandard, booking } = state
+  const { draft, isStandard, booking, operation } = state
   const { store, settings, updateSettings, mailWindow } = useApp()
   const panel = usePanel()
   const actions = useActions()
@@ -222,7 +223,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
       if (booking.slots.length === 0) return
-      isDone = await linked.book(entry, preview, booking.slots)
+      isDone = await linked.book(entry, preview, booking.slots, operation)
     } else if (!tidy.item) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
@@ -233,7 +234,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           label: t('mailShowInCalendar'),
           run: () => mailWindow.showInCalendar(added),
         }))
-      isDone = await actions.create(entry, preview, saved, more ?? undefined)
+      isDone = await actions.create(entry, preview, saved, more ?? undefined, operation)
       // Was aus einer Mail über das Feld gespeichert wurde, steht danach bei den Schnellaktionen
       const recent = isDone && mailWindow && tidy.mail ? recentOf(preview, context.nowMs) : null
       if (recent) mailWindow?.remember(recent)
@@ -247,7 +248,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       } catch (caught) {
         // Ohne die Gruppe liesse sich nicht fragen; still nur den einen zu ändern wäre falsch
         const text = t('saveFailed', tidy.item.title, errorText(caught))
-        return actions.toast(text, { isError: true })
+        return actions.toast(text, { about: [rowKey(tidy.item)], isError: true })
       }
       const others = othersOf(tidy.item, all)
       if (others.length > 0) {

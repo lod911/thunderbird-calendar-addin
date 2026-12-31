@@ -3,6 +3,14 @@ import { type ComponentChildren, createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../core/assign/assign'
 import type { Item, ItemChanges, ItemDraft, MoveTarget, WriteOptions } from '../core/calendar/types'
+import {
+  type OwnWrites,
+  WriteLog,
+  withAdded,
+  withoutOvertaken,
+  withoutUndo,
+} from '../core/feedback/about'
+import { rowKey } from '../core/store/calendar-store'
 import { itemKey } from '../core/view-cache/view-cache'
 import {
   type Answer,
@@ -15,13 +23,22 @@ import {
 } from '../core/write/question'
 import { t, useApp } from './app-context'
 import { AskDialog } from './feedback/AskDialog'
-import { type ToastAction, type ToastState, ToastView } from './feedback/Toast'
+import { type ToastAction, type ToastKeep, ToastStack, type ToastState } from './feedback/Toast'
 
 export interface ToastOptions {
+  /**
+   * Schlüssel der Einträge (`rowKey`) und Vorgänge, von denen die Meldung handelt: Eine spätere
+   * Aktion daran nimmt ihr «Rückgängig», eine spätere Meldung dazu ersetzt einen Fehler.
+   */
+  about?: string[]
+  /** Was die Aktion geschrieben hat: Hat eine andere es inzwischen berührt, entfällt `undo` */
+  writes?: OwnWrites | undefined
   undo?: () => void
   /** Ein zweiter Knopf, etwa «Im Kalender zeigen» */
   more?: ToastAction | undefined
   isError?: boolean
+  /** Die Meldung bleibt stehen; `more` ist ihr eigener Knopf */
+  keep?: ToastKeep
 }
 
 /** Wie eine Änderung geschrieben wird, nachdem die Rückfrage beantwortet ist */
@@ -45,7 +62,15 @@ export interface Actions {
   isToastShown: boolean
   /** Der zuletzt verschobene Eintrag und die Meldung dazu */
   moved: Moved | null
-  toast(message: string, options?: ToastOptions): void
+  /**
+   * Zeigt eine Meldung über den vorhandenen.
+   * @returns Ihre Kennung, für `extendToast` und `dismissToast`
+   */
+  toast(message: string, options?: ToastOptions): number
+  /** Vor dem ersten Schreiben einer Aktion aufzurufen, die «Rückgängig» anbietet */
+  trackWrites(items: Item[]): OwnWrites
+  /** Entfernt eine Meldung, wenn sie noch zu sehen ist; `onDiscard` wird dabei nicht gerufen */
+  dismissToast(id: number): void
   /** Ergänzt eine Meldung, wenn sie noch zu sehen ist; ihre Zeit beginnt von vorn */
   extendToast(id: number, extra: Pick<ToastState, 'list' | 'more'>): void
   ask(question: Question): Promise<Answer | null>
@@ -55,21 +80,27 @@ export interface Actions {
    */
   prepare(item: Item, changes: ItemChanges): Promise<Prepared | null>
   /** Der letzte Teil von `change`: meldet die gespeicherte Änderung, wenn möglich mit «Rückgängig» */
-  report(item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string): void
+  report(item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string): number
   /** Ändert den Eintrag. `false`: Der User hat abgebrochen oder das Speichern ist gescheitert. */
   change(item: Item, changes: ItemChanges, message: string): Promise<boolean>
-  /** Hakt eine Aufgabe ab oder öffnet sie wieder */
-  toggleDone(task: Item): Promise<boolean>
+  /**
+   * Hakt eine Aufgabe ab oder öffnet sie wieder.
+   * @param writes Wenn der Aufrufer danach selbst eine Meldung mit «Rückgängig» zeigt
+   * @returns Die Kennung der Meldung dazu; `null`: abgebrochen oder gescheitert
+   */
+  toggleDone(task: Item, writes?: OwnWrites): Promise<number | null>
   /**
    * Legt einen Eintrag an.
    * @param preview Der Eintrag, wie er aussehen wird: für die Frage nach der Einladung
    * @param more Ein zweiter Knopf in der Meldung zum gespeicherten Eintrag
+   * @param operation Schlüssel des Vorgangs: Gelingt er nach einem Fehler, geht der Fehler
    */
   create(
     draft: ItemDraft,
     preview: Item,
     message: Describe,
     more?: (saved: Item) => ToastAction,
+    operation?: string,
   ): Promise<boolean>
   remove(item: Item): Promise<boolean>
   /** Bringt den Eintrag in einen anderen Kalender, in die andere Art oder beides */
@@ -98,7 +129,8 @@ export const errorText = (error: unknown): string =>
 
 export function ActionsProvider({ children }: { children: ComponentChildren }) {
   const { store, settings } = useApp()
-  const [toastState, setToast] = useState<ToastState | null>(null)
+  /** Die neueste zuerst */
+  const [toasts, setToasts] = useState<ToastState[]>([])
   const [pending, setPending] = useState<Item | null>(null)
   const [moved, setMoved] = useState<Moved | null>(null)
   const [asked, setAsked] = useState<{
@@ -106,33 +138,51 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     resolve(answer: Answer | null): void
   } | null>(null)
   const sequence = useRef(0)
+  const [log] = useState(() => new WriteLog())
 
   const toast = useCallback((message: string, options: ToastOptions = {}) => {
     sequence.current += 1
-    setToast({
-      id: sequence.current,
-      message,
-      isError: options.isError ?? false,
-      undo: options.undo,
-      more: options.more,
-    })
+    const added = withoutOvertaken<ToastState>(
+      {
+        id: sequence.current,
+        message,
+        about: options.about ?? [],
+        isError: options.isError ?? false,
+        undo: options.undo,
+        more: options.more,
+        keep: options.keep,
+      },
+      options.writes?.overtaken() ?? [],
+    )
+    setToasts((shown) => withAdded(shown, added))
+    return added.id
   }, [])
+
+  const trackWrites = useCallback((items: Item[]) => log.track(items.map(rowKey)), [log])
+
+  useEffect(
+    () =>
+      store.onWrite((keys) => {
+        log.note(keys)
+        setToasts((shown) => withoutUndo(shown, keys))
+      }),
+    [store, log],
+  )
+
+  const dismissToast = useCallback(
+    (id: number) => setToasts((shown) => shown.filter((entry) => entry.id !== id)),
+    [],
+  )
 
   const extendToast = useCallback(
     (id: number, extra: Pick<ToastState, 'list' | 'more'>) =>
-      setToast((current) => (current?.id === id ? { ...current, ...extra } : current)),
+      setToasts((shown) =>
+        shown.map((entry) => (entry.id === id ? { ...entry, ...extra } : entry)),
+      ),
     [],
   )
   /** Gleich nach der Meldung zum gespeicherten Eintrag aufzurufen */
   const noteMoved = useCallback((item: Item) => setMoved({ item, toastId: sequence.current }), [])
-
-  // Eine Meldung verschwindet nach der eingestellten Zeit; ein Fehler bleibt, bis er geschlossen wird
-  const toastMs = settings.toastSeconds * 1000
-  useEffect(() => {
-    if (!toastState || toastState.isError) return
-    const timer = setTimeout(() => setToast(null), toastMs)
-    return () => clearTimeout(timer)
-  }, [toastState, toastMs])
 
   const ask = useCallback(
     (question: Question) =>
@@ -163,18 +213,25 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   )
 
   const report = useCallback(
-    (item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string) => {
-      if (prepared.isNotified) {
-        toast(message + t('toastNotified'))
-        return
-      }
+    (
+      item: Item,
+      changes: ItemChanges,
+      saved: Item,
+      prepared: Prepared,
+      message: string,
+      writes?: OwnWrites,
+    ) => {
+      const about = [rowKey(item), rowKey(saved)]
+      if (prepared.isNotified) return toast(message + t('toastNotified'), { about, writes })
       const undo = undoChanges(item, changes, saved, prepared.options)
-      toast(message, {
+      return toast(message, {
+        about,
+        writes,
         undo: () => {
           store
             .modify(undo.item, undo.changes, undo.options)
             .catch((error: unknown) =>
-              toast(t('saveFailed', item.title, errorText(error)), { isError: true }),
+              toast(t('saveFailed', item.title, errorText(error)), { about, isError: true }),
             )
         },
       })
@@ -182,54 +239,80 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [store, toast],
   )
 
-  const change = useCallback(
-    async (item: Item, changes: ItemChanges, message: string): Promise<boolean> => {
+  /** @returns Die Kennung der Meldung; `null`: abgebrochen oder gescheitert */
+  const changeAndReport = useCallback(
+    async (
+      item: Item,
+      changes: ItemChanges,
+      message: string,
+      writes = trackWrites([item]),
+    ): Promise<number | null> => {
       const prepared = await prepare(item, changes)
-      if (!prepared) return false
+      if (!prepared) return null
       try {
-        const saved = await store.modify(item, changes, prepared.options)
-        report(item, changes, saved, prepared, message)
+        const saved = await writes.run([rowKey(item)], () =>
+          store.modify(item, changes, prepared.options),
+        )
+        writes.follow(rowKey(saved))
+        const toastId = report(item, changes, saved, prepared, message, writes)
         if (changesTime(changes)) noteMoved(saved)
-        return true
+        return toastId
       } catch (error) {
-        toast(t('saveFailed', item.title, errorText(error)), { isError: true })
-        return false
+        const about = [rowKey(item)]
+        toast(t('saveFailed', item.title, errorText(error)), { about, isError: true })
+        return null
       }
     },
-    [store, toast, prepare, report, noteMoved],
+    [store, toast, trackWrites, prepare, report, noteMoved],
+  )
+
+  const change = useCallback(
+    async (item: Item, changes: ItemChanges, message: string) =>
+      (await changeAndReport(item, changes, message)) !== null,
+    [changeAndReport],
   )
 
   const toggleDone = useCallback(
-    (task: Item) =>
-      change(
+    (task: Item, writes?: OwnWrites) =>
+      changeAndReport(
         task,
         endsWaiting(task, { isCompleted: !task.isCompleted }),
         t(task.isCompleted ? 'toastReopened' : 'toastDone', task.title),
+        writes,
       ),
-    [change],
+    [changeAndReport],
   )
 
   /**
    * Fragt, wenn nötig, schreibt und meldet. Ohne verschickte Mitteilung bietet die Meldung
    * «Rückgängig» an (V66).
+   * @param known Wovon die Meldung handelt, auch wenn es scheitert
    * @returns `false`: Der User hat abgebrochen oder das Schreiben ist gescheitert
    */
   const write = useCallback(
-    async <T,>(
+    async <T extends Item | undefined>(
       title: string,
+      known: string[],
       question: Question | null,
       run: (options: WriteOptions) => Promise<T>,
       message: (result: T) => string,
       undo: (result: T) => Promise<unknown>,
       { more, after }: { more?: (result: T) => ToastAction; after?: (result: T) => void } = {},
     ): Promise<boolean> => {
+      let about = known
+      const writes = log.track(known)
       const failed = (error: unknown) =>
-        toast(t('saveFailed', title, errorText(error)), { isError: true })
+        toast(t('saveFailed', title, errorText(error)), { about, isError: true })
       const answer = question ? await ask(question) : {}
       if (!answer) return false
       try {
-        const result = await run(writeOptions(question, answer))
-        const extra = { more: more?.(result) }
+        const result = await writes.run(known, () => run(writeOptions(question, answer)))
+        // Beim Umziehen und Umwandeln bekommt der Eintrag eine neue Kennung
+        if (result) {
+          about = [...known, rowKey(result)]
+          writes.follow(rowKey(result))
+        }
+        const extra = { about, writes, more: more?.(result) }
         if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'), extra)
         else toast(message(result), { undo: () => void undo(result).catch(failed), ...extra })
         after?.(result)
@@ -239,13 +322,20 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         return false
       }
     },
-    [toast, ask],
+    [toast, ask, log],
   )
 
   const create = useCallback(
-    (draft: ItemDraft, preview: Item, message: Describe, more?: (saved: Item) => ToastAction) =>
+    (
+      draft: ItemDraft,
+      preview: Item,
+      message: Describe,
+      more?: (saved: Item) => ToastAction,
+      operation?: string,
+    ) =>
       write(
         draft.title,
+        operation ? [operation] : [],
         questionFor(preview, store.calendar(draft.calendarId), 'create'),
         (options) => store.add(draft, options),
         message,
@@ -259,8 +349,12 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     (item: Item) =>
       write(
         item.title,
+        [rowKey(item)],
         questionFor(item, store.calendar(item.calendarId), 'delete'),
-        (options) => store.remove(item, options),
+        async (options) => {
+          await store.remove(item, options)
+          return undefined
+        },
         () => t('toastDeleted', item.title),
         () => store.bringBack(item),
       ),
@@ -279,6 +373,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       const asked = question?.notify ? { ...question, askScope: false } : null
       return write(
         item.title,
+        [rowKey(item)],
         asked,
         (options) => store.move(item, target, changes, options),
         message,
@@ -289,12 +384,15 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [store, write, noteMoved],
   )
 
+  const isToastShown = toasts.length > 0
   const actions = useMemo<Actions>(
     () => ({
       pending,
-      isToastShown: toastState !== null,
+      isToastShown,
       moved,
       toast,
+      trackWrites,
+      dismissToast,
       extendToast,
       ask,
       prepare,
@@ -307,9 +405,11 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     }),
     [
       pending,
-      toastState,
+      isToastShown,
       moved,
       toast,
+      trackWrites,
+      dismissToast,
       extendToast,
       ask,
       prepare,
@@ -325,21 +425,13 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   return (
     <ActionsContext.Provider value={actions}>
       {children}
-      {toastState && (
-        <ToastView
-          key={toastState.id}
-          toast={toastState}
-          onClose={() => setToast(null)}
-          onUndo={() => {
-            setToast(null)
-            toastState.undo?.()
-          }}
-          onMore={() => {
-            setToast(null)
-            toastState.more?.run()
-          }}
-        />
-      )}
+      {/* `null`: Die Vorgabe. Hier kommt die eingestellte Farbe herein (K17.4). */}
+      <ToastStack
+        toasts={toasts}
+        seconds={settings.toastSeconds}
+        keptColor={null}
+        onDismiss={dismissToast}
+      />
       {asked && (
         <AskDialog
           question={asked.question}

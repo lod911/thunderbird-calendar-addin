@@ -5,6 +5,7 @@ import { visibleItems } from '../../core/calendar/choice'
 import type { Item } from '../../core/calendar/types'
 import type { CommandRun, CommandTarget, TableAction } from '../../core/commands/commands'
 import type { MenuRequest } from '../../core/commands/request'
+import type { OwnWrites } from '../../core/feedback/about'
 import { formatDateNumeric } from '../../core/format/format'
 import { rowKey } from '../../core/store/calendar-store'
 import { reveal } from '../../core/tasks/reveal'
@@ -61,6 +62,9 @@ interface Props {
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
+/** Der Vorgang «Aufgaben lesen»: Gelingt er, geht der Fehler von vorher */
+const READING = 'tasks\nread'
+
 export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: shownTask }: Props) {
   const { store, now, settings, openTab } = useApp()
   const actions = useActions()
@@ -74,16 +78,23 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: sh
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const gear = useRef<HTMLButtonElement>(null)
   /** Das eben abgehakte Vorkommen einer Serie: Rückt die Zeile weiter, folgt die Meldung */
-  const stepped = useRef<Item | null>(null)
+  const stepped = useRef<{
+    before: Item
+    reported: Promise<number | null>
+    writes: OwnWrites
+  } | null>(null)
 
-  const read = useCallback(
-    () =>
-      store.watchTaskRows().catch((error: unknown) => {
-        console.error('[Linus-Kalender] Aufgaben nicht lesbar', error)
-        actions.toast(t('tasksUnreadable', errorText(error)), { isError: true })
-      }),
-    [store, actions.toast],
-  )
+  /** Liest alle Aufgaben; `false`: Es ist gescheitert und schon gemeldet */
+  const read = useCallback(async (): Promise<boolean> => {
+    try {
+      await store.watchTaskRows()
+      return true
+    } catch (error) {
+      console.error('[Linus-Kalender] Aufgaben nicht lesbar', error)
+      actions.toast(t('tasksUnreadable', errorText(error)), { about: [READING], isError: true })
+      return false
+    }
+  }, [store, actions.toast])
   useEffect(() => void read(), [read])
 
   const { calendars } = store
@@ -101,21 +112,32 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: sh
 
   // Eine Serie zeigt nach dem Abhaken ihr nächstes Vorkommen: Das sagt die Meldung
   useEffect(() => {
-    const before = stepped.current
-    if (!before) return
+    if (!stepped.current) return
+    const { before, reported, writes } = stepped.current
     const row = all.find((task) => rowKey(task) === rowKey(before))
     if (row && row.recurrenceId === before.recurrenceId) return
     stepped.current = null
     const due = row && !row.isCompleted ? dueOf(row) : null
     if (due === null) return
-    actions.toast(t('tasksSeriesDone', before.title, formatDateNumeric(due)), {
-      undo: () => {
-        store
-          .modify({ ...before, isCompleted: true }, { isCompleted: false }, { scope: 'this' })
-          .catch((error: unknown) =>
-            actions.toast(t('saveFailed', before.title, errorText(error)), { isError: true }),
-          )
-      },
+    const about = [rowKey(before)]
+    // Sie tritt an die Stelle von «Erledigt: …»
+    void reported.then((id) => {
+      if (id === null) return
+      actions.dismissToast(id)
+      actions.toast(t('tasksSeriesDone', before.title, formatDateNumeric(due)), {
+        about,
+        writes,
+        undo: () => {
+          store
+            .modify({ ...before, isCompleted: true }, { isCompleted: false }, { scope: 'this' })
+            .catch((error: unknown) =>
+              actions.toast(t('saveFailed', before.title, errorText(error)), {
+                about,
+                isError: true,
+              }),
+            )
+        },
+      })
     })
   }, [all])
 
@@ -142,41 +164,51 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: sh
 
   async function toggle(task: Item): Promise<void> {
     const isStep = !task.isCompleted && task.recurrenceId !== null
-    if (isStep) stepped.current = task
-    const isDone = await actions.toggleDone(task)
-    if (!isDone && stepped.current === task) stepped.current = null
+    const writes = actions.trackWrites([task])
+    const reported = actions.toggleDone(task, writes)
+    if (isStep) stepped.current = { before: task, reported, writes }
+    const isDone = (await reported) !== null
+    if (!isDone && stepped.current?.before === task) stepped.current = null
   }
 
   /** Die gewählten Aufgaben zusammen abhaken oder wieder öffnen: eine Meldung, ein «Rückgängig» */
   async function setDone(isCompleted: boolean): Promise<void> {
     const targets = chosen.filter((task) => task.isCompleted !== isCompleted)
+    const writes = actions.trackWrites(targets)
     const undos: ReturnType<typeof undoChanges>[] = []
     const errors: string[] = []
+    const failed: string[] = []
     for (const task of targets) {
       const changes = endsWaiting(task, { isCompleted })
       const scope = impliedScope(task, changes)
       const options = scope ? { scope } : {}
       try {
-        undos.push(undoChanges(task, changes, await store.modify(task, changes, options), options))
+        const saved = await writes.run([rowKey(task)], () => store.modify(task, changes, options))
+        undos.push(undoChanges(task, changes, saved, options))
       } catch (error) {
         errors.push(errorText(error))
+        failed.push(rowKey(task))
       }
     }
     setSelected([])
     if (errors.length > 0) {
       actions.toast(t('tasksBulkFailed', errors.length, targets.length, errors[0] ?? ''), {
+        about: failed,
         isError: true,
       })
       return
     }
     actions.toast(t(isCompleted ? 'tasksBulkDone' : 'tasksBulkReopened', undos.length), {
+      about: targets.map(rowKey),
+      writes,
       undo: () => {
         for (const undo of undos) {
-          store
-            .modify(undo.item, undo.changes, undo.options)
-            .catch((error: unknown) =>
-              actions.toast(t('saveFailed', undo.item.title, errorText(error)), { isError: true }),
-            )
+          store.modify(undo.item, undo.changes, undo.options).catch((error: unknown) =>
+            actions.toast(t('saveFailed', undo.item.title, errorText(error)), {
+              about: [rowKey(undo.item)],
+              isError: true,
+            }),
+          )
         }
       },
     })
@@ -202,13 +234,15 @@ export function TasksArea({ view, onView, showInCalendar, menuRequest, shown: sh
     ? (all.find((task) => rowKey(task) === rowKey(pointed)) ?? store.find(pointed) ?? null)
     : null
   const target: CommandTarget = current ? { kind: 'item', item: current } : { kind: 'none' }
-  const refresh = () => void read().then(() => actions.toast(t('tasksRefreshed')))
+  const refresh = async () => {
+    if (await read()) actions.toast(t('tasksRefreshed'), { about: [READING] })
+  }
   const tableActions: Record<TableAction, () => void> = {
     columns: () => setColumnsShown(true),
     resetView: () => onView(resetView(view)),
     resetFilters: () => onView(clearFilters(view)),
     resetOrder: () => onView(resetOrder(view)),
-    refresh,
+    refresh: () => void refresh(),
   }
   const runSibling = useSiblingCommand()
   function runCommand(run: CommandRun): void {

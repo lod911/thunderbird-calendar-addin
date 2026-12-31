@@ -311,6 +311,22 @@ describe('Speichern aus dem Fenster bei der Mail', () => {
     expect(app.win.closed).toBe(1)
   })
 
+  it('nimmt den Fehler weg, sobald das Speichern gelingt; danach schliesst das Fenster wie immer', async () => {
+    app = await fromMail('task')
+    app.source.failNextWrite('Server nicht erreichbar')
+    await act('save')
+    expect(toast()).toContain('Server nicht erreichbar')
+    expect(app.$('.panel')).not.toBeNull()
+
+    await act('save')
+
+    expect(app.$$('.toast .msg').map((message) => message.textContent)).toEqual([
+      'Aufgabe gespeichert in «Arbeit»: Fr. 15. Januar, 08:00',
+    ])
+    await app.click('.toast [data-act="undo"]')
+    expect(app.win.closed).toBe(1)
+  })
+
   it('schliesst das Fenster mit «Abbrechen» und mit Escape, ohne zu speichern', async () => {
     app = await fromMail('task')
     await act('cancel')

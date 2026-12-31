@@ -130,6 +130,7 @@ describe('Ziehen im echten Thunderbird', () => {
       ['REQUEST', ['mailto:anna@example.com', 'mailto:cara@example.com']],
     ])
     expect((await client.texts('.toast .msg'))[0]).toMatch(/ · Eingeladene benachrichtigt$/)
+    // Auch die ältere Meldung zum selben Termin bietet kein «Rückgängig» mehr an
     expect(await client.texts('.toast [data-act="undo"]')).toEqual([])
   })
 

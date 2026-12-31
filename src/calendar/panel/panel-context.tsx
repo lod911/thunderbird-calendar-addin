@@ -34,6 +34,8 @@ export interface Booking {
 
 export interface PanelState {
   draft: Draft
+  /** Der Vorgang: gleich vom Öffnen bis zum gelungenen Speichern, auch über einen Fehler hinweg */
+  operation: string
   /** Die gezeigte Lasche; `linked` gilt nur, solange der Termin zu einer Gruppe gehört */
   tab: PanelTab
   /** Statt eines Eintrags entstehen mehrere: Datum und Zeit kommen aus den Vorschlägen */
@@ -71,6 +73,7 @@ export interface PanelApi {
 
 /** Ein Entwurf ohne Mail, Vorschläge oder zweite Lasche */
 const PLAIN = { isStandard: false, tab: 'data', booking: null, mail: null } as const
+const opened = () => ({ ...PLAIN, operation: crypto.randomUUID() })
 
 const PanelContext = createContext<PanelApi | null>(null)
 
@@ -92,9 +95,9 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
   const [pickView, setPickView] = useState<PickView>('week')
 
   const openNew = (type: ItemType, at?: Partial<Times>) =>
-    setState({ ...PLAIN, draft: newDraft(type, context, at), isStandard: !at })
+    setState({ ...opened(), draft: newDraft(type, context, at), isStandard: !at })
   const openItem = useCallback(
-    (item: Item, tab: PanelTab = 'data') => setState({ ...PLAIN, draft: draftOf(item), tab }),
+    (item: Item, tab: PanelTab = 'data') => setState({ ...opened(), draft: draftOf(item), tab }),
     [],
   )
   const setTab = useCallback(
@@ -102,7 +105,7 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     [],
   )
   const openBooking = (booking: Booking) =>
-    setState({ ...PLAIN, draft: newDraft('event', context), booking })
+    setState({ ...opened(), draft: newDraft('event', context), booking })
   const setBookingSlots = useCallback(
     (slots: Slot[]) =>
       setState((current) =>
@@ -111,18 +114,18 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     [],
   )
   const openDuplicate = useCallback(
-    (item: Item) => setState({ ...PLAIN, draft: duplicated(draftOf(item)) }),
+    (item: Item) => setState({ ...opened(), draft: duplicated(draftOf(item)) }),
     [],
   )
   const duplicate = useCallback(
-    () => setState((current) => current && { ...PLAIN, draft: duplicated(current.draft) }),
+    () => setState((current) => current && { ...opened(), draft: duplicated(current.draft) }),
     [],
   )
   const openMail = useCallback(({ draft, finds, chosen }: MailDraft) => {
     if (!draft.mail) return
     // Ohne Fund gilt der Standard: Mit der Art wechselt dann auch die Zeit
     const mail = { finds, chosen, source: draft.mail }
-    setState({ ...PLAIN, draft, isStandard: chosen < 0, mail })
+    setState({ ...opened(), draft, isStandard: chosen < 0, mail })
   }, [])
   const chooseFind = (index: number) =>
     setState((current) => {
@@ -130,6 +133,7 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
       if (!current?.mail || !find) return current
       return {
         ...PLAIN,
+        operation: current.operation,
         draft: withFind(current.draft, find, context),
         mail: { ...current.mail, chosen: index },
       }

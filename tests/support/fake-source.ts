@@ -33,8 +33,12 @@ export interface FakeSource extends CalendarSource {
   failNextWrite(message: string): void
   /** Hält Lesen an, bis `release` aufgerufen wird */
   hold(): () => void
-  /** Hält das Ändern an, bis `release` aufgerufen wird: Thunderbird antwortet erst später */
-  holdWrites(): () => void
+  /**
+   * Hält Ändern, Umziehen und Anlegen mehrerer an, bis `release` aufgerufen wird: Thunderbird
+   * antwortet erst später. Neue Einträge zeigt es schon vor der Antwort.
+   * @param id Nur beim Eintrag mit dieser Kennung; ohne Angabe bei jedem
+   */
+  holdWrites(id?: string): () => void
   /** Thunderbird ändert etwas von sich aus (Abgleich, alter Kalender) */
   emit(change: Change): void
   emitCalendar(change: CalendarChange): void
@@ -53,7 +57,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
   const calendarListeners = new Set<(change: CalendarChange) => void>()
   let failure: string | null = null
   let gate: Promise<void> = Promise.resolve()
-  let writeGate: Promise<void> | undefined
+  let writeGate: { opened: Promise<void>; id: string | undefined } | undefined
   let sequence = 0
   /** Gelöschtes und Ersetztes in der Fassung von vorher, für `restoreItem` */
   const removed = new Map<string, Item>()
@@ -75,6 +79,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     failure = null
     throw new Error(message)
   }
+  const isHeld = (id?: string) => writeGate && (!writeGate.id || writeGate.id === id)
   const find = (ref: ItemRef) => {
     const found = source.items.find((i) => itemKey(i) === itemKey(ref))
     if (!found) throw new Error('Der Eintrag wurde nicht gefunden.')
@@ -102,9 +107,9 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       gate = promise
       return resolve
     },
-    holdWrites: () => {
+    holdWrites: (id) => {
       const { promise, resolve } = Promise.withResolvers<void>()
-      writeGate = promise
+      writeGate = { opened: promise, id }
       return () => {
         writeGate = undefined
         resolve()
@@ -176,12 +181,14 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     addItems: async (drafts: ItemDraft[], options = {}) => {
       record('addItems', [drafts, options])
       write()
-      return drafts.map(put)
+      const added = drafts.map(put)
+      if (isHeld()) await writeGate?.opened
+      return added
     },
     modifyItem: async (ref: ItemRef, changes: ItemChanges, options: WriteOptions = {}) => {
       record('modifyItem', [ref, changes, options])
       write()
-      if (writeGate) await writeGate
+      if (isHeld(ref.id)) await writeGate?.opened
       const found = find(ref)
       Object.assign(found, changes)
       if ('repeatRule' in changes) withRule(found)
@@ -201,6 +208,7 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     moveItem: async (ref: ItemRef, target: MoveTarget, changes: ItemChanges, options = {}) => {
       record('moveItem', [ref, target, changes, options])
       write()
+      if (isHeld(ref.id)) await writeGate?.opened
       const found = find(ref)
       const isConverted = target.type !== undefined && target.type !== found.type
       if (isConverted) sequence += 1

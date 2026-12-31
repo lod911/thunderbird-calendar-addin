@@ -279,6 +279,24 @@ describe('Speicher des Kalender-Tabs', () => {
     expect(source.items.map((i) => i.calendarId)).toEqual(['work'])
   })
 
+  it('nennt vor jedem Schreiben die Einträge, die es berührt', async () => {
+    const event = item({ id: 'a', title: 'Sitzung' })
+    const store = await started(
+      fakeSource([event], [calendar(), calendar({ id: 'home', name: 'Privat' })]),
+    )
+    const touched: string[][] = []
+    const stop = store.onWrite((keys) => touched.push(keys))
+
+    const saved = await store.modify(event, { location: 'Bern' })
+    const moved = await store.move(saved, { calendarId: 'home' }, {})
+    await store.bringBack(saved, moved)
+    await store.remove(saved)
+    stop()
+    await store.bringBack(saved)
+
+    expect(touched).toEqual([['work\na'], ['work\na'], ['work\na', 'home\na'], ['work\na']])
+  })
+
   it('nimmt neue Kalender auf und vergisst entfernte', async () => {
     const source = fakeSource([item({ title: 'Alt' })])
     const store = await started(source)

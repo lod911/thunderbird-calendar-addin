@@ -5,6 +5,7 @@ import type { Item, ItemChanges, ItemDraft, NotifyOption } from '../../core/cale
 import type { Slot } from '../../core/find-time/slots'
 import { bookDrafts, type GroupStep, groupSteps, othersOf } from '../../core/linked/linked'
 import type { Draft } from '../../core/panel/draft'
+import { rowKey } from '../../core/store/calendar-store'
 import {
   type AskedStep,
   groupQuestion,
@@ -18,8 +19,16 @@ import { errorText, useActions } from '../actions'
 import { t, useApp } from '../app-context'
 
 type Undo = () => Promise<unknown>
-/** Schreibt einen Termin und liefert, was ihn wieder zurücknimmt */
-type Step = (options: NotifyOption) => Promise<Undo>
+interface Written {
+  undo: Undo
+  /** Der Termin danach: Beim Umziehen hat er eine neue Kennung */
+  saved?: Item
+}
+interface Step {
+  item: Item
+  /** Beginnt sofort zu schreiben */
+  run(options: NotifyOption): Promise<Written>
+}
 
 /** Die Gruppe zu dieser Kennung; leer, solange sie gelesen wird */
 export function useLinkedGroup(linkId: string | null): Item[] {
@@ -50,14 +59,14 @@ export const ownLinkId = (item: Item | null): string | null =>
 
 export function useLinkedActions() {
   const { store } = useApp()
-  const { ask, toast, remove } = useActions()
+  const { ask, toast, trackWrites, remove } = useActions()
 
   /** Nimmt alles zurück, das Letzte zuerst */
-  const undoAll = async (undos: Undo[]) => {
+  const undoAll = async (undos: Undo[], about: string[]) => {
     try {
       for (const undo of undos.toReversed()) await undo()
     } catch (error) {
-      toast(t('linkedUndoFailed', errorText(error)), { isError: true })
+      toast(t('linkedUndoFailed', errorText(error)), { about, isError: true })
     }
   }
 
@@ -71,16 +80,27 @@ export function useLinkedActions() {
     asked: AskedStep[],
     message: string,
   ): Promise<boolean> => {
+    const writes = trackWrites(steps.map(({ item }) => item))
     const question = groupQuestion(asked, operation)
     const answer = question ? await ask(question) : {}
     if (!answer) return false
     const options = writeOptions(question, answer)
     const undos: Undo[] = []
+    const about = steps.map(({ item }) => rowKey(item))
     const isNotified = wasNotified(question, answer)
-    const undoable = () =>
-      isNotified || undos.length === 0 ? {} : { undo: () => void undoAll(undos) }
+    const undoable = () => ({
+      about,
+      writes,
+      ...(!isNotified && undos.length > 0 && { undo: () => void undoAll(undos, about) }),
+    })
     try {
-      for (const step of steps) undos.push(await step(options))
+      for (const step of steps) {
+        const { undo, saved } = await writes.run([rowKey(step.item)], () => step.run(options))
+        undos.push(undo)
+        if (!saved) continue
+        about.push(rowKey(saved))
+        writes.follow(rowKey(saved))
+      }
     } catch (error) {
       toast(t('linkedPartly', undos.length, steps.length, errorText(error)), {
         isError: true,
@@ -92,24 +112,26 @@ export function useLinkedActions() {
     return true
   }
 
-  const changing =
-    ({ item, changes, calendarId }: GroupStep): Step =>
-    async (options) => {
+  const changing = ({ item, changes, calendarId }: GroupStep): Step => ({
+    item,
+    async run(options) {
       if (calendarId) {
         const moved = await store.move(item, { calendarId }, changes, options)
-        return () => store.bringBack(item, moved)
+        return { undo: () => store.bringBack(item, moved), saved: moved }
       }
       const all = item.recurrenceId === null ? options : { ...options, scope: 'all' as const }
       const saved = await store.modify(item, changes, all)
       const undo = undoChanges(item, changes, saved, all)
-      return () => store.modify(undo.item, undo.changes, undo.options)
-    }
-  const removing =
-    (item: Item): Step =>
-    async (options) => {
+      return { undo: () => store.modify(undo.item, undo.changes, undo.options), saved }
+    },
+  })
+  const removing = (item: Item): Step => ({
+    item,
+    async run(options) {
       await store.remove(item, options)
-      return () => store.bringBack(item)
-    }
+      return { undo: () => store.bringBack(item) }
+    },
+  })
   const inCalendar = (
     item: Item,
     changes?: ItemChanges,
@@ -146,30 +168,39 @@ export function useLinkedActions() {
     /**
      * Bucht die Vorschläge als provisorische Termine: alle oder keinen.
      * @param preview Der Termin, wie er aussehen wird: für die Frage nach den Einladungen
+     * @param operation Schlüssel des Vorgangs: Gelingt er nach einem Fehler, geht der Fehler
      * @returns `false`: abgebrochen oder gescheitert
      */
-    async book(entry: ItemDraft, preview: Item, slots: Slot[]): Promise<boolean> {
+    async book(
+      entry: ItemDraft,
+      preview: Item,
+      slots: Slot[],
+      operation: string,
+    ): Promise<boolean> {
       const question = groupQuestion(
         slots.map(() => inCalendar(preview)),
         'create',
       )
       const answer = question ? await ask(question) : {}
       if (!answer) return false
+      const writes = trackWrites([])
       try {
         const added = await store.addAll(
           bookDrafts(entry, slots, crypto.randomUUID()),
           writeOptions(question, answer),
         )
         const message = added.length === 1 ? t('bookDoneOne') : t('bookDoneMany', added.length)
-        if (wasNotified(question, answer)) toast(message + t('toastNotified'))
+        const about = [operation, ...added.map(rowKey)]
+        // Thunderbird zeigt die ersten Termine schon, während es die weiteren anlegt
+        for (const item of added) writes.follow(rowKey(item))
+        if (wasNotified(question, answer)) toast(message + t('toastNotified'), { about })
         else {
-          toast(message, {
-            undo: () => void undoAll(added.map((item) => () => store.remove(item))),
-          })
+          const undos = added.map((item) => () => store.remove(item))
+          toast(message, { about, writes, undo: () => void undoAll(undos, about) })
         }
         return true
       } catch (error) {
-        toast(t('bookFailed', errorText(error)), { isError: true })
+        toast(t('bookFailed', errorText(error)), { about: [operation], isError: true })
         return false
       }
     },
@@ -210,7 +241,7 @@ export function useLinkedActions() {
       try {
         group = await store.linked(linkId)
       } catch (error) {
-        toast(t('linkedReadFailed', errorText(error)), { isError: true })
+        toast(t('linkedReadFailed', errorText(error)), { about: [rowKey(item)], isError: true })
         return false
       }
       const others = othersOf(item, group)

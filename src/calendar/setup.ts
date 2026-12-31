@@ -11,9 +11,10 @@ export function useSetup(): ((command: SetupCommand) => void) | null {
   if (!setUp) return null
   return (command) => {
     const isRefresh = command.id === 'refresh'
+    const about = [`setup\n${command.id}`]
     void setUp(command).then(
       (refreshed) => {
-        if (isRefresh) toast(t(refreshed ? 'setupRefreshing' : 'setupNothingToRefresh'))
+        if (isRefresh) toast(t(refreshed ? 'setupRefreshing' : 'setupNothingToRefresh'), { about })
       },
       (error: unknown) =>
         toast(
@@ -21,7 +22,7 @@ export function useSetup(): ((command: SetupCommand) => void) | null {
             isRefresh ? 'setupRefreshFailed' : 'setupFailed',
             error instanceof Error ? error.message : String(error),
           ),
-          { isError: true },
+          { about, isError: true },
         ),
     )
   }

@@ -70,6 +70,9 @@ const toRef = ({ calendarId, id, recurrenceId }: ItemRef): ItemRef => ({
 export const rowKey = ({ calendarId, id }: Pick<ItemRef, 'calendarId' | 'id'>): string =>
   `${calendarId}\n${id}`
 
+/** Der `rowKey` zu einem `itemKey` */
+export const rowKeyOf = (key: string): string => key.split('\n').slice(0, 2).join('\n')
+
 export class CalendarStore {
   calendars: Calendar[] = []
   /** Zählt bei jeder Änderung hoch; die Oberfläche zeichnet dann neu */
@@ -91,6 +94,7 @@ export class CalendarStore {
   /** Gelesene Gruppen verknüpfter Termine; nach jeder Änderung an einem Termin wieder leer */
   private readonly groups = new Map<string, Promise<Item[]>>()
   private readonly listeners = new Set<() => void>()
+  private readonly writeListeners = new Set<(keys: string[]) => void>()
   private readonly dirty = new Set<string>()
   private readonly unsubscribe: (() => void)[] = []
   private visible: { startMs: number; endMs: number } | null = null
@@ -115,6 +119,20 @@ export class CalendarStore {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Meldet zu Beginn jedes Schreibens an bestehenden Einträgen, welche es berührt (`rowKey`): Ab
+   * dann lässt sich eine frühere Aktion an ihnen nicht mehr sicher zurücknehmen.
+   */
+  onWrite(listener: (keys: string[]) => void): () => void {
+    this.writeListeners.add(listener)
+    return () => this.writeListeners.delete(listener)
+  }
+
+  private writing(...items: Item[]): void {
+    const keys = items.map(rowKey)
+    for (const listener of this.writeListeners) listener(keys)
   }
 
   private emit(): void {
@@ -146,6 +164,7 @@ export class CalendarStore {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
     this.listeners.clear()
+    this.writeListeners.clear()
   }
 
   private async readCalendars(): Promise<void> {
@@ -300,6 +319,7 @@ export class CalendarStore {
 
   /** Ändert sofort in der Anzeige und speichert dann; bei einem Fehler gilt wieder der alte Stand */
   async modify(item: Item, changes: ItemChanges, options: WriteOptions = {}): Promise<Item> {
+    this.writing(item)
     // Mit dem Abhaken steht der Zeitpunkt am Eintrag, wie Thunderbird ihn gleich setzen wird
     const done =
       'isCompleted' in changes ? { completedMs: changes.isCompleted ? this.now() : null } : {}
@@ -352,6 +372,7 @@ export class CalendarStore {
   }
 
   async remove(item: Item, options: WriteOptions = {}): Promise<void> {
+    this.writing(item)
     this.forget(item)
     this.emit()
     try {
@@ -376,6 +397,7 @@ export class CalendarStore {
     changes: ItemChanges,
     options: NotifyOption = {},
   ): Promise<Item> {
+    this.writing(item)
     const saved = await this.source.moveItem(toRef(item), target, changes, options)
     this.forget(item)
     this.applySaved(saved)
@@ -387,6 +409,7 @@ export class CalendarStore {
    * @param replacement Was an die Stelle des Eintrags getreten ist; es verschwindet
    */
   async bringBack(item: Item, replacement?: Item): Promise<Item> {
+    this.writing(item, ...(replacement ? [replacement] : []))
     const saved = await this.source.restoreItem(toRef(item), replacement && toRef(replacement))
     if (replacement) this.forget(replacement)
     this.applySaved(saved)

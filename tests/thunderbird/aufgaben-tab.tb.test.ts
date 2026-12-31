@@ -138,9 +138,12 @@ describe('Tab «Linus-Aufgaben» im echten Thunderbird', () => {
       async () => (await cell('serie', 'due')) === formatDateNumeric(day(9)),
     )
 
-    expect(await toast()).toEqual([
+    // Darunter kann noch die Meldung zur Aufgabe von vorhin stehen; zur Serie gibt es nur die eine
+    const aboutSeries = async () => (await toast()).filter((text) => text.includes('Wochenbericht'))
+    await client.waitFor('eine Meldung zur Serie', async () => (await aboutSeries()).length === 1)
+    expect((await toast())[0]).toBe(
       `«Wochenbericht» erledigt · nächste Fälligkeit ${formatDateNumeric(day(9))}`,
-    ])
+    )
     expect((await rows()).find((task) => task.id === 'serie')).toMatchObject({
       isCompleted: false,
       endMs: day(9),

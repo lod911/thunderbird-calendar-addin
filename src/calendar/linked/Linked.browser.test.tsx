@@ -109,6 +109,20 @@ describe('Aus «Zeit finden» buchen (K15.6)', () => {
     expect(app.$('.zs ol .ok')).toBeNull()
   })
 
+  it('nimmt den Fehler weg, sobald dasselbe Buchen gelingt', async () => {
+    app = await find()
+    await propose('2027-01-13', '2027-01-14')
+    await book()
+    await fill('title', 'Projektstart')
+    app.source.failNextWrite('Server nicht erreichbar')
+    await act('save')
+    expect(texts('.toast .msg')).toEqual(['Das Buchen ist nicht gelungen. Server nicht erreichbar'])
+
+    await act('save')
+
+    expect(texts('.toast .msg')).toEqual(['2 Termine provisorisch gebucht'])
+  })
+
   it('bucht einen weiteren Vorschlag für sich, die gebuchten nicht noch einmal', async () => {
     await booked()
     await propose('2027-01-15')

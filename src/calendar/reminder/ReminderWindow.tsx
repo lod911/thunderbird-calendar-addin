@@ -14,6 +14,7 @@ import {
 } from '../../core/reminder/work'
 import { quickShift } from '../../core/shift/quick-shift'
 import type { ShiftKey } from '../../core/shift/shift'
+import { rowKeyOf } from '../../core/store/calendar-store'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { type Prepared, useActions } from '../actions'
 import { type ReminderServices, t, useStoreVersion } from '../app-context'
@@ -74,7 +75,7 @@ function ReminderList({ reminders, list, failures }: ListProps) {
     setHidden((before) => withoutFailed(before, failures))
     actions.toast(
       failures.map((failure) => t('saveFailed', failure.title, failure.error)).join('\n'),
-      { isError: true },
+      { about: failures.map(({ key }) => rowKeyOf(key)), isError: true },
     )
   }, [failures, actions.toast])
   // Leer und nichts mehr rückgängig zu machen: Das Fenster hat nichts mehr zu zeigen

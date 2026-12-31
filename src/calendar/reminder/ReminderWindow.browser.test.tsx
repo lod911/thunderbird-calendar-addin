@@ -377,6 +377,21 @@ describe('Das Fenster wartet nicht auf die Arbeit (K12.13)', () => {
     expect(app.reminders.closed).toBe(0)
   })
 
+  it('nimmt den Fehler weg, sobald dieselbe Aufgabe sich beim zweiten Mal abhaken lässt', async () => {
+    const task = chore()
+    app = await remind([meeting(), task], {
+      reminderFailures: [
+        { key: itemKey(task), title: 'Belege einreichen', error: 'Server nicht erreichbar' },
+      ],
+    })
+
+    await act('done', 1)
+
+    expect(app.$$('.toast .msg').map((message) => message.textContent)).toEqual([
+      'Erledigt: Belege einreichen',
+    ])
+  })
+
   it('zeigt eine weggenommene Karte wieder, wenn der Eintrag nach einer Änderung erneut fällig wird', async () => {
     const first = meeting({ lastModifiedMs: at(12, 9) })
     app = await remind([first, chore()])

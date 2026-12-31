@@ -1,4 +1,7 @@
-// Meldung unten in der Mitte: was geschehen ist, auf Wunsch mit «Rückgängig».
+// Meldungen unten in der Mitte: was geschehen ist, auf Wunsch mit «Rückgängig». Die neueste steht
+// zuoberst.
+import { useEffect } from 'preact/hooks'
+import { inkOn, keptColor as validKeptColor } from '../../core/color/ink'
 import { t } from '../app-context'
 import { Icon } from '../icons'
 
@@ -7,14 +10,23 @@ export interface ToastAction {
   run(): void
 }
 
+/** Eine bleibende Meldung: Sie steht, bis der User sie erledigt oder der Aufrufer sie entfernt */
+export interface ToastKeep {
+  /** Der User hat sie mit × verworfen */
+  onDiscard(): void
+}
+
 export interface ToastState {
   id: number
   message: string
-  /** Fehler bleiben stehen, bis der User sie schliesst */
+  /** Wovon sie handelt (core/feedback/about) */
+  about: string[]
+  /** Fehler bleiben stehen, bis der User sie schliesst oder sich ihr Vorgang erledigt */
   isError: boolean
   undo?: (() => void) | undefined
   more?: ToastAction | undefined
   list?: ToastList | undefined
+  keep?: ToastKeep | undefined
 }
 
 /** Was unter der Meldung steht, eine Zeile je Eintrag */
@@ -23,16 +35,53 @@ export interface ToastList {
   lines: string[]
 }
 
-interface Props {
-  toast: ToastState
-  onUndo(): void
-  onMore(): void
-  onClose(): void
+interface StackProps {
+  /** Die neueste zuerst */
+  toasts: ToastState[]
+  /** So lange steht eine gewöhnliche Meldung */
+  seconds: number
+  /** Farbe der bleibenden Meldungen (`#rrggbb`); `null`: die Vorgabe */
+  keptColor: string | null
+  onDismiss(id: number): void
 }
 
-export function ToastView({ toast, onUndo, onMore, onClose }: Props) {
+export function ToastStack({ toasts, seconds, keptColor, onDismiss }: StackProps) {
+  if (toasts.length === 0) return null
+  const color = validKeptColor(keptColor)
   return (
-    <div class={`toast${toast.isError ? ' bad' : ''}`} role={toast.isError ? 'alert' : 'status'}>
+    <div class="toasts" style={{ '--toast-kept': color, '--toast-kept-ink': inkOn(color) }}>
+      {toasts.map((toast) => (
+        <ToastView key={toast.id} toast={toast} seconds={seconds} onDismiss={onDismiss} />
+      ))}
+    </div>
+  )
+}
+
+interface Props {
+  toast: ToastState
+  seconds: number
+  onDismiss(id: number): void
+}
+
+function ToastView({ toast, seconds, onDismiss }: Props) {
+  const { id, undo, more, list, keep, isError } = toast
+  // Jede Meldung hat ihre eigene Frist; wird sie ergänzt, beginnt diese von vorn. Verliert sie nur
+  // «Rückgängig», läuft die Frist weiter.
+  useEffect(() => {
+    if (isError || keep) return
+    const timer = setTimeout(() => onDismiss(id), seconds * 1000)
+    return () => clearTimeout(timer)
+  }, [id, more, list, keep, isError, seconds, onDismiss])
+
+  const closeAnd = (run?: () => void) => () => {
+    onDismiss(toast.id)
+    run?.()
+  }
+  return (
+    <div
+      class={`toast${isError ? ' bad' : ''}${keep ? ' kept' : ''}`}
+      role={isError ? 'alert' : 'status'}
+    >
       <div>
         <span class="msg">{toast.message}</span>
         {toast.list && (
@@ -46,23 +95,23 @@ export function ToastView({ toast, onUndo, onMore, onClose }: Props) {
           </div>
         )}
       </div>
-      {toast.undo && (
-        <button type="button" data-act="undo" onClick={onUndo}>
+      {undo && (
+        <button type="button" data-act="undo" onClick={closeAnd(undo)}>
           {t('toastUndo')}
         </button>
       )}
-      {toast.more && (
-        <button type="button" data-act="more" onClick={onMore}>
-          {toast.more.label}
+      {more && (
+        <button type="button" data-act="more" onClick={closeAnd(() => more.run())}>
+          {more.label}
         </button>
       )}
-      {toast.isError && (
+      {(isError || keep) && (
         <button
           type="button"
           class="x"
           aria-label={t('toastClose')}
           title={t('toastClose')}
-          onClick={onClose}
+          onClick={closeAnd(() => keep?.onDiscard())}
         >
           <Icon name="x" />
         </button>

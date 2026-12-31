@@ -115,7 +115,8 @@ describe('Ausserhalb der Lasche (K16.1 bis K16.3)', () => {
     await command('shift')
 
     expect(await others(2)).toHaveLength(2)
-    expect(await client.texts('.toast button')).toEqual(['Rückgängig', 'Anzeigen'])
+    // Die neueste steht zuoberst; darunter stehen noch die Meldungen der Schritte davor
+    expect(await client.texts('.toast:first-child button')).toEqual(['Rückgängig', 'Anzeigen'])
     await shots('verknuepft-verschoben')
     const [, ...rest] = days.map((day) => isoDate(day))
     expect(await starts()).toEqual([isoDate(addDays(monday, 2)), ...rest])

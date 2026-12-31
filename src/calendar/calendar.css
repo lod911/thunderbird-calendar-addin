@@ -2187,24 +2187,26 @@ body.resizing * {
 }
 
 /* Nach dem Speichern steht dort nur noch die Meldung: in der Mitte statt am unteren Rand */
-.mailwin ~ .toast {
+.mailwin ~ .toasts {
   bottom: auto;
   top: 40%;
-  /* So breit wie der Satz, höchstens wie das Fenster; «left: 50 %» liesse nur die halbe Breite */
-  left: 16px;
-  right: 16px;
-  width: fit-content;
-  max-width: none;
-  margin-inline: auto;
-  transform: none;
+  max-height: 60vh;
+  padding-top: 0;
+}
+
+/* So breit wie der Satz, höchstens wie das Fenster */
+.mailwin ~ .toasts .toast {
+  max-width: calc(100vw - 32px);
   flex-wrap: wrap;
 }
 
 /* Nach einer Schnellaktion ist das Fenster nur so hoch wie die Meldung (V164) */
 @media (max-height: 300px) {
-  .mailwin ~ .toast {
+  .mailwin ~ .toasts {
     top: 50%;
     transform: translateY(-50%);
+    max-height: 100vh;
+    padding-block: 8px;
   }
 }
 
@@ -2262,7 +2264,7 @@ body.resizing * {
   margin-top: 10px;
 }
 
-.remwin ~ .toast {
+.remwin ~ .toasts .toast {
   max-width: calc(100vw - 32px);
   flex-wrap: wrap;
 }
@@ -2867,12 +2869,34 @@ button.gap:focus-visible {
   margin: 0;
 }
 
-/* Schwebendes: Meldung, Menüs, Dialoge */
-.toast {
+/* Schwebendes: Meldungen, Menüs, Dialoge */
+
+/* Die Meldungen, die neueste zuoberst. Über die ganze Breite, damit die Schatten Platz haben;
+   Klicks neben den Meldungen gehen durch. Haben nicht alle Platz, lässt sich blättern: ohne
+   Balken, denn ein Klick darauf träfe den Kalender dahinter. */
+.toasts {
   position: fixed;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 100vh;
+  padding-block: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Holt der Fokus einen Knopf ins Bild, dann ganz: Firefox liesse einen angeschnittenen stehen */
+  scroll-padding-block: 24px;
+  scrollbar-width: none;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.toast {
+  flex: none;
+  pointer-events: auto;
   background: var(--text);
   color: var(--surface);
   border-radius: 8px;
@@ -2881,8 +2905,23 @@ button.gap:focus-visible {
   gap: 12px;
   align-items: center;
   box-shadow: var(--shadow);
-  z-index: 60;
-  max-width: 92vw;
+  /* Halbe Breite, in einem schmalen Fenster mehr */
+  max-width: max(50vw, min(92vw, 480px));
+}
+
+.toast > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Eine bleibende Meldung; Farbe und passende Schrift setzt ToastStack */
+.toast.kept {
+  background: var(--toast-kept);
+  color: var(--toast-kept-ink);
+}
+
+.toast.kept :focus-visible {
+  outline-color: currentColor;
 }
 
 .toast .tl {
