@@ -9,7 +9,7 @@ const isBlocked = (row: Row) => row.blocked === true
 const rows = (...marks: string[]): Row[] =>
   marks.map((mark, i) => (mark === 'x' ? { id: String(i), blocked: true } : { id: String(i) }))
 
-describe('Pfeiltasten im Befehlsmenü (Q18: keine Vorauswahl)', () => {
+describe('Pfeiltasten im Befehlsmenü: keine Vorauswahl', () => {
   it('ohne gewählte Zeile führt der Pfeil nach unten zur ersten, die sich ausführen lässt', () => {
     expect(stepChoice(rows('x', 'x', '-', '-'), NO_CHOICE, 1, isBlocked)).toBe(2)
     expect(stepChoice(rows('-', 'x'), NO_CHOICE, 1, isBlocked)).toBe(0)
@@ -51,7 +51,7 @@ describe('Pfeiltasten im Befehlsmenü (Q18: keine Vorauswahl)', () => {
   })
 })
 
-describe('Die Maus im Befehlsmenü (Q18: sie wählt nicht)', () => {
+describe('Die Maus im Befehlsmenü: Sie wählt nicht', () => {
   const at = (timeStamp: number) => ({ timeStamp }) as PointerEvent
   /** Die Maus an einer Zeile; `arrive` lässt zur Zeit `now` Zeilen nachkommen */
   function row() {

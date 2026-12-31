@@ -1,4 +1,4 @@
-// Welche Zeile des Befehlsmenüs gewählt ist. Es gibt keine Vorauswahl (Q18): Gewählt wird nur mit
+// Welche Zeile des Befehlsmenüs gewählt ist. Es gibt keine Vorauswahl: Gewählt wird nur mit
 // den Pfeiltasten, vorher tut Enter nichts. Die Maus wählt nie: Die Zeile unter ihr hebt das
 // Stylesheet des Add-ins hervor (`:hover`), ein Klick führt sie direkt aus. Gemerkt wird der Befehl
 // und nicht seine Stelle: Kommen Zeilen anderer Add-ins nach, löst Enter weiter das aus, was der

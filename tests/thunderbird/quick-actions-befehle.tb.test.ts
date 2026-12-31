@@ -363,7 +363,7 @@ describe.skipIf(!hasLinusMail)('Quick Actions im Befehlsmenü, mit Linus-Mail', 
     )
   })
 
-  it('verschiebt mit Enter erst, wenn eine Zeile gewählt ist, auch wenn die Quick Action zuoberst steht (Q18)', async () => {
+  it('verschiebt mit Enter erst, wenn eine Zeile gewählt ist, auch wenn die Quick Action zuoberst steht', async () => {
     await createFolder('local', 'Enter', ['Zuerst', 'Danach'])
     await openFolder('local', 'Enter')
     await select(['Zuerst'])

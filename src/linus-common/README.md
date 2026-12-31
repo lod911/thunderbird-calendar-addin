@@ -26,7 +26,9 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 | `reading.ts` | Prüfungen und Zeitgrenze, die beide Gespräche über Quick Actions brauchen. |
 | `menu-choice.ts` | Welche Zeile des Befehlsmenüs gewählt ist (`useMenuChoice`). Es gibt keine Vorauswahl: Enter tut nichts, bis der User mit den Pfeiltasten eine Zeile gewählt hat; die Wahl bleibt beim Befehl, auch wenn Zeilen nachkommen. Wohin die Pfeiltasten führen, rechnet `stepChoice`. Die Maus wählt nie: Die Zeile unter ihr hebt das Stylesheet des Add-ins mit `:hover` hervor (schwächer als die gewählte), ein Klick führt sie direkt aus (`rowClicks`; kurz nachdem Zeilen nachgekommen sind, gilt er nicht). |
 | `QuickActionsSection.tsx`, `QuickActionDialog.tsx`, `FolderTree.tsx`, `quick-action-texts.ts` | Der Eintrag «Quick Actions»: je Konto eine Liste, der kleine Dialog mit Name, Farbe und Zielordner, die Texte. |
+| `FolderIcon.tsx` | Das Ordnersymbol in der Farbe der Quick Action, auch für die Zeilen des Befehlsmenüs. |
 | `fuzzy.ts`, `highlight.ts`, `Marked.tsx` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
+| `tab-trap.ts` | Tab bleibt in den Dialogen des Bausteins. |
 
 ## Die Gespräche
 
@@ -51,8 +53,8 @@ die Mails selbst nennt, rechnet den Fingerabdruck beim Öffnen gleich und sperrt
 `lockForOtherMails`, wenn die Antwort für andere Mails gilt.
 
 `subgroup` nennt die einklappbare Untergruppe, in der alle Abschnitte des Add-ins stehen. Mit
-`quickActions: true` sagt Linus-Mail, dass es `quickActions` und `changeQuickActions` beantwortet; fehlt die
-Angabe (ältere Version), fehlt der Eintrag «Quick Actions».
+`quickActions: true` sagt Linus-Mail, dass es `quickActions` und `changeQuickActions` beantwortet;
+fehlt die Angabe (ältere Version), fehlt der Eintrag «Quick Actions».
 
 Ein Add-in ohne Einstellungen antwortet auf `settings` mit `sections: []`. Es bekommt trotzdem
 eine Gruppe im Dialog, mit dem Eintrag «Über».
@@ -102,8 +104,7 @@ Beschreibung geht an den eigenen Dialog (`own.about`) und, über `answerAbout`, 
 Add-ins.
 
 `newer` nennt veröffentlichte neuere Versionen. `null` heisst: Das liess sich nicht prüfen. Fehlt
-die Angabe, sieht das Add-in nicht selbst nach (Linus-Suche und Linus-Mail-Viewer gehen dafür
-nicht ins Netz); dann steht im Dialog nichts dazu.
+die Angabe, sieht das Add-in nicht selbst nach; dann steht im Dialog nichts dazu.
 
 Ein Add-in, das die Frage `about` noch nicht kennt (ältere Version), bekommt unter «Über» einen
 Hinweis statt der Angaben.
@@ -123,8 +124,9 @@ macht ihn aus einer Funktion, die Linus-Mail eine Nachricht schickt. Der Zugang:
   Abschnitt neu, wenn der User in ihn, ins Fenster oder in den Tab zurückkehrt.
 
 `null` heisst: Linus-Mail antwortet nicht, oder nicht innert 15 Sekunden; der Dialog sagt es, und die
-Eingaben bleiben. Alles, was hin und her geht, ist reiner Text und taugt als Nachricht. Geprüft wird im Dialog für den User und nochmals beim Speichern, denn dazwischen kann ein
-anderes Fenster etwas geändert haben. Der User sieht immer Ordnernamen, nie Pfade.
+Eingaben bleiben. Alles, was hin und her geht, ist reiner Text und taugt als Nachricht. Geprüft wird
+im Dialog für den User und nochmals beim Speichern, denn dazwischen kann ein anderes Fenster etwas
+geändert haben. Der User sieht immer Ordnernamen, nie Pfade.
 
 Mit `own.subgroup` stehen die Abschnitte und `extras` in einer eigenen, einklappbaren Untergruppe
 neben «Quick Actions» und «Über».

@@ -216,7 +216,7 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     })
   })
 
-  it('beschreibt die Farbe der Meldung «noch nicht gespeichert»; ohne eigene Wahl zeigt das Feld die Vorgabe (K17.4)', () => {
+  it('beschreibt die Farbe der Meldung «noch nicht gespeichert»; ohne eigene Wahl zeigt das Feld die Vorgabe', () => {
     expect(fieldOf('keptToastColor')).toEqual({
       key: 'keptToastColor',
       kind: 'color',

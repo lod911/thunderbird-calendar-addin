@@ -147,7 +147,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(app.quickActionRuns).toHaveLength(1)
   })
 
-  it('laufen mit Enter nicht, solange keine Zeile gewählt ist (Q18)', async () => {
+  it('laufen mit Enter nicht, solange keine Zeile gewählt ist', async () => {
     app = await inWindow({ recentCommands: ['sibling-editor-quick-action-b'] })
     expect(labels()[0]).toBe('Quick Action: Offerten')
     expect(chosen()).toBeNull()
@@ -160,7 +160,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(app.win.closed).toBe(0)
   })
 
-  it('laufen mit Enter nicht, wenn nur die Maus über ihnen steht; hervorgehoben sind sie trotzdem (Q18)', async () => {
+  it('laufen mit Enter nicht, wenn nur die Maus über ihnen steht; hervorgehoben sind sie trotzdem', async () => {
     app = await inWindow()
     await afterArrival()
     const row = line('Quick Action: Offerten')
@@ -176,7 +176,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     await mouseAway()
   })
 
-  it('bleibt die mit den Pfeiltasten gewählte gewählt und erkennbar, wenn die Maus sich bewegt (Q18)', async () => {
+  it('bleibt die mit den Pfeiltasten gewählte gewählt und erkennbar, wenn die Maus sich bewegt', async () => {
     app = await inWindow()
     await afterArrival()
     await search('quick')
@@ -195,7 +195,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     await mouseAway()
   })
 
-  it('beginnen die Pfeiltasten bei der ersten und der letzten ausführbaren Zeile, wo auch immer die Maus steht (Q18)', async () => {
+  it('beginnen die Pfeiltasten bei der ersten und der letzten ausführbaren Zeile, wo auch immer die Maus steht', async () => {
     app = await inWindow()
     await afterArrival()
     await search('quick')
@@ -272,7 +272,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(app.recentCommands[0]).toBe('sibling-editor-quick-action-a')
   })
 
-  it('nach dem Leeren des Suchfelds ist nichts gewählt; der Pfeil nach unten überspringt Gesperrte (Q18)', async () => {
+  it('nach dem Leeren des Suchfelds ist nichts gewählt; der Pfeil nach unten überspringt Gesperrte', async () => {
     app = await inWindow({
       recentCommands: ['sibling-editor-quick-action-c', 'sibling-editor-quick-action-b'],
     })
@@ -288,7 +288,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(chosen()).toBe('Quick Action: Offerten')
   })
 
-  it('kommen sie spät, ist das Menü schon da und weiterhin keine Zeile gewählt (Q18)', async () => {
+  it('kommen sie spät, ist das Menü schon da und weiterhin keine Zeile gewählt', async () => {
     const arrive = await inWindowBefore()
     expect(labels()).toContain('Neue Mail im Linus-Editor')
     expect(chosen()).toBeNull()
@@ -330,7 +330,7 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(chosen()).toBe('Zu den Offerten')
   })
 
-  it('kommen sie erst nach dem Tippen und ist nichts gewählt, tut Enter nichts (Q18)', async () => {
+  it('kommen sie erst nach dem Tippen und ist nichts gewählt, tut Enter nichts', async () => {
     const arrive = await inWindowBefore()
     await search('offerten')
 

@@ -113,7 +113,7 @@ describe('Einstellungen', () => {
     ).toMatchObject(preset)
   })
 
-  it('übergeht den gespeicherten Wert der früheren Einstellung für Strg+Mausrad (K17.6)', () => {
+  it('übergeht den gespeicherten Wert der früheren Einstellung für Strg+Mausrad', () => {
     expect(parseSettings({ findTimeCtrlWheel: false })).toEqual(DEFAULT_SETTINGS)
     expect(parseSettings({ findTimeCtrlWheel: false, findTimeView: 'day' })).toEqual({
       ...DEFAULT_SETTINGS,
@@ -216,7 +216,7 @@ describe('Einstellungen', () => {
     expect(TOAST_SECONDS).toContain(7)
   })
 
-  it('färbt die Meldung «noch nicht gespeichert» nur mit einer gültigen eigenen Farbe (K17.4)', () => {
+  it('färbt die Meldung «noch nicht gespeichert» nur mit einer gültigen eigenen Farbe', () => {
     expect(DEFAULT_SETTINGS.keptToastColor).toBeNull()
     expect(parseSettings({ keptToastColor: '#1F6FEB' }).keptToastColor).toBe('#1f6feb')
     for (const invalid of [undefined, null, '', 'gelb', '#fff', '#12345g', 7]) {

@@ -18,7 +18,7 @@ import type {
   QuickActionsAnswer,
   QuickActionsState,
 } from './quick-actions'
-import { inTime, isColor, isId, isRecord, isText, parseList } from './reading'
+import { inTime, isColor, isId, isRecord, isText, MAX_TEXT, parseList } from './reading'
 
 export type QuickActionsRequest =
   { type: 'quickActions' } | { type: 'changeQuickActions'; change: QuickActionChange }
@@ -30,7 +30,6 @@ export interface QuickActionsRefusal {
 
 /** Mit sehr vielen Ordnern dauert die Antwort länger, und eine Änderung ist erst dann gespeichert */
 const ANSWER_MS = 15_000
-const MAX_TEXT = 1000
 /** Ein Pfad nennt alle Ordner darüber, in der längeren Schreibweise des Servers */
 const MAX_PATH = 8000
 /** So tief schachtelt niemand; die Grenze schützt vor einem Baum ohne Ende */

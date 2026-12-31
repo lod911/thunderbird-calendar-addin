@@ -91,7 +91,7 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(button.getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('öffnet mit dem Knopf als Dialog: Suchfeld mit Fokus, keine Zeile vorgewählt (Q18)', async () => {
+  it('öffnet mit dem Knopf als Dialog: Suchfeld mit Fokus, keine Zeile vorgewählt', async () => {
     app = await renderApp()
 
     await app.click('.tb [data-act="commands"]')
@@ -107,7 +107,7 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(query().getAttribute('aria-activedescendant')).toBeNull()
   })
 
-  it('tut mit Enter nichts, solange keine Zeile gewählt ist (Q18)', async () => {
+  it('tut mit Enter nichts, solange keine Zeile gewählt ist', async () => {
     app = await renderApp({ recentCommands: ['goto-today'] })
     await shortcut()
     expect(options()[0]).toBe('Gehe zu: Heute')
@@ -119,7 +119,7 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(chosen()).toBeUndefined()
   })
 
-  it('tut mit Enter auch dann nichts, wenn die Maus über einer Zeile steht (Q18)', async () => {
+  it('tut mit Enter auch dann nichts, wenn die Maus über einer Zeile steht', async () => {
     app = await renderApp({ recentCommands: ['goto-today'] })
     await shortcut()
     // Auch nach der kurzen Sperre, die auf nachkommende Zeilen folgt
@@ -288,7 +288,7 @@ describe('Suchen und Bedienen (V169)', () => {
     )
   })
 
-  it('wählt mit dem Pfeil nach oben zuerst die letzte Zeile (Q18)', async () => {
+  it('wählt mit dem Pfeil nach oben zuerst die letzte Zeile', async () => {
     app = await renderApp()
     await shortcut()
 
@@ -297,7 +297,7 @@ describe('Suchen und Bedienen (V169)', () => {
     expect(chosen()).toBe(alphabetical(GENERAL).at(-1))
   })
 
-  it('hat nach dem Tippen und nach dem Leeren des Suchfelds keine Zeile gewählt (Q18)', async () => {
+  it('hat nach dem Tippen und nach dem Leeren des Suchfelds keine Zeile gewählt', async () => {
     app = await renderApp()
     await shortcut()
     await key('ArrowDown')
@@ -313,7 +313,7 @@ describe('Suchen und Bedienen (V169)', () => {
     expect(query().getAttribute('aria-activedescendant')).toBeNull()
   })
 
-  it('zeigt nach dem Tippen wieder den Anfang der Liste, auch ohne gewählte Zeile (Q18)', async () => {
+  it('zeigt nach dem Tippen wieder den Anfang der Liste, auch ohne gewählte Zeile', async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ id: `nr-${i}`, title: `Beispiel ${i}` }))
     app = await renderApp({
       siblingCommands: { 'search-addin@lod911': { name: 'Linus-Suche', commands: many } },

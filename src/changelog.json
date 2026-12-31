@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-12-31",
+    "changes": [
+      "Angefangene Einträge gehen nicht mehr verloren: Öffnet sich im seitlichen Feld ein anderer Eintrag, bleibt eine Meldung stehen, die den angefangenen nennt. «Zurückholen» bringt ihn mit allen Eingaben wieder, auch zwischen Linus-Kalender und Linus-Aufgaben.",
+      "In den Einstellungen unter «Allgemein» lässt sich die Farbe der Meldung «noch nicht gespeichert» wählen.",
+      "Mehrere Meldungen stehen übereinander, statt sich zu verdrängen. «Rückgängig» steht nur da, solange es sicher möglich ist.",
+      "«Zeit finden»: Beim Buchen fallen Zeiten weg, die inzwischen schon gebucht sind. Das Feld nennt sie.",
+      "Die oberste Symbolleiste zeigt in Linus-Kalender und Linus-Aufgaben sofort die Knöpfe, die du dort eingerichtet hast.",
+      "Die Quick Actions von Linus-Mail (ab 2.3.0) lassen sich auch in den Einstellungen von Linus-Kalender anlegen, bearbeiten und löschen. Im Befehlsmenü stehen sie als «Quick Action: Name» und wirken auf die Mails, die im Hauptfenster markiert sind. Geht eine gerade nicht, ist sie grau und nennt den Grund.",
+      "Geändert: Im Befehlsmenü ist zu Beginn nichts gewählt. Enter führt nur noch aus, was mit den Pfeiltasten gewählt ist; ein Klick geht wie bisher direkt.",
+      "Geändert: In den Einstellungen heisst die Gruppe «Linus-Editor» jetzt «Linus-Mail».",
+      "Geändert: In «Zeit finden» blättert nur noch Umschalt+Mausrad tageweise. Strg+Mausrad gehört wieder Thunderbird, die Einstellung dazu entfällt.",
+      "Behoben: Wird eine ganze Serie verschoben, stimmen Zeiten, Enddatum, ausgelassene und einzeln geänderte Termine auch über die Zeitumstellung hinweg. Das gilt auch für «Rückgängig».",
+      "Behoben: Kalender und Zeit einer Serie lassen sich zusammen ändern, ohne dass frühere Termine wegfallen.",
+      "Behoben: Wer weitertippt, während ein Eintrag gespeichert wird, verliert nichts mehr. Das Feld bleibt dann offen.",
+      "Behoben: Beim Duplizieren zeigt das Feld auch die Beschreibung.",
+      "Behoben: Ein alter Kalender-Tab wurde nach dem Neustart manchmal nicht durch Linus-Kalender ersetzt."
+    ]
+  },
+  {
     "version": "1.12.0",
     "date": "2026-12-28",
     "changes": [

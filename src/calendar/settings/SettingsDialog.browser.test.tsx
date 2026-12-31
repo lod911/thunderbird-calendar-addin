@@ -496,7 +496,7 @@ describe('Neue Zeilen der Einstellungen', () => {
     expect(app.settings().toastSeconds).toBe(10)
   })
 
-  it('Farbe der Meldung «noch nicht gespeichert»: helles Gelb, wählbar und wieder auf die Vorgabe zu stellen (K17.4)', async () => {
+  it('Farbe der Meldung «noch nicht gespeichert»: helles Gelb, wählbar und wieder auf die Vorgabe zu stellen', async () => {
     await opened()
     const color = () => app.$<HTMLInputElement>(`${DIALOG} input[data-k="keptToastColor"]`)
     const reset = () => app.$<HTMLButtonElement>(`${DIALOG} [data-reset="keptToastColor"]`)

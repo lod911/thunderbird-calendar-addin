@@ -3064,7 +3064,7 @@ button.gap:focus-visible {
   gap: 10px;
 }
 
-/* Die Maus hebt nur hervor; gewählt wird mit den Pfeiltasten (Q18) */
+/* Die Maus hebt nur hervor; gewählt wird mit den Pfeiltasten */
 .pal .opt:hover {
   background: var(--hover);
 }

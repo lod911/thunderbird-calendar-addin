@@ -3,7 +3,8 @@
 import { HEX_COLOR } from './settings'
 
 const MAX_ID = 100
-const MAX_TEXT = 1000
+/** So lang darf ein gewöhnlicher Text höchstens sein */
+export const MAX_TEXT = 1000
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

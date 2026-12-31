@@ -84,7 +84,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   holdChoice.current = choice.hold
   const chosen = choice.index
 
-  // Ohne gewählte Zeile (Q18) steht die Liste nach dem Tippen wieder am Anfang, beim besten Treffer
+  // Ohne gewählte Zeile steht die Liste nach dem Tippen wieder am Anfang, beim besten Treffer
   useEffect(() => {
     const line = document.getElementById(optionId(chosen))
     if (line) line.scrollIntoView({ block: 'nearest' })
@@ -134,7 +134,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
     if (event.key === 'ArrowUp') return go(-1)
     if (event.key === 'Enter') {
       event.preventDefault()
-      // Ohne gewählte Zeile tut Enter nichts (Q18)
+      // Ohne gewählte Zeile tut Enter nichts
       return run(list[chosen])
     }
     // Es gibt nur das Suchfeld: Tab bleibt dort
