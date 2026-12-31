@@ -7,7 +7,15 @@ import {
   type SiblingCommands,
 } from '../core/commands/conversation'
 import { isSibling, SIBLINGS } from '../core/settings/conversation'
-import { askAddon } from './mail-action'
+import {
+  type QuickActionCommandsAccess,
+  quickActionCommandsOver,
+} from '../linus-common/quick-action-commands'
+import { askAddon, askLinusMail } from './mail-action'
+
+/** Die Quick Actions gehören Linus-Mail; es sperrt und verschiebt */
+export const siblingQuickActionCommands: QuickActionCommandsAccess =
+  quickActionCommandsOver(askLinusMail)
 
 /** Jedes Geschwister wird einzeln gefragt; wer nicht installiert ist oder nichts nennt, fehlt */
 export async function loadSiblingCommands(): Promise<SiblingCommands[]> {

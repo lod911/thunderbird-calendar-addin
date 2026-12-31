@@ -18,7 +18,7 @@ import type {
   QuickActionsAnswer,
   QuickActionsState,
 } from './quick-actions'
-import { HEX_COLOR } from './settings'
+import { inTime, isColor, isId, isRecord, isText, parseList } from './reading'
 
 export type QuickActionsRequest =
   { type: 'quickActions' } | { type: 'changeQuickActions'; change: QuickActionChange }
@@ -30,7 +30,6 @@ export interface QuickActionsRefusal {
 
 /** Mit sehr vielen Ordnern dauert die Antwort länger, und eine Änderung ist erst dann gespeichert */
 const ANSWER_MS = 15_000
-const MAX_ID = 100
 const MAX_TEXT = 1000
 /** Ein Pfad nennt alle Ordner darüber, in der längeren Schreibweise des Servers */
 const MAX_PATH = 8000
@@ -46,17 +45,9 @@ const PROBLEMS: Record<QuickActionProblem, true> = {
   gone: true,
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const isText = (value: unknown, max = MAX_TEXT): value is string =>
-  typeof value === 'string' && value !== '' && value.length <= max
 /** Darf leer sein: «Name fehlt» ist ein Grund und keine kaputte Frage, und kein Konto fällt weg */
 const isName = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_TEXT
-/** Wie im Speicher von Linus-Mail: Die Kennung wird Teil von Namen in Thunderbirds Leiste */
-const isId = (value: unknown): value is string => isText(value, MAX_ID) && /^[\w-]+$/.test(value)
-const isColor = (value: unknown): value is string =>
-  typeof value === 'string' && HEX_COLOR.test(value)
 const isPath = (value: unknown): value is string => isText(value, MAX_PATH) && value.startsWith('/')
 const isProblem = (value: unknown): value is QuickActionProblem =>
   typeof value === 'string' && Object.hasOwn(PROBLEMS, value)
@@ -143,19 +134,6 @@ function parseListed(value: unknown): ListedQuickAction | null {
     : null
 }
 
-/** Kennungen benennen im Dialog Zeilen und Knöpfe: Jede gilt nur einmal */
-function parseList<T extends { id: string }>(
-  values: unknown[],
-  parse: (value: unknown) => T | null,
-): T[] {
-  const found = new Map<string, T>()
-  for (const value of values) {
-    const entry = parse(value)
-    if (entry && !found.has(entry.id)) found.set(entry.id, entry)
-  }
-  return [...found.values()]
-}
-
 /** `null`: Das ist kein Stand der Quick Actions */
 export function parseQuickActionsState(value: unknown): QuickActionsState | null {
   if (!isRecord(value) || !Array.isArray(value.accounts) || !Array.isArray(value.actions)) {
@@ -176,19 +154,6 @@ export function parseQuickActionsAnswer(value: unknown): QuickActionsAnswer | nu
   return { state, ...(problem && { problem }), ...(isId(id) && { id }) }
 }
 
-/** `null`, wenn bis dahin nichts kommt */
-async function inTime(work: Promise<unknown>): Promise<unknown> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const limit = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ANSWER_MS)
-  })
-  try {
-    return await Promise.race([work, limit])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /**
  * Die fragende Seite: der Zugang für den Dialog, über Nachrichten an Linus-Mail. Sie wartet 15
  * Sekunden auf eine Antwort.
@@ -199,7 +164,7 @@ export function quickActionsOver(
   ask: (request: QuickActionsRequest) => Promise<unknown>,
 ): QuickActionsAccess {
   const asked = async <T>(request: QuickActionsRequest, parse: (answer: unknown) => T | null) => {
-    const answer = (await inTime(ask(request))) ?? null
+    const answer = (await inTime(ask(request), ANSWER_MS)) ?? null
     if (answer === null) return null
     const parsed = parse(answer)
     if (parsed === null) throw new Error(`Linus-Mail: «${request.type}» ohne brauchbare Antwort`)

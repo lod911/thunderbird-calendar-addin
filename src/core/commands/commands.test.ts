@@ -62,6 +62,9 @@ describe('Worauf das Befehlsmenü wirkt (V167)', () => {
       commandTargetLabel({ kind: 'item', item: { ...task, type: 'event', title: 'Sitzung' } }, t),
     ).toBe('Termin: Sitzung')
     expect(commandTargetLabel(NONE, t)).toBe('Nichts gewählt')
+    expect(commandTargetLabel({ kind: 'none', mailCount: 0 }, t)).toBe('Nichts gewählt')
+    expect(commandTargetLabel({ kind: 'none', mailCount: 1 }, t)).toBe('1 Mail markiert')
+    expect(commandTargetLabel({ kind: 'none', mailCount: 3 }, t)).toBe('3 Mails markiert')
     expect(commandTargetLabel({ kind: 'mail', subject: ' ', recents: [] }, t)).toBe(
       'Mail: (ohne Betreff)',
     )

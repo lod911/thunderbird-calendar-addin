@@ -13,7 +13,9 @@ import {
   menuOrder,
   recentKey,
 } from '../../core/commands/commands'
-import { siblingCommandList } from '../../core/commands/conversation'
+import { quickActionCommandList, siblingCommandList } from '../../core/commands/conversation'
+import { FolderIcon } from '../../linus-common/FolderIcon'
+import { useMenuChoice } from '../../linus-common/menu-choice'
 import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { useDraftContext } from '../panel/panel-context'
@@ -35,49 +37,62 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   const context = useDraftContext()
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const holdChoice = useRef(() => {})
   const [query, setQuery] = useState('')
-  const [index, setIndex] = useState(0)
   const onDialogKey = useDialog(root, onClose, input)
   const { siblings } = useApp()
-  // Die Befehle der anderen Linus-Add-ins (K12.14) kommen nach, sobald sie geantwortet haben
   const [others, setOthers] = useState<Command[]>([])
-  useEffect(() => {
-    let isOpen = true
-    void siblings.commands().then(
-      (answers) => isOpen && setOthers(siblingCommandList(answers)),
-      () => {},
-    )
-    return () => {
-      isOpen = false
-    }
-  }, [siblings])
-  // Was zuletzt verwendet wurde, kommt aus dem Speicher nach
+  const [quickActions, setQuickActions] = useState<Command[]>([])
   const [recent, setRecent] = useState<string[]>([])
+  // Das Menü steht sofort. Nach kommen die Befehle der anderen Linus-Add-ins (K12.14), die Quick
+  // Actions von Linus-Mail, sobald sie geantwortet haben, und was zuletzt verwendet wurde
   useEffect(() => {
     let isOpen = true
-    void siblings.recentCommands().then(
-      (keys) => isOpen && setRecent(keys),
+    // Aus dem eigenen Speicher, also sofort, und immer zuerst: Danach springt die Auswahl nicht mehr
+    const hasRecent = siblings.recentCommands().then(
+      (keys) => {
+        if (isOpen) setRecent(keys)
+      },
       () => {},
     )
+    const add = <T,>(asked: Promise<T>, show: (answer: T) => void) =>
+      void Promise.all([asked, hasRecent]).then(
+        ([answer]) => {
+          if (!isOpen) return
+          holdChoice.current()
+          show(answer)
+        },
+        () => {},
+      )
+    add(siblings.commands(), (answers) => setOthers(siblingCommandList(answers)))
+    add(siblings.quickActionMenu(), (menu) => setQuickActions(quickActionCommandList(menu)))
     return () => {
       isOpen = false
     }
   }, [siblings])
-  const all = commandList(target, context, t, place, others)
+  const all = commandList(target, context, t, place, [...others, ...quickActions])
   // Ohne Suchwort in Gruppen, mit Suchwort der beste Treffer zuerst
   const groups = query.trim() ? null : commandGroups(all, recent, target, t)
   const list = groups
     ? groups.flatMap((group) => group.commands)
     : matchingCommands(menuOrder(all), query)
   const positions = new Map(list.map((command, position) => [command, position]))
-  const chosen = Math.min(index, list.length - 1)
+  const choice = useMenuChoice(list, {
+    keyOf: (command) => command.id,
+    isBlocked: (command) => command.isBlocked === true,
+  })
+  holdChoice.current = choice.hold
+  const chosen = choice.index
 
+  // Ohne gewählte Zeile (Q18) steht die Liste nach dem Tippen wieder am Anfang, beim besten Treffer
   useEffect(() => {
-    document.getElementById(optionId(chosen))?.scrollIntoView({ block: 'nearest' })
-  }, [chosen])
+    const line = document.getElementById(optionId(chosen))
+    if (line) line.scrollIntoView({ block: 'nearest' })
+    else document.getElementById(LIST_ID)?.scrollTo({ top: 0 })
+  }, [chosen, query])
 
   const run = (command: Command | undefined) => {
-    if (!command) return
+    if (!command || command.isBlocked) return
     const key = recentKey(command)
     if (key) siblings.rememberCommand(key)
     onRun(command.run)
@@ -85,34 +100,41 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   const line = (command: Command) => {
     const position = positions.get(command) ?? 0
     return (
-      // biome-ignore lint/a11y/useKeyWithClickEvents: Die Tasten nimmt das Suchfeld
       <div
         key={command.id}
-        class="opt"
+        class={command.color ? 'opt qa' : 'opt'}
         id={optionId(position)}
         role="option"
         tabIndex={-1}
         aria-selected={position === chosen}
+        aria-disabled={command.isBlocked}
         data-command={command.id}
         title={command.title}
-        onPointerMove={() => setIndex(position)}
-        onClick={() => run(command)}
+        {...choice.rowEvents(() => run(command))}
       >
-        {command.label}
+        {command.color ? (
+          <>
+            <FolderIcon color={command.color} />
+            <span class="qn">{command.label}</span>
+          </>
+        ) : (
+          command.label
+        )}
         <span>{command.hint}</span>
       </div>
     )
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const go = (to: number) => {
+    const go = (delta: number) => {
       event.preventDefault()
-      if (list.length > 0) setIndex((to + list.length) % list.length)
+      choice.step(delta, true)
     }
-    if (event.key === 'ArrowDown') return go(chosen + 1)
-    if (event.key === 'ArrowUp') return go(chosen - 1)
+    if (event.key === 'ArrowDown') return go(1)
+    if (event.key === 'ArrowUp') return go(-1)
     if (event.key === 'Enter') {
       event.preventDefault()
+      // Ohne gewählte Zeile tut Enter nichts (Q18)
       return run(list[chosen])
     }
     // Es gibt nur das Suchfeld: Tab bleibt dort
@@ -143,7 +165,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
           role="combobox"
           aria-expanded={list.length > 0}
           aria-controls={LIST_ID}
-          aria-activedescendant={list.length > 0 ? optionId(chosen) : undefined}
+          aria-activedescendant={chosen >= 0 ? optionId(chosen) : undefined}
           aria-label={t('commandsSearch')}
           placeholder={t('commandsSearch')}
           autocomplete="off"
@@ -151,7 +173,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
           value={query}
           onInput={(event) => {
             setQuery(event.currentTarget.value)
-            setIndex(0)
+            choice.reset()
           }}
         />
         <div class="cx">{commandTargetLabel(target, t)}</div>

@@ -1,10 +1,12 @@
 // Das Befehlsmenü (V166 bis V169): worauf es wirkt, welche Befehle es bietet, wie es sucht.
 import {
+  blockedLast,
   byTitle,
   MENU_RECENT_TITLE,
   type MenuGroupKind,
   menuGroups,
 } from '../../linus-common/commands'
+import type { QuickActionRun } from '../../linus-common/quick-action-commands'
 import { writableCalendars } from '../calendar/choice'
 import type { Item, ItemType } from '../calendar/types'
 import { formatMinutes, type Translate } from '../format/format'
@@ -42,6 +44,8 @@ export type CommandRun =
   | { kind: 'table'; action: TableAction }
   /** Der Befehl eines anderen Linus-Add-ins: Es führt ihn selbst aus */
   | { kind: 'sibling'; addonId: string; id: string }
+  /** Eine Quick Action von Linus-Mail; sie verschiebt dort die markierten Mails */
+  | { kind: 'quickAction'; run: QuickActionRun }
 
 /** Die zwei Tabs von Linus-Kalender: der Kalender-Tab und der Tab «Linus-Aufgaben» */
 export type LinusTab = 'calendar' | 'tasks'
@@ -90,18 +94,27 @@ export interface Command {
   addon?: string
   /** Der Befehl wirkt auf die Mail oder den gewählten Eintrag */
   isForTarget?: true
+  /** `#rrggbb`: mit Ordnersymbol in dieser Farbe */
+  color?: string
+  /** Lässt sich gerade nicht ausführen; `hint` und `title` sagen, warum */
+  isBlocked?: true
 }
 
 export type CommandTarget =
   | { kind: 'mail'; subject: string; recents: RecentQuick[] }
   | { kind: 'item'; item: Item }
-  | { kind: 'none' }
+  /** `mailCount`: So viele Mails sind markiert; für die Befehle zur Mail sind es zu viele */
+  | { kind: 'none'; mailCount?: number }
 
 export function commandTargetLabel(target: CommandTarget, t: Translate): string {
   if (target.kind === 'mail') {
     return t('commandsTargetMail', target.subject.trim() || t('mailNoSubject'))
   }
-  if (target.kind === 'none') return t('commandsTargetNone')
+  if (target.kind === 'none') {
+    const { mailCount = 0 } = target
+    if (mailCount === 0) return t('commandsTargetNone')
+    return mailCount === 1 ? t('commandsTargetOneMail') : t('commandsTargetMails', mailCount)
+  }
   const { type, title } = target.item
   return t(type === 'task' ? 'commandsTargetTask' : 'commandsTargetEvent', title)
 }
@@ -331,7 +344,10 @@ export const menuOrder = (list: readonly Command[]): Command[] =>
 
 /**
  * Unscharf gesucht: Gross, klein und Akzente zählen nicht; mehrere Wörter müssen alle vorkommen,
- * in beliebiger Reihenfolge. Die besten Treffer stehen zuoberst.
+ * in beliebiger Reihenfolge. Die besten Treffer stehen zuoberst, gesperrte unter allen anderen.
  */
 export const matchingCommands = (list: Command[], query: string): Command[] =>
-  sortedByRank(list, query, (command) => [command.label, ...(command.keywords ?? [])])
+  blockedLast(
+    sortedByRank(list, query, (command) => [command.label, ...(command.keywords ?? [])]),
+    (command) => command.isBlocked === true,
+  )

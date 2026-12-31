@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LINUS_MAIL_ID, LINUS_SEARCH_ID } from './addons'
 import {
+  blockedLast,
   byTitle,
   MENU_RECENT_SHOWN,
   menuGroups,
@@ -193,6 +194,18 @@ describe('parseSiblingCommands: was ein anderes Add-in nennt, wird geprüft', ()
     ).toBeNull()
     expect(parseSiblingCommands(LINUS_MAIL_ID, { commands: [] })).toBeNull()
     expect(parseSiblingCommands(LINUS_MAIL_ID, undefined)).toBeNull()
+  })
+})
+
+describe('blockedLast: gesperrte Treffer der Suche', () => {
+  it('stehen nach allen anderen, sonst bleibt die Reihenfolge', () => {
+    const hits = ['belege!', 'offerten', 'familie!', 'rechnungen']
+    expect(blockedLast(hits, (hit) => hit.endsWith('!'))).toEqual([
+      'offerten',
+      'rechnungen',
+      'belege!',
+      'familie!',
+    ])
   })
 })
 

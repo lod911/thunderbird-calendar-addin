@@ -21,6 +21,11 @@ import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
 import { MINUTE_MS } from '../core/time/days'
 import type { LinusAbout } from '../linus-common/about'
+import type {
+  QuickActionMenu,
+  QuickActionRun,
+  QuickActionRunAnswer,
+} from '../linus-common/quick-action-commands'
 import type { QuickActionsAccess } from '../linus-common/quick-actions'
 import { getMessage } from '../platform/i18n'
 
@@ -77,6 +82,12 @@ export interface SiblingServices {
   commands(): Promise<SiblingCommands[]>
   /** Lässt das Add-in seinen Befehl ausführen; `false`: Es hat ihn nicht ausgeführt */
   runCommand(addonId: string, id: string): Promise<boolean>
+  /**
+   * Die Quick Actions von Linus-Mail für die Mails, die im Fenster hinter dem Befehlsmenü markiert
+   * sind; `null`: Es gibt keine zu zeigen
+   */
+  quickActionMenu(): Promise<QuickActionMenu | null>
+  runQuickAction(run: QuickActionRun): Promise<QuickActionRunAnswer>
   /** Die zuletzt im Befehlsmenü verwendeten Befehle aller Add-ins, der jüngste zuerst */
   recentCommands(): Promise<string[]>
   /** Merkt sich den eben im Befehlsmenü gewählten Befehl */

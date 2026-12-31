@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calendar, item } from '../../../tests/support/items'
 import { alphabetical } from '../../../tests/support/order'
-import { press, release } from '../../../tests/support/pointer'
+import { hoverOver, mouseAway, press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
@@ -91,7 +91,7 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(button.getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('öffnet mit dem Knopf als Dialog: Suchfeld mit Fokus, erste Zeile vorgewählt', async () => {
+  it('öffnet mit dem Knopf als Dialog: Suchfeld mit Fokus, keine Zeile vorgewählt (Q18)', async () => {
     app = await renderApp()
 
     await app.click('.tb [data-act="commands"]')
@@ -103,7 +103,39 @@ describe('Befehlsmenü öffnen und schliessen (V166, V169)', () => {
     expect(query().placeholder).toBe('Befehl suchen …')
     expect(app.text('.pal .cx')).toBe('Nichts gewählt')
     expect(options()).toEqual(alphabetical(GENERAL))
-    expect(chosen()).toBe(alphabetical(GENERAL)[0])
+    expect(chosen()).toBeUndefined()
+    expect(query().getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('tut mit Enter nichts, solange keine Zeile gewählt ist (Q18)', async () => {
+    app = await renderApp({ recentCommands: ['goto-today'] })
+    await shortcut()
+    expect(options()[0]).toBe('Gehe zu: Heute')
+
+    expect(await key('Enter')).toBe(true)
+
+    expect(app.$('.pal')).not.toBeNull()
+    expect(element('main').dataset.area).not.toBe('today')
+    expect(chosen()).toBeUndefined()
+  })
+
+  it('tut mit Enter auch dann nichts, wenn die Maus über einer Zeile steht (Q18)', async () => {
+    app = await renderApp({ recentCommands: ['goto-today'] })
+    await shortcut()
+    // Auch nach der kurzen Sperre, die auf nachkommende Zeilen folgt
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    const row = element('.pal [role="option"]')
+    expect(row.firstChild?.textContent).toBe('Gehe zu: Heute')
+
+    await hoverOver(row)
+    await app.settled()
+
+    expect(chosen()).toBeUndefined()
+    expect(query().getAttribute('aria-activedescendant')).toBeNull()
+    expect(await key('Enter')).toBe(true)
+    expect(app.$('.pal')).not.toBeNull()
+    expect(element('main').dataset.area).not.toBe('today')
+    await mouseAway()
   })
 
   it('öffnet mit Ctrl+Shift+P und nimmt die Tasten für sich', async () => {
@@ -220,7 +252,7 @@ describe('Suchen und Bedienen (V169)', () => {
     await search('HEUTE gehe')
 
     expect(options()).toEqual(['Gehe zu: Heute'])
-    expect(chosen()).toBe('Gehe zu: Heute')
+    expect(chosen()).toBeUndefined()
   })
 
   it('sagt, wenn nichts passt, und tut dann mit Enter nichts', async () => {
@@ -243,6 +275,8 @@ describe('Suchen und Bedienen (V169)', () => {
     const shown = alphabetical(GENERAL)
 
     await key('ArrowDown')
+    expect(chosen()).toBe(shown[0])
+    await key('ArrowDown')
     expect(chosen()).toBe(shown[1])
     await key('ArrowUp')
     await key('ArrowUp')
@@ -254,11 +288,57 @@ describe('Suchen und Bedienen (V169)', () => {
     )
   })
 
-  it('führt mit Enter die gewählte Zeile aus und schliesst', async () => {
+  it('wählt mit dem Pfeil nach oben zuerst die letzte Zeile (Q18)', async () => {
+    app = await renderApp()
+    await shortcut()
+
+    await key('ArrowUp')
+
+    expect(chosen()).toBe(alphabetical(GENERAL).at(-1))
+  })
+
+  it('hat nach dem Tippen und nach dem Leeren des Suchfelds keine Zeile gewählt (Q18)', async () => {
+    app = await renderApp()
+    await shortcut()
+    await key('ArrowDown')
+    expect(chosen()).toBe(alphabetical(GENERAL)[0])
+
+    await search('gehe')
+    expect(chosen()).toBeUndefined()
+    await key('ArrowDown')
+    expect(chosen()).toBe(options()[0])
+
+    await search('')
+    expect(chosen()).toBeUndefined()
+    expect(query().getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('zeigt nach dem Tippen wieder den Anfang der Liste, auch ohne gewählte Zeile (Q18)', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `nr-${i}`, title: `Beispiel ${i}` }))
+    app = await renderApp({
+      siblingCommands: { 'search-addin@lod911': { name: 'Linus-Suche', commands: many } },
+    })
+    await shortcut()
+    const list = element('.pal .list')
+    await key('ArrowUp')
+    expect(list.scrollTop).toBeGreaterThan(0)
+
+    await search('beispiel')
+
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+    expect(list.scrollTop).toBe(0)
+  })
+
+  it('führt mit Enter erst aus, wenn eine Zeile gewählt ist, und schliesst dann', async () => {
     app = await renderApp()
     await shortcut()
     await search('gehe heute')
 
+    await key('Enter')
+    expect(app.$('.pal')).not.toBeNull()
+    expect(element('main').dataset.area).not.toBe('today')
+
+    await key('ArrowDown')
     await key('Enter')
 
     expect(app.$('.pal')).toBeNull()
@@ -409,7 +489,7 @@ describe('Ohne Suchwort: Gruppen, «Zuletzt verwendet» zuoberst', () => {
 
     expect(groups()).toEqual(['Zur Aufgabe', 'Linus-Kalender', 'Linus-Suche'])
     expect(lines().slice(0, 2)).toEqual(['[Zur Aufgabe]', 'Bearbeiten …'])
-    expect(chosen()).toBe('Bearbeiten …')
+    expect(chosen()).toBeUndefined()
   })
 
   it('merkt sich, was ausgeführt wurde, und zeigt es beim nächsten Öffnen zuoberst', async () => {
@@ -448,6 +528,8 @@ describe('Ohne Suchwort: Gruppen, «Zuletzt verwendet» zuoberst', () => {
     app = await renderApp({ recentCommands: ['settings'] })
     await shortcut()
 
+    expect(chosen()).toBeUndefined()
+    await key('ArrowDown')
     expect(chosen()).toBe('Einstellungen …')
     await key('ArrowDown')
     expect(chosen()).toBe(alphabetical(GENERAL.filter((label) => label !== 'Einstellungen …'))[0])

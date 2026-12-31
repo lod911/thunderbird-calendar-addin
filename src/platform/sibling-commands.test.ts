@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadSiblingCommands, runSiblingCommand } from './sibling-commands'
+import {
+  loadSiblingCommands,
+  runSiblingCommand,
+  siblingQuickActionCommands,
+} from './sibling-commands'
 
 const MAIL = 'mail-addin@lod911'
 const VIEWER = 'mail-viewer-addin@lod911'
@@ -62,6 +66,23 @@ describe('Befehls-Gespräch: Linus-Kalender fragt die Geschwister-Add-ins (K12.1
 
     sendMessage.mockRejectedValueOnce(new Error('Receiving end does not exist.'))
     expect(await runSiblingCommand(SEARCH, 'search')).toBe(false)
+  })
+
+  it('fragt nur Linus-Mail nach den Quick Actions und lässt sie dort ausführen', async () => {
+    const menu = { windowId: 3, selection: 'abc', actions: [] }
+    sendMessage.mockResolvedValueOnce(menu)
+    expect(await siblingQuickActionCommands.load(3)).toEqual(menu)
+
+    const run = { id: 'a', windowId: 3, selection: 'abc' }
+    sendMessage.mockResolvedValueOnce({ ok: true })
+    expect(await siblingQuickActionCommands.run(run)).toEqual({ ok: true })
+    expect(sendMessage.mock.calls).toEqual([
+      [MAIL, { type: 'quickActionCommands', windowId: 3 }],
+      [MAIL, { type: 'runQuickAction', ...run }],
+    ])
+
+    sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'))
+    expect(await siblingQuickActionCommands.load(3)).toBeNull()
   })
 
   it('schickt nichts an ein Add-in, das kein Linus-Add-in ist', async () => {

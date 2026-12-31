@@ -4,6 +4,7 @@ import { t } from '../../../tests/support/texts'
 import {
   parseRunAnswer,
   parseSiblingCommands,
+  quickActionCommandList,
   sharedCommands,
   sharedRun,
   siblingCommandList,
@@ -118,6 +119,57 @@ describe('Befehle eines Geschwister-Add-ins, geprüft', () => {
     expect(parseRunAnswer({ ok: false })).toBe(false)
     expect(parseRunAnswer({ ok: 'true' })).toBe(false)
     expect(parseRunAnswer(null)).toBe(false)
+  })
+})
+
+describe('Quick Actions von Linus-Mail im Befehlsmenü', () => {
+  const [free, blocked] = quickActionCommandList({
+    windowId: 3,
+    selection: 'abc',
+    actions: [
+      { id: 'a-1', name: 'Offerten', color: '#6f42c1', detail: 'Büro', keywords: ['verschieben'] },
+      {
+        id: 'a-2',
+        name: 'Belege',
+        color: '#cf222e',
+        detail: 'Zielordner fehlt',
+        hint: '«Belege» geht nicht: Den Zielordner gibt es nicht mehr.',
+        blocked: true,
+      },
+    ],
+  })
+
+  it('stehen beim Linus-Editor, rechts das Konto', () => {
+    expect(free).toEqual({
+      id: 'sibling-editor-quick-action-a-1',
+      label: 'Quick Action: Offerten',
+      hint: 'Büro',
+      run: { kind: 'quickAction', run: { id: 'a-1', windowId: 3, selection: 'abc' } },
+      keywords: ['Linus-Editor', 'verschieben'],
+      addon: 'Linus-Editor',
+      color: '#6f42c1',
+    })
+  })
+
+  it('gesperrte nennen kurz den Grund, der ganze erklärt', () => {
+    expect(blocked).toMatchObject({
+      hint: 'Zielordner fehlt',
+      title: '«Belege» geht nicht: Den Zielordner gibt es nicht mehr.',
+      isBlocked: true,
+    })
+  })
+
+  it('sind ohne eindeutiges Hauptfenster alle gesperrt', () => {
+    const [command] = quickActionCommandList({
+      windowId: null,
+      selection: '',
+      actions: [{ id: 'a-1', name: 'Offerten', color: '#6f42c1', detail: 'Büro' }],
+    })
+    expect(command?.isBlocked).toBe(true)
+  })
+
+  it('fehlen, wenn Linus-Mail keine nennt', () => {
+    expect(quickActionCommandList(null)).toEqual([])
   })
 })
 

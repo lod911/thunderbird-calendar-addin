@@ -1,5 +1,6 @@
 // Thunderbirds eigene Befehle an einer Mail, ausgelöst aus dem Befehlsmenü. Antworten und
 // Weiterleiten gehen an Linus-Mail, wenn es installiert ist; sonst öffnet Thunderbird sein Fenster.
+import type { MarkedMails } from '../background/commands'
 import type { MailAction } from '../core/commands/commands'
 import { LINUS_MAIL_ID } from '../core/settings/conversation'
 
@@ -12,7 +13,10 @@ interface ActionApi {
     beginForward(messageId: number): Promise<unknown>
   }
   runtime: { sendMessage(extensionId: string, message: unknown): Promise<unknown> }
-  mailTools: { runCommand(command: string, headerMessageId: string): Promise<boolean> }
+  mailTools: {
+    runCommand(command: string, headerMessageId: string): Promise<boolean>
+    markedMails(windowId: number): Promise<MarkedMails>
+  }
 }
 const api = () => messenger as unknown as ActionApi
 
@@ -31,6 +35,13 @@ export async function askAddon<T>(addonId: string, message: { type: string }): P
 /** Fragt das Add-in Linus-Mail; `null` wie bei `askAddon` */
 export const askLinusMail = <T>(message: { type: string }): Promise<T | null> =>
   askAddon<T>(LINUS_MAIL_ID, message)
+
+/**
+ * Was in diesem Fenster markiert ist, zugeklappte Threads ganz. Thunderbirds Schnittstelle für
+ * Add-ins gäbe die Mails selbst zurück, bei sehr vielen Seite um Seite.
+ */
+export const markedMails = (windowId: number): Promise<MarkedMails> =>
+  api().mailTools.markedMails(windowId)
 
 // Nicht `cmd_delete`: Das löscht den Ordner, wenn der Fokus im Ordnerbaum steht
 const COMMANDS = { junk: 'cmd_markAsJunk', delete: 'cmd_deleteMessage' } as const

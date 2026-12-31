@@ -7,17 +7,38 @@ import type { CommandRun } from './commands'
 export interface CommandsRequest {
   /** Thunderbirds Nummer der Mail in dieser Sitzung; `null`: keine oder mehrere gewählt */
   messageId: number | null
+  /** Das Fenster, aus dem es geöffnet wurde: Dort gelten die Quick Actions von Linus-Mail */
+  windowId: number | null
+  /** So viele Mails waren dort beim Öffnen markiert */
+  mailCount: number
+  /** Steht für genau diese Mails; leer: unbekannt, dann sind die Quick Actions gesperrt */
+  selection: string
 }
 
-export const commandsRequestQuery = ({ messageId }: CommandsRequest): string =>
-  `?mail=${messageId ?? ''}&commands=1`
+export const commandsRequestQuery = ({
+  messageId,
+  windowId,
+  mailCount,
+  selection,
+}: CommandsRequest): string =>
+  `?mail=${messageId ?? ''}&commands=1&window=${windowId ?? ''}&count=${mailCount}` +
+  `&selection=${encodeURIComponent(selection)}`
+
+const parseNumber = (text: string | null): number | null =>
+  text !== null && /^\d+$/.test(text) ? Number(text) : null
 
 export function parseCommandsRequest(search: string): CommandsRequest | null {
   const query = new URLSearchParams(search)
   if (query.get('commands') !== '1') return null
   const mail = query.get('mail') ?? ''
-  if (mail === '') return { messageId: null }
-  return /^\d+$/.test(mail) ? { messageId: Number(mail) } : null
+  const messageId = parseNumber(mail)
+  if (messageId === null && mail !== '') return null
+  return {
+    messageId,
+    windowId: parseNumber(query.get('window')),
+    mailCount: parseNumber(query.get('count')) ?? 0,
+    selection: query.get('selection') ?? '',
+  }
 }
 
 /**

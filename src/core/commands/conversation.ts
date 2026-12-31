@@ -6,11 +6,13 @@
 //   Frage:   { type: 'runCommand', id }     Antwort: { ok }
 //
 // Was von einem anderen Add-in kommt, wird geprüft: Ein Befehl, der nicht passt, fällt weg.
+import { addonOf, LINUS_MAIL_ID } from '../../linus-common/addons'
 import {
   type LinusCommand,
   parseSiblingCommands as parseCommands,
   type SiblingCommands,
 } from '../../linus-common/commands'
+import { type QuickActionMenu, quickActionTitle } from '../../linus-common/quick-action-commands'
 import type { Translate } from '../format/format'
 import { isSibling, SIBLINGS } from '../settings/conversation'
 import type { Command, CommandRun, LinusTab } from './commands'
@@ -72,6 +74,26 @@ export function sharedCommands(t: Translate): SharedCommand[] {
 /** `null`: Diesen Befehl bietet Linus-Kalender nicht an */
 export const sharedRun = (id: unknown): SharedRun | null =>
   SHARED.find((command) => command.id === id)?.run ?? null
+
+/** Die Quick Actions von Linus-Mail als Zeilen des Befehlsmenüs, in der Gruppe seiner Befehle */
+export function quickActionCommandList(menu: QuickActionMenu | null): Command[] {
+  const mail = addonOf(LINUS_MAIL_ID)
+  if (!menu || !mail) return []
+  const { windowId, selection, actions } = menu
+  return actions.map(
+    (action): Command => ({
+      id: `sibling-${mail.slug}-quick-action-${action.id}`,
+      label: quickActionTitle(action),
+      hint: action.detail,
+      run: { kind: 'quickAction', run: { id: action.id, windowId: windowId ?? -1, selection } },
+      keywords: [mail.name, ...(action.keywords ?? [])],
+      addon: mail.name,
+      color: action.color,
+      ...(action.hint && { title: action.hint }),
+      ...((action.blocked || windowId === null) && { isBlocked: true }),
+    }),
+  )
+}
 
 /** Die Befehle der anderen Linus-Add-ins als Zeilen des Befehlsmenüs */
 export const siblingCommandList = (siblings: readonly SiblingCommands[]): Command[] =>

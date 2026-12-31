@@ -11,6 +11,13 @@
           { "name": "command", "type": "string", "enum": ["cmd_markAsJunk", "cmd_deleteMessage"] },
           { "name": "headerMessageId", "type": "string" }
         ]
+      },
+      {
+        "name": "markedMails",
+        "type": "function",
+        "async": true,
+        "description": "Was in diesem Fenster markiert ist, zugeklappte Threads ganz: { count, messageId, selection }.",
+        "parameters": [{ "name": "windowId", "type": "integer" }]
       }
     ]
   }

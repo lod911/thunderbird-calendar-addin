@@ -577,6 +577,8 @@
   "commandsTargetTask": { "message": "Aufgabe: $1" },
   "commandsTargetEvent": { "message": "Termin: $1" },
   "commandsTargetNone": { "message": "Nichts gewählt" },
+  "commandsTargetOneMail": { "message": "1 Mail markiert" },
+  "commandsTargetMails": { "message": "$1 Mails markiert" },
   "commandsGroupMail": { "message": "Zur Mail" },
   "commandsGroupTask": { "message": "Zur Aufgabe" },
   "commandsGroupEvent": { "message": "Zum Termin" },

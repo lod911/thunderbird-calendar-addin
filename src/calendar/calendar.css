@@ -3064,6 +3064,11 @@ button.gap:focus-visible {
   gap: 10px;
 }
 
+/* Die Maus hebt nur hervor; gewählt wird mit den Pfeiltasten (Q18) */
+.pal .opt:hover {
+  background: var(--hover);
+}
+
 .pal .opt[aria-selected="true"] {
   background: var(--accent-soft);
 }
@@ -3071,6 +3076,47 @@ button.gap:focus-visible {
 .pal .opt span {
   color: var(--muted);
   font-size: 12px;
+}
+
+/* Quick Actions von Linus-Mail: Ordnersymbol in ihrer Farbe, rechts das Konto oder der Grund */
+.pal .opt.qa {
+  align-items: center;
+  gap: 8px;
+}
+
+.pal .opt.qa .qicon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  /* Eine dunkle Farbe wäre auf dunklem Grund kaum zu sehen: Dort gilt eine Mindesthelligkeit */
+  color: light-dark(var(--qicon-color), oklch(from var(--qicon-color) max(l, 0.7) c h));
+}
+
+.pal .opt.qa span:last-child {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pal .opt.qa .qn {
+  flex: none;
+  color: inherit;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.pal .opt[aria-disabled="true"] {
+  cursor: default;
+}
+
+.pal .opt[aria-disabled="true"] .qn {
+  color: var(--muted);
+}
+
+.pal .opt[aria-disabled="true"] .qicon {
+  opacity: 0.4;
 }
 
 .pal .none {

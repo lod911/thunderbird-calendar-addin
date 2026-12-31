@@ -19,6 +19,7 @@ import { useActions } from '../actions'
 import { type MailWindowServices, t, useApp, useStoreVersion } from '../app-context'
 import { AppShell, type ShellProps } from '../CalendarApp'
 import { CommandMenu } from '../commands/CommandMenu'
+import { runSibling } from '../commands/sibling-command'
 import { ItemPanel } from '../panel/ItemPanel'
 import { useDraftContext, usePanel } from '../panel/panel-context'
 import '../calendar.css'
@@ -76,10 +77,18 @@ interface CommandProps extends ShellProps {
   source: MailSource | Error | null
   /** «Zuletzt verwendet» (V165) */
   recents: RecentQuick[]
+  /** So viele Mails sind markiert */
+  mailCount: number
 }
 
 /** Das Befehlsmenü im kleinen Fenster bei der Mail (V166) */
-export function CommandWindow({ window: mailWindow, source, recents, ...shell }: CommandProps) {
+export function CommandWindow({
+  window: mailWindow,
+  source,
+  recents,
+  mailCount,
+  ...shell
+}: CommandProps) {
   useStoreVersion(shell.store)
   return (
     <AppShell {...shell} mailWindow={mailWindow}>
@@ -87,7 +96,12 @@ export function CommandWindow({ window: mailWindow, source, recents, ...shell }:
         {source instanceof Error ? (
           <Failed text={t('mailUnreadable', source.message)} onClose={mailWindow.close} />
         ) : (
-          <CommandsRun source={source} recents={recents} window={mailWindow} />
+          <CommandsRun
+            source={source}
+            recents={recents}
+            mailCount={mailCount}
+            window={mailWindow}
+          />
         )}
       </main>
     </AppShell>
@@ -97,6 +111,7 @@ export function CommandWindow({ window: mailWindow, source, recents, ...shell }:
 interface RunProps {
   source: MailSource | null
   recents: RecentQuick[]
+  mailCount: number
   window: MailWindowServices
 }
 
@@ -105,19 +120,22 @@ interface RunProps {
  * Schnellaktion mit ihrer Meldung, «aus dieser Mail …» mit dem Feld, alles Allgemeine im
  * Kalender-Tab.
  */
-function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
+function CommandsRun({ source, recents, mailCount, window: mailWindow }: RunProps) {
   const [chosen, setChosen] = useState<CommandRun | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const { openTab, siblings } = useApp()
+  const isWaiting = useRef(false)
   function run(command: CommandRun): void {
     if (command.kind === 'openTab') {
       openTab?.(command.tab)
       mailWindow.close()
-    } else if (command.kind === 'sibling') {
-      // Das andere Linus-Add-in führt aus und holt sein Fenster selbst nach vorn (K12.14)
-      void siblings.runCommand(command.addonId, command.id).then(
-        (isDone) => (isDone ? mailWindow.close() : setFailure(t('commandSiblingFailed'))),
-        () => setFailure(t('commandSiblingFailed')),
+    } else if (command.kind === 'sibling' || command.kind === 'quickAction') {
+      // Das andere Linus-Add-in führt aus. Bis zu seiner Antwort steht das Befehlsmenü noch da; ein
+      // zweites Enter träfe sonst die Mails, die Thunderbird nach dem Verschieben markiert
+      if (isWaiting.current) return
+      isWaiting.current = true
+      void runSibling(siblings, command).then((reason) =>
+        reason ? setFailure(reason) : mailWindow.close(),
       )
     } else if (command.kind === 'quick') {
       mailWindow.shrink()
@@ -150,7 +168,7 @@ function CommandsRun({ source, recents, window: mailWindow }: RunProps) {
   }
   const target: CommandTarget = source
     ? { kind: 'mail', subject: source.subject, recents }
-    : { kind: 'none' }
+    : { kind: 'none', mailCount }
   return <CommandMenu target={target} onRun={run} onClose={mailWindow.close} />
 }
 

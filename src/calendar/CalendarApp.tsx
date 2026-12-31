@@ -121,7 +121,7 @@ export function Toolbar({ area, onArea, children, selected = null, end }: Toolba
     else if (run.kind === 'settings') setSettingsShown(true)
     else if (run.kind === 'sync') setUp?.({ id: 'refresh' })
     else if (run.kind === 'openTab') openTab?.(run.tab)
-    else if (run.kind === 'sibling') runSibling(run.addonId, run.id)
+    else if (run.kind === 'sibling' || run.kind === 'quickAction') runSibling(run)
     else if (current && run.kind === 'item') itemCommands.run(current, run.command)
     else if (current && run.kind === 'moveCalendar') itemCommands.moveTo(current, run.calendarId)
   }

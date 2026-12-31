@@ -22,6 +22,9 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 | `AboutSection.tsx` | Der Eintrag «Über» im Dialog, mit den Laschen «Über», «Change-Log» und «3rd-Party Libraries». |
 | `quick-actions.ts` | Was der Eintrag «Quick Actions» von Linus-Mail braucht (`QuickActionsAccess`), die Regeln für den Namen und der Ordnerbaum. |
 | `quick-actions-conversation.ts` | Das Quick-Actions-Gespräch: die fragende Seite (`quickActionsOver`), die antwortende (`answerQuickActions`) und die Prüfung auf beiden Seiten. |
+| `quick-action-commands.ts` | Die Quick Actions im Befehlsmenü: die fragende Seite (`quickActionCommandsOver`), die antwortende (`answerQuickActionCommands`) und die Prüfung auf beiden Seiten. |
+| `reading.ts` | Prüfungen und Zeitgrenze, die beide Gespräche über Quick Actions brauchen. |
+| `menu-choice.ts` | Welche Zeile des Befehlsmenüs gewählt ist (`useMenuChoice`). Es gibt keine Vorauswahl: Enter tut nichts, bis der User mit den Pfeiltasten eine Zeile gewählt hat; die Wahl bleibt beim Befehl, auch wenn Zeilen nachkommen. Wohin die Pfeiltasten führen, rechnet `stepChoice`. Die Maus wählt nie: Die Zeile unter ihr hebt das Stylesheet des Add-ins mit `:hover` hervor (schwächer als die gewählte), ein Klick führt sie direkt aus (`rowClicks`; kurz nachdem Zeilen nachgekommen sind, gilt er nicht). |
 | `QuickActionsSection.tsx`, `QuickActionDialog.tsx`, `FolderTree.tsx`, `quick-action-texts.ts` | Der Eintrag «Quick Actions»: je Konto eine Liste, der kleine Dialog mit Name, Farbe und Zielordner, die Texte. |
 | `fuzzy.ts`, `highlight.ts`, `Marked.tsx` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
 
@@ -39,9 +42,16 @@ aus `addons.ts`.
 | `{ type: 'about' }` | `{ name, version, copyright, repository, licenseNote, notice, license, changelog, newer?, libraries }` |
 | `{ type: 'quickActions' }`, nur an Linus-Mail | `{ accounts, actions }` |
 | `{ type: 'changeQuickActions', change }`, nur an Linus-Mail | `{ state, problem?, id? }`; `{ refused: true }`, wenn die Änderung nicht zu lesen war |
+| `{ type: 'quickActionCommands', windowId }`, nur an Linus-Mail | `{ windowId, selection, actions: [{ id, name, color, detail, hint?, blocked?, keywords? }] }`; `null`, wenn das Fenster kein Hauptfenster ist |
+| `{ type: 'runQuickAction', id, windowId, selection }`, nur an Linus-Mail | `{ ok, message? }` |
+
+`selection` steht für die markierten Mails: SHA-256 in Base64 über je eine Zeile
+`<URI des Ordners>#<messageKey> <Message-ID>`, sortiert, mit `\n` verbunden, in UTF-8. Ein Menü, das
+die Mails selbst nennt, rechnet den Fingerabdruck beim Öffnen gleich und sperrt mit
+`lockForOtherMails`, wenn die Antwort für andere Mails gilt.
 
 `subgroup` nennt die einklappbare Untergruppe, in der alle Abschnitte des Add-ins stehen. Mit
-`quickActions: true` sagt Linus-Mail, dass es die beiden letzten Fragen beantwortet; fehlt die
+`quickActions: true` sagt Linus-Mail, dass es `quickActions` und `changeQuickActions` beantwortet; fehlt die
 Angabe (ältere Version), fehlt der Eintrag «Quick Actions».
 
 Ein Add-in ohne Einstellungen antwortet auf `settings` mit `sections: []`. Es bekommt trotzdem
@@ -136,7 +146,19 @@ In jeder Gruppe steht alphabetisch nach dem Titel; jeder Befehl steht einmal, le
 fehlen. Jede Gruppe hat eine Überschrift, die sich nicht wählen lässt. Was zuletzt verwendet wurde,
 merkt sich jedes Add-in selbst (`withRecentCommand`, gelesen mit `parseRecentCommands`), unter
 einer Kennung, die den Befehl und sein Add-in nennt. Beim Tippen gibt es keine Gruppen: Der beste
-Treffer steht zuoberst.
+Treffer steht zuoberst, Gesperrtes unter allen anderen (`blockedLast`).
+
+### Quick Actions im Befehlsmenü
+
+Sie stehen als «Quick Action: Name» bei den Befehlen von Linus-Mail. Das Menü fragt beim Öffnen
+mit `quickActionCommandsOver(frage).load(windowId)` und nennt das Fenster, aus dem es geöffnet
+wurde; `null` heisst, es ist keines der Hauptfenster. Es wartet nicht darauf: Die Zeilen kommen
+nach, oder sie fehlen. Rechts in der Zeile steht `detail`: das Konto, bei einer gesperrten kurz der
+Grund; `hint` ist der ganze Grund als Tooltip. Eine gesperrte lässt sich nicht ausführen.
+
+`run` gibt `windowId` und `selection` unverändert zurück. `selection` steht für die Mails, die beim
+Öffnen markiert waren: Sind im selben Fenster inzwischen andere markiert, verschiebt Linus-Mail
+nichts, und `message` sagt, warum. Diese Meldung zeigt das Add-in, in dem der User steht.
 
 ## Den Dialog einbauen
 

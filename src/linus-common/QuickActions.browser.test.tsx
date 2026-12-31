@@ -713,6 +713,41 @@ describe('Löschen und «Rückgängig»', () => {
     expect($('[data-act="undo"]')).toBeNull()
   })
 
+  it('nimmt für dieselbe Zeile keinen zweiten Klick an, solange die Antwort aussteht', async () => {
+    await show()
+    const remove = answer
+    const waiting: (() => void)[] = []
+    answer = async (change) => {
+      if (state.actions.every(({ id }) => change.kind !== 'remove' || id !== change.id)) {
+        return { state, problem: 'gone' }
+      }
+      await new Promise<void>((resolve) => waiting.push(resolve))
+      return remove(change)
+    }
+    await click('[data-remove="b"]')
+    await click('[data-remove="b"]')
+    expect(changes).toEqual([{ kind: 'remove', id: 'b' }])
+    expect(document.activeElement).toBe($('[data-remove="b"]'))
+
+    // Eine andere Zeile wartet nicht mit
+    await click('[data-remove="a"]')
+    expect(changes).toHaveLength(2)
+
+    for (const go of waiting) go()
+    await settled()
+    expect(texts('.qas [role="alert"]')).toEqual([])
+    expect($$('.qas [data-action]')).toEqual([])
+    expect(document.activeElement).toBe($('[data-act="undo"]'))
+  })
+
+  it('nimmt nach einer ausgebliebenen Antwort wieder einen Klick an', async () => {
+    await show()
+    answer = async () => null
+    await click('[data-remove="b"]')
+    await click('[data-remove="b"]')
+    expect(changes).toHaveLength(2)
+  })
+
   it('holt nach mehreren Löschungen eine nach der anderen zurück', async () => {
     await show()
     await click('[data-remove="a"]')

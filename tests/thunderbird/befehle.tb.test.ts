@@ -188,14 +188,14 @@ describe('Befehle aus dem kleinen Fenster (V168)', () => {
     await client.click('.panel [data-act="cancel"]')
   })
 
-  it('sagt bei mehreren gewählten Mails «Nichts gewählt» und bietet nur Allgemeines', async () => {
+  it('nennt bei mehreren markierten Mails ihre Zahl und bietet nur Allgemeines', async () => {
     await client.showMail(MAIL.subject)
     await client.selectMails([MAIL.subject, SECOND.subject])
 
     await client.pressCommandsShortcut()
 
     await menuOpen()
-    expect(await target()).toBe('Nichts gewählt')
+    expect(await target()).toBe('2 Mails markiert')
     expect(alphabetical(await labels())).toEqual(GENERAL)
     await client.inMailWindow(pressEscape)
     await windowClosed()

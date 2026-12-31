@@ -27,6 +27,7 @@ import {
   requestTasksMenu,
   showInTasks,
 } from '../platform/mail'
+import { markedMails } from '../platform/mail-action'
 import {
   isTakenOver,
   onOldRequest,
@@ -87,7 +88,7 @@ import { answerShowItem, type ShowBridgeApi } from './show-bridge'
 import { applyTakeover, followRequest, type TakeoverApi } from './takeover'
 
 interface MenuEvent<Info> {
-  addListener(listener: (info: Info, tab?: { id?: number }) => void): void
+  addListener(listener: (info: Info, tab?: { id?: number; windowId?: number }) => void): void
 }
 
 /** Was die Typen des Pakets noch nicht oder anders kennen */
@@ -240,6 +241,7 @@ const commandMenu: CommandsApi = {
     const [only, ...more] = selected?.messages ?? []
     return only && more.length === 0 ? only.id : null
   },
+  markedMails,
   calendarSpace: ownSpaces.calendar,
   askCalendarTab: requestTabCommand,
   tasksSpace: ownSpaces.tasks,
@@ -281,12 +283,11 @@ menus.onClicked.addListener((info, tab) => {
   }
   if (isCommandsMenu(info.menuItemId)) {
     if (tab?.id === undefined) return
-    commandMenu
-      .targetMessage(tab.id)
-      .then((messageId) => openCommandsWindow(commandMenu, messageId))
-      .catch((error: unknown) => {
+    openCommandsWindow(commandMenu, { id: tab.id, windowId: tab.windowId ?? null }).catch(
+      (error: unknown) => {
         console.error('[Linus-Kalender] Befehlsmenü nicht geöffnet', error)
-      })
+      },
+    )
     return
   }
   quickRequest(quickMenu, info, tab)

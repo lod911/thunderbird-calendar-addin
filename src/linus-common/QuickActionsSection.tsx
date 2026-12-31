@@ -56,6 +56,8 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
   const [removed, setRemoved] = useState<Removed[]>([])
   /** Je Kennung: Löschen ohne Antwort; vielleicht hat Linus-Mail trotzdem gelöscht */
   const unsure = useRef(new Map<string, Removed>())
+  /** Kennungen, deren Löschen noch auf Linus-Mail wartet */
+  const removing = useRef(new Set<string>())
   const [problem, setProblem] = useState('')
   const root = useRef<HTMLDivElement>(null)
   /** Zählt die Fragen: Eine spät eingetroffene Antwort überschreibt keinen neueren Stand */
@@ -156,8 +158,12 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
   }
   const remove = async (action: ListedQuickAction) => {
     const { id } = action
+    // Ein zweiter Klick käme bei Linus-Mail erst an, wenn der erste schon gelöscht hat
+    if (removing.current.has(id)) return
+    removing.current.add(id)
     const entry = { action, at: state.actions.findIndex((each) => each.id === id) }
     const answer = await change({ kind: 'remove', id })
+    removing.current.delete(id)
     if (answer === 'noAnswer' && !unsure.current.has(id)) unsure.current.set(id, entry)
     if (typeof answer === 'string') return setProblem(texts[answer])
     // Schon gelöscht: Ging hier nur die Antwort verloren, steht «Rückgängig» sonst nirgends; hat es

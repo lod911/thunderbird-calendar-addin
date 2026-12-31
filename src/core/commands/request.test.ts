@@ -9,17 +9,25 @@ import {
 
 describe('Wunsch «Befehlsmenü» ans Fenster bei der Mail (V166)', () => {
   it('trägt die Mail, auf die das Befehlsmenü wirkt', () => {
-    const query = commandsRequestQuery({ messageId: 42 })
+    const request = { messageId: 42, windowId: 3, mailCount: 1, selection: 'a+b/c=' }
+    const query = commandsRequestQuery(request)
 
-    expect(query).toBe('?mail=42&commands=1')
-    expect(parseCommandsRequest(query)).toEqual({ messageId: 42 })
+    expect(query).toBe('?mail=42&commands=1&window=3&count=1&selection=a%2Bb%2Fc%3D')
+    expect(parseCommandsRequest(query)).toEqual(request)
   })
 
   it('kommt auch ohne Mail aus: «Nichts gewählt» (V167)', () => {
-    const query = commandsRequestQuery({ messageId: null })
+    const request = { messageId: null, windowId: null, mailCount: 0, selection: '' }
+    const query = commandsRequestQuery(request)
 
-    expect(query).toBe('?mail=&commands=1')
-    expect(parseCommandsRequest(query)).toEqual({ messageId: null })
+    expect(query).toBe('?mail=&commands=1&window=&count=0&selection=')
+    expect(parseCommandsRequest(query)).toEqual(request)
+  })
+
+  it('kennt ohne brauchbare Angabe weder das Hauptfenster noch die Zahl der Mails', () => {
+    const unknown = { messageId: 42, windowId: null, mailCount: 0, selection: '' }
+    expect(parseCommandsRequest('?mail=42&commands=1&window=x&count=-3')).toEqual(unknown)
+    expect(parseCommandsRequest('?mail=42&commands=1')).toEqual(unknown)
   })
 
   it('ist kein Wunsch «Termin / Aufgabe», und umgekehrt', () => {

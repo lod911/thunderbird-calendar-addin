@@ -91,6 +91,12 @@ export function byTitle<T>(list: readonly T[], titleOf: (entry: T) => string): T
     .map(({ entry }) => entry)
 }
 
+/** Mit Suchwort: Was sich gerade nicht ausführen lässt, steht unter allen anderen Treffern. */
+export const blockedLast = <T>(hits: readonly T[], isBlocked: (hit: T) => boolean): T[] => [
+  ...hits.filter((hit) => !isBlocked(hit)),
+  ...hits.filter(isBlocked),
+]
+
 /** So heisst die oberste Gruppe des Befehlsmenüs in jedem Linus-Add-in */
 export const MENU_RECENT_TITLE = 'Zuletzt verwendet'
 /** So viele zuletzt verwendete Befehle zeigt das Befehlsmenü */

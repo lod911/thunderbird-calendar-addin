@@ -404,6 +404,10 @@ export async function resizeWindow(width: number, height?: number): Promise<void
   await messenger.windows.update(current.id, { width, ...(height !== undefined && { height }) })
 }
 
+export async function currentWindowId(): Promise<number | null> {
+  return (await messenger.windows.getCurrent()).id ?? null
+}
+
 export async function closeWindow(): Promise<void> {
   const current = await messenger.windows.getCurrent()
   if (current.id !== undefined) await messenger.windows.remove(current.id)

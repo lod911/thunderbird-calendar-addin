@@ -4,6 +4,7 @@ import {
   COMMANDS_WINDOW,
   type CommandsApi,
   isCommandsMenu,
+  type MarkedMails,
   openCommandsWindow,
   runShortcut,
 } from './commands'
@@ -11,12 +12,24 @@ import {
 const CALENDAR_SPACE_ID = 12
 const TASKS_SPACE_ID = 13
 
-function fakeApi({ target = 42 as number | null, remembered = null as number | null } = {}) {
+const ONE_MAIL = { messageId: 42, windowId: 7, mailCount: 1, selection: 'eine' }
+const NO_MAIL = { messageId: null, windowId: 7, mailCount: 0, selection: 'keine' }
+
+/** `target`: die Mail, die der Tab zeigt, ohne dass sie in einer Liste markiert ist */
+function fakeApi({
+  target = null as number | null,
+  marked = async (): Promise<MarkedMails> => ({ count: 1, messageId: 42, selection: 'eine' }),
+  remembered = null as number | null,
+} = {}) {
   const log: unknown[][] = []
   const api: CommandsApi = {
     targetMessage: async (tabId) => {
       log.push(['targetMessage', tabId])
       return target
+    },
+    markedMails: async (windowId) => {
+      log.push(['markedMails', windowId])
+      return marked()
     },
     calendarSpace: async () => CALENDAR_SPACE_ID,
     askCalendarTab: async (command) => void log.push(['askCalendarTab', command]),
@@ -44,32 +57,61 @@ function fakeApi({ target = 42 as number | null, remembered = null as number | n
   return { api, log, opened, request }
 }
 
+const nothingMarked = async (): Promise<MarkedMails> => ({
+  count: 0,
+  messageId: null,
+  selection: 'keine',
+})
+
 describe('Befehlsmenü im kleinen Fenster (V166)', () => {
   it('öffnet das Fenster mit dem Befehlsmenü zur Mail', async () => {
     const { api, log, opened, request } = fakeApi()
 
-    await openCommandsWindow(api, 42)
+    await openCommandsWindow(api, { id: 3, windowId: 7 })
 
     expect(opened()).toMatchObject({ type: 'popup', ...COMMANDS_WINDOW })
     expect(opened()?.url.startsWith('calendar/calendar.html?')).toBe(true)
-    expect(request()).toEqual({ messageId: 42 })
+    expect(request()).toEqual(ONE_MAIL)
     expect(log.at(-1)).toEqual(['rememberWindow', 9])
   })
 
   it('öffnet es auch ohne Mail', async () => {
-    const { api, request } = fakeApi()
+    const { api, request } = fakeApi({ marked: nothingMarked })
 
-    await openCommandsWindow(api, null)
+    await openCommandsWindow(api, { id: 3, windowId: 7 })
 
-    expect(request()).toEqual({ messageId: null })
+    expect(request()).toEqual(NO_MAIL)
+  })
+
+  it('nimmt Mail und Fingerabdruck aus derselben Auskunft, nicht aus zwei nacheinander', async () => {
+    // Der Tab zeigt schon die nächste Mail
+    const { api, log, request } = fakeApi({ target: 43 })
+
+    await openCommandsWindow(api, { id: 3, windowId: 7 })
+
+    expect(request()).toEqual(ONE_MAIL)
+    expect(log.map(([name]) => name)).not.toContain('targetMessage')
+  })
+
+  it('zeigt der Tab eine Mail, die in keiner Liste markiert ist, gilt sie', async () => {
+    const { api, request } = fakeApi({ target: 43, marked: nothingMarked })
+
+    await openCommandsWindow(api, { id: 3, windowId: 7 })
+
+    expect(request()).toEqual({ ...NO_MAIL, messageId: 43, mailCount: 1 })
   })
 
   it('schliesst ein früheres Fenster bei der Mail: Es gibt höchstens eines', async () => {
     const { api, log } = fakeApi({ remembered: 5 })
 
-    await openCommandsWindow(api, 42)
+    await openCommandsWindow(api, { id: 3, windowId: 7 })
 
-    expect(log.map(([name]) => name)).toEqual(['closeWindow', 'openWindow', 'rememberWindow'])
+    expect(log.map(([name]) => name)).toEqual([
+      'markedMails',
+      'closeWindow',
+      'openWindow',
+      'rememberWindow',
+    ])
   })
 
   it('erkennt die Zeile «Befehle …» im Menü des Knopfs', () => {
@@ -85,19 +127,40 @@ describe('Kürzel Ctrl+Shift+P im Hauptfenster (V166, V167)', () => {
     async (type) => {
       const { api, log, request } = fakeApi()
 
-      await runShortcut(api, { id: 3, type, spaceId: 1 })
+      await runShortcut(api, { id: 3, windowId: 7, type, spaceId: 1 })
 
-      expect(log[0]).toEqual(['targetMessage', 3])
-      expect(request()).toEqual({ messageId: 42 })
+      expect(log[0]).toEqual(['markedMails', 7])
+      expect(request()).toEqual(ONE_MAIL)
     },
   )
 
-  it('öffnet es ohne Mail, wenn keine oder mehrere gewählt sind: «Nichts gewählt»', async () => {
-    const { api, request } = fakeApi({ target: null })
+  it('öffnet es ohne Mail, wenn keine gewählt ist', async () => {
+    const { api, log, request } = fakeApi({ marked: nothingMarked })
 
-    await runShortcut(api, { id: 3, type: 'mail', spaceId: 1 })
+    await runShortcut(api, { id: 3, windowId: 7, type: 'mail', spaceId: 1 })
 
-    expect(request()).toEqual({ messageId: null })
+    expect(log[1]).toEqual(['targetMessage', 3])
+    expect(request()).toEqual(NO_MAIL)
+  })
+
+  it('gibt bei mehreren gewählten deren Zahl und Fingerabdruck weiter', async () => {
+    const marked = async () => ({ count: 3, messageId: null, selection: 'drei' })
+    const { api, request } = fakeApi({ target: 43, marked })
+
+    await runShortcut(api, { id: 3, windowId: 7, type: 'mail', spaceId: 1 })
+
+    expect(request()).toEqual({ messageId: null, windowId: 7, mailCount: 3, selection: 'drei' })
+  })
+
+  it('öffnet es auch, wenn die Auskunft über die Mails scheitert oder das Fenster fehlt', async () => {
+    const failing = fakeApi({ target: 43, marked: () => Promise.reject(new Error('weg')) })
+    await runShortcut(failing.api, { id: 3, windowId: 7, type: 'mail', spaceId: 1 })
+    // Ohne Fingerabdruck ist jede Quick Action gesperrt
+    expect(failing.request()).toEqual({ ...ONE_MAIL, messageId: 43, selection: '' })
+
+    const without = fakeApi()
+    await runShortcut(without.api, { id: 3, type: 'mail', spaceId: 1 })
+    expect(without.request()).toEqual({ ...NO_MAIL, windowId: null, selection: '' })
   })
 
   it('bittet im Kalender-Tab die Seite, ihr Befehlsmenü zu öffnen', async () => {

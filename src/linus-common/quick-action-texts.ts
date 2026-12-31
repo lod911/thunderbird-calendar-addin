@@ -51,6 +51,12 @@ export interface QuickActionsTexts {
   failed: string
   /** Linus-Mail ist weg oder startet gerade neu */
   noAnswer: string
+  /** Im Befehlsmenü: Ob Linus-Mail verschoben hat, ist offen */
+  noRunAnswer: string
+  /** Im Befehlsmenü rechts in der Zeile: Seit dem Öffnen hat die Markierung gewechselt */
+  otherMailsShort: string
+  /** Der ganze Grund dazu; `$1`: der Name */
+  otherMails: string
   accountGone: string
   /** `$1`: der Name, `$2`: das Konto */
   problems: Record<QuickActionProblem, string>
@@ -97,6 +103,9 @@ export const GERMAN_QUICK_ACTIONS_TEXTS: QuickActionsTexts = {
   cancel: 'Abbrechen',
   failed: 'Das hat nicht geklappt. Versuche es nochmals.',
   noAnswer: 'Linus-Mail antwortet gerade nicht. Versuche es nochmals.',
+  noRunAnswer: 'Linus-Mail antwortet nicht. Sieh nach, ob die Mails verschoben wurden.',
+  otherMailsShort: 'Andere Mails markiert',
+  otherMails: '«$1» geht nicht: Inzwischen ist etwas anderes markiert.',
   accountGone: 'Dieses Konto gibt es nicht mehr.',
   problems: {
     nameMissing: 'Name fehlt.',

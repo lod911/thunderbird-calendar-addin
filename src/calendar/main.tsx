@@ -12,12 +12,14 @@ import { DEFAULT_SETTINGS, type Settings } from '../core/settings/settings'
 import { CalendarStore } from '../core/store/calendar-store'
 import { startView, type TaskView } from '../core/tasks/task-view'
 import { itemKey } from '../core/view-cache/view-cache'
+import { lockForOtherMails } from '../linus-common/quick-action-commands'
 import * as calendarData from '../platform/calendar-data'
 import { getMessage } from '../platform/i18n'
 import {
   assignByMail,
   closeWindow,
   composeTable,
+  currentWindowId,
   forwardMail,
   insertTableInEditor,
   onFindRequest,
@@ -48,7 +50,11 @@ import {
   takeReminderFailures,
 } from '../platform/reminder-work'
 import { closeTab, getAddonVersion, openLink } from '../platform/runtime'
-import { loadSiblingCommands, runSiblingCommand } from '../platform/sibling-commands'
+import {
+  loadSiblingCommands,
+  runSiblingCommand,
+  siblingQuickActionCommands,
+} from '../platform/sibling-commands'
 import {
   changeSiblingSetting,
   loadSiblingAbout,
@@ -148,6 +154,18 @@ if (root) {
     quickActions: siblingQuickActions,
     commands: loadSiblingCommands,
     runCommand: runSiblingCommand,
+    // Das kleine Fenster kennt aus seiner Adresse das Hauptfenster dahinter und was dort beim
+    // Öffnen markiert war; ein Tab liegt darin
+    quickActionMenu: async () => {
+      if (!commandsRequest) {
+        const windowId = await currentWindowId()
+        return windowId === null ? null : siblingQuickActionCommands.load(windowId)
+      }
+      const { windowId, selection } = commandsRequest
+      if (windowId === null) return null
+      return lockForOtherMails(await siblingQuickActionCommands.load(windowId), selection)
+    },
+    runQuickAction: siblingQuickActionCommands.run,
     recentCommands: loadRecentCommands,
     rememberCommand: (key) => void rememberCommand(key).catch(() => {}),
   }
@@ -264,7 +282,13 @@ if (root) {
       document.title = getMessage('commandsTitle')
       draw = () =>
         render(
-          <CommandWindow {...shared()} window={mailWindow} source={source} recents={recents} />,
+          <CommandWindow
+            {...shared()}
+            window={mailWindow}
+            source={source}
+            recents={recents}
+            mailCount={commandsRequest?.mailCount ?? 0}
+          />,
           root,
         )
     }

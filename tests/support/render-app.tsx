@@ -43,6 +43,11 @@ import type { TakeoverState } from '../../src/core/takeover/state'
 import { startView, type TaskView } from '../../src/core/tasks/task-view'
 import { parseSiblingAbout } from '../../src/linus-common/about'
 import { withRecentCommand } from '../../src/linus-common/commands'
+import type {
+  QuickActionMenu,
+  QuickActionRun,
+  QuickActionRunAnswer,
+} from '../../src/linus-common/quick-action-commands'
 import type { QuickActionsState } from '../../src/linus-common/quick-actions'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
@@ -65,6 +70,8 @@ export interface RenderedApp {
   siblingChanges: [addonId: string, key: string, value: string | boolean][]
   /** Die Befehle, die an ein anderes Linus-Add-in gingen (K12.14) */
   siblingRuns: [addonId: string, id: string][]
+  /** Die Quick Actions, die Linus-Mail ausführen sollte */
+  quickActionRuns: QuickActionRun[]
   /** Was sich das Befehlsmenü als zuletzt verwendet gemerkt hat, der jüngste zuerst */
   recentCommands: string[]
   /** Was das Feld «Ort» im Netz gefragt hat (K10.4) */
@@ -112,7 +119,7 @@ export interface AppOptions {
   /** Statt des Kalender-Tabs das kleine Fenster bei der Mail; ein Fehler: Mail nicht lesbar */
   fromMail?: { source: MailSource | Error; type: ItemType; quick?: QuickAction }
   /** Statt des Kalender-Tabs das Befehlsmenü im kleinen Fenster; `source: null`: keine Mail */
-  commandsFor?: { source: MailSource | Error | null; recents?: RecentQuick[] }
+  commandsFor?: { source: MailSource | Error | null; recents?: RecentQuick[]; mailCount?: number }
   /** Statt des Kalender-Tabs das Fenster der Erinnerungen mit diesen fälligen Einträgen */
   reminders?: Item[]
   /** Was im Hintergrund gescheitert ist, während kein Fenster der Erinnerungen offen war */
@@ -148,6 +155,11 @@ export interface AppOptions {
   recentCommands?: string[]
   /** Das andere Add-in führt den gewählten Befehl nicht aus */
   siblingRunFails?: boolean
+  /** Die Quick Actions von Linus-Mail im Befehlsmenü, und was es beim Ausführen antwortet */
+  quickActions?: {
+    menu(): Promise<QuickActionMenu | null>
+    run?(): Promise<QuickActionRunAnswer>
+  }
   /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
   places?: { local?: Place[]; online?: Place[] | Error }
   /** Die andere der beiden Laschen; ohne das gibt es keine */
@@ -253,6 +265,7 @@ export async function renderApp({
   siblingCommands = {},
   recentCommands: recentBefore = [],
   siblingRunFails = false,
+  quickActions = { menu: async () => null },
   places: placeAnswers = {},
   otherTab,
 }: AppOptions = {}): Promise<RenderedApp> {
@@ -380,6 +393,7 @@ export async function renderApp({
   }
   const siblingChanges: RenderedApp['siblingChanges'] = []
   const siblingRuns: RenderedApp['siblingRuns'] = []
+  const quickActionRuns: RenderedApp['quickActionRuns'] = []
   const recentCommands = [...recentBefore]
   const siblings: SiblingServices = {
     settings: async (addonId) => parseSiblingSettings(addonId, await said(addonId)),
@@ -407,6 +421,11 @@ export async function renderApp({
     runCommand: async (addonId, id) => {
       siblingRuns.push([addonId, id])
       return !siblingRunFails
+    },
+    quickActionMenu: quickActions.menu,
+    runQuickAction: async (run) => {
+      quickActionRuns.push(run)
+      return quickActions.run?.() ?? { ok: true }
     },
     recentCommands: async () => [...recentCommands],
     rememberCommand: (key) => {
@@ -517,6 +536,7 @@ export async function renderApp({
           window={win}
           source={commandsFor.source}
           recents={commandsFor.recents ?? []}
+          mailCount={commandsFor.mailCount ?? 0}
         />
       ) : settingsPage ? (
         <SettingsPage
@@ -566,6 +586,7 @@ export async function renderApp({
     reminders,
     siblingChanges,
     siblingRuns,
+    quickActionRuns,
     recentCommands,
     placeQueries,
     setUps,

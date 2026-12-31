@@ -6,7 +6,7 @@
 // und es die ist, für die das Befehlsmenü geöffnet wurde. Sonst geschieht nichts.
 //
 // Dazu setzt es die Menüs der Linus-Add-ins im Rechtsklick-Menü einer Mail nach oben (K8.7).
-/* global ExtensionCommon, ExtensionUtils, Services */
+/* global Cc, Ci, Cu, ExtensionCommon, ExtensionUtils, Services */
 
 {
   const COMMANDS = ['cmd_markAsJunk', 'cmd_deleteMessage']
@@ -39,6 +39,34 @@
       return true
     }
     return false
+  }
+
+  /** Dieselben Mails, die Linus-Mail in diesem Hauptfenster verschöbe */
+  function markedMailsOf(window) {
+    const tabmail = window.document.getElementById('tabmail')
+    if (!tabmail?.currentTabInfo) return []
+    const list = tabmail.currentAbout3Pane
+    const mails = list
+      ? (list.gDBView?.getSelectedMsgHdrs() ?? [])
+      : [tabmail.currentAboutMessage?.gMessage]
+    return [...mails].filter((mail) => mail?.folder)
+  }
+
+  /**
+   * Steht für genau diese Mails. Linus-Mail rechnet in `mail-actions.js` gleich; die Regel steht in
+   * `linus-common/README.md`. Weicht eine Seite ab, sind alle Quick Actions gesperrt.
+   */
+  function fingerprintOf(mails) {
+    const text = mails
+      .map(({ folder, messageKey, messageId }) => `${folder.URI}#${messageKey} ${messageId}`)
+      .sort()
+      .join('\n')
+    const { TextEncoder } = Cu.getGlobalForObject(Services)
+    const bytes = new TextEncoder().encode(text)
+    const hash = Cc['@mozilla.org/security/hash;1'].createInstance(Ci.nsICryptoHash)
+    hash.init(Ci.nsICryptoHash.SHA256)
+    hash.update(bytes, bytes.length)
+    return hash.finish(true)
   }
 
   // Die Menüs der Linus-Add-ins stehen im Rechtsklick-Menü einer Mail zuoberst, gleich unter
@@ -130,6 +158,14 @@
             } catch (error) {
               throw new ExtensionUtils.ExtensionError(error?.message ?? String(error))
             }
+          },
+          // Kein «await» dazwischen: Mail, Zahl und Fingerabdruck gelten für dieselben Mails
+          markedMails: async (windowId) => {
+            const mails = markedMailsOf(this.extension.windowManager.get(windowId).window)
+            const [only] = mails
+            const messageId =
+              mails.length === 1 ? (this.extension.messageManager.convert(only)?.id ?? null) : null
+            return { count: mails.length, messageId, selection: fingerprintOf(mails) }
           },
         },
       }
