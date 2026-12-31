@@ -10,6 +10,8 @@ import { NOT_TAKEN_OVER, type TakeoverState } from '../core/takeover/state'
 export interface TakeoverApi {
   takeOver(): Promise<TakeoverState>
   release(): Promise<unknown>
+  /** Fertig, sobald die Knöpfe der Bereichsleiste stehen: Ohne sie öffnet sich keine Lasche */
+  spacesReady(): Promise<unknown>
   /** Holt den Kalender-Tab nach vorn, oder öffnet ihn im Hintergrund, wenn das Fenster keinen hat */
   openTab(windowId: number | null, isBackground: boolean): Promise<void>
   /** Dasselbe für den Tab «Linus-Aufgaben» */
@@ -29,6 +31,8 @@ export async function followRequest(api: TakeoverApi, request: unknown): Promise
   // Lässt sich die Einstellung nicht lesen, gilt die Vorgabe: Es geht nie ein altes Fenster auf
   const route = routeOf(request, await api.oldTasksTab().catch(() => 'plan' as const))
   try {
+    // Beim Start stellt Thunderbird alte Laschen wieder her, bevor die Knöpfe angelegt sind
+    if (route.to !== 'mail') await api.spacesReady()
     if (route.to === 'tab') {
       if (route.isUnknown) api.warn('Unbekannter Wunsch an den alten Kalender', request)
       await api.openTab(route.windowId, route.isBackground)

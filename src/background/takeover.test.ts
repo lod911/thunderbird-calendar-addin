@@ -14,6 +14,7 @@ function fakeApi(result = { isTakenOver: true, missing: [] as string[], total: 1
       return result
     },
     release: note('release'),
+    spacesReady: async () => {},
     openTab: note('openTab'),
     openTasksTab: note('openTasksTab'),
     oldTasksTab: async () => 'plan',
@@ -33,6 +34,53 @@ describe('Ein Wunsch an den alten Kalender im Hintergrund (V180)', () => {
     await followRequest(api, { kind: 'calendarTab', isBackground: false, windowId: 3 })
 
     expect(log).toEqual([['openTab', 3, false]])
+  })
+
+  it.each([
+    ['den Kalender-Tab', { kind: 'calendarTab', isBackground: false, windowId: 3 }, 'plan'],
+    ['den Tab «Linus-Aufgaben»', { kind: 'tasksTab', isBackground: false, windowId: 3 }, 'tasks'],
+    ['einen Befehl', { kind: 'newItem', type: 'event', windowId: 3 }, 'plan'],
+    [
+      'einen Eintrag',
+      { kind: 'openItem', type: 'event', calendarId: 'work', id: 'sitzung', windowId: 3 },
+      'plan',
+    ],
+  ] as const)(
+    'wartet beim Start für %s, bis die Knöpfe der Bereichsleiste stehen',
+    async (_name, request, target) => {
+      const { api, log } = fakeApi()
+      let finish = () => {}
+      api.oldTasksTab = async () => target
+      api.spacesReady = () => new Promise<void>((resolve) => (finish = resolve))
+
+      const following = followRequest(api, request)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(log).toEqual([])
+
+      finish()
+      await following
+      expect(log).toHaveLength(1)
+    },
+  )
+
+  it('öffnet das Fenster bei der Mail, ohne auf die Knöpfe zu warten', async () => {
+    const { api, log } = fakeApi()
+    api.spacesReady = () => new Promise(() => {})
+
+    void followRequest(api, { kind: 'fromMail', type: 'task', messageId: 42, windowId: 3 })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(log).toEqual([['openMailWindow', { messageId: 42, type: 'task' }]])
+  })
+
+  it('vermerkt einen Wunsch, wenn die Knöpfe nicht entstehen', async () => {
+    const { api, log } = fakeApi()
+    const failure = new Error('kein Knopf')
+    api.spacesReady = () => Promise.reject(failure)
+
+    await followRequest(api, { kind: 'calendarTab', isBackground: false, windowId: 3 })
+
+    expect(log).toEqual([['warn', 'Wunsch an den alten Kalender nicht erfüllt', failure]])
   })
 
   it('öffnet ihn für einen wiederhergestellten alten Tab im Hintergrund', async () => {

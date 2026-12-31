@@ -21,7 +21,7 @@ const inWindow = (which: Which) =>
   `const win = [...Services.wm.getEnumerator('mail:3pane')][${which === 'first' ? 0 : 1}];
    const tabmail = win.document.getElementById('tabmail');
    const shown = () => [...win.document.querySelectorAll('unified-toolbar [item-id]')]
-     .filter((item) => !item.hidden).map((item) => item.getAttribute('item-id'));`
+     .filter((item) => !item.hidden && win.getComputedStyle(item).display !== 'none').map((item) => item.getAttribute('item-id'));`
 
 /** Speichert die Belegung der Leiste, wie es Thunderbirds «Symbolleiste anpassen» tut */
 const saveToolbar = (state: Record<string, string[]>) =>
@@ -49,6 +49,14 @@ const toolbarAfterClick = async (button: string, which: Which = 'first') => {
     [button],
   )
 }
+
+const shownToolbar = () => client.chrome<string[]>(`${inWindow('first')} return shown();`)
+
+const storedToolbar = () =>
+  client.chrome<Record<string, string[]>>(
+    `return JSON.parse(Services.xulStore.getValue('chrome://messenger/content/messenger.xhtml',
+       'unifiedToolbar', 'state'));`,
+  )
 
 /** Schliesst alle Laschen ausser der ersten */
 const closeTabs = (which: Which = 'first') =>
@@ -139,6 +147,37 @@ describe('Die oberste Symbolleiste beim ersten Öffnen einer Linus-Lasche', () =
     expect(await toolbarAfterClick(CALENDAR)).toEqual(SAVED[CALENDAR])
     expect(await toolbarAfterClick(TASKS)).toEqual(SAVED[TASKS])
     expect(await monitorCount()).toBe(1)
+  })
+
+  it('bleibt gleich, wenn der User alles Alte wieder einblendet und wieder ausblendet', async () => {
+    // Auch Thunderbirds eigene Knöpfe für den alten Kalender, sofern der User sie gesetzt hat
+    const saved = {
+      mail: ['calendar', 'search-bar', 'tasks'],
+      [CALENDAR]: ['calendar', 'tasks', 'address-book'],
+      [TASKS]: ['address-book', 'tasks', 'calendar'],
+    }
+    await saveToolbar(saved)
+    const inEveryTab = async () => {
+      const toolbars = {
+        mail: await toolbarAfterClick('mailButton'),
+        [TASKS]: await toolbarAfterClick(TASKS),
+        [CALENDAR]: await toolbarAfterClick(CALENDAR),
+      }
+      return { toolbars, stored: await storedToolbar() }
+    }
+    expect(await inEveryTab()).toEqual({ toolbars: saved, stored: saved })
+
+    await client.waitFor('Seite bereit', () => client.isCalendarTabShown())
+    await client.setTakeover(false)
+    try {
+      // Die gezeigte Lasche, ohne Wechsel, und danach jede
+      expect(await shownToolbar()).toEqual(saved[CALENDAR])
+      expect(await inEveryTab()).toEqual({ toolbars: saved, stored: saved })
+    } finally {
+      await client.setTakeover(true)
+    }
+    expect(await shownToolbar()).toEqual(saved[CALENDAR])
+    expect(await inEveryTab()).toEqual({ toolbars: saved, stored: saved })
   })
 
   it('stört Linus-Kalender nicht, wenn Thunderbirds Schnittstelle fehlt, und nennt den Grund', async () => {

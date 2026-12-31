@@ -39,7 +39,12 @@ import { storedReminderFailures, storeReminderFailures } from '../platform/remin
 import { getAddonVersion } from '../platform/runtime'
 import { loadRecents, loadSettings, onSettingsChange, saveSettings } from '../platform/storage'
 import { type AssignApi, afterSend, pendingKey, type SendInfo } from './assign'
-import { ensureCalendarSpace, ensureTasksSpace, type SpacesApi } from './calendar-space'
+import {
+  createSpaceButtons,
+  ensureCalendarSpace,
+  ensureTasksSpace,
+  type SpacesApi,
+} from './calendar-space'
 import { answerCommands, type CommandBridgeApi } from './command-bridge'
 import {
   type CommandsApi,
@@ -135,24 +140,17 @@ const {
   compose,
 } = messenger as unknown as BackgroundApi
 
-let calendarSpace: Promise<number> | undefined
-let tasksSpace: Promise<number> | undefined
-/** Beide Knöpfe der Bereichsleiste; die Antwort ist die Nummer des Kalender-Bereichs */
-const ensureSpace = () => {
-  // Der Reihe nach: So setzt Thunderbird «Linus-Kalender» vor «Linus-Aufgaben» ein
-  calendarSpace ??= ensureCalendarSpace(spaces, getMessage('extensionName'))
-  tasksSpace ??= calendarSpace
-    .then(() => ensureTasksSpace(spaces, getMessage('tasksName')))
-    .then(async (id) => {
-      // Direkt unter «Mail»; das Experiment ordnet auch von selbst, sobald ein Knopf erscheint
-      await spaceButtons.arrange()
-      return id
-    })
-  tasksSpace.catch((error: unknown) => {
-    console.error('[Linus-Kalender] Knopf «Linus-Aufgaben» nicht eingerichtet', error)
-  })
-  return calendarSpace
-}
+const ownSpaces = createSpaceButtons({
+  createCalendar: () => ensureCalendarSpace(spaces, getMessage('extensionName')),
+  createTasks: async () => {
+    const id = await ensureTasksSpace(spaces, getMessage('tasksName'))
+    // Direkt unter «Mail»; das Experiment ordnet auch von selbst, sobald ein Knopf erscheint
+    await spaceButtons.arrange()
+    return id
+  },
+  warn: (error) =>
+    console.error('[Linus-Kalender] Knopf «Linus-Aufgaben» nicht eingerichtet', error),
+})
 
 /** Die eine Mail, die der Tab zeigt; `null` bei keiner oder mehreren */
 async function displayedMail(tabId: number): Promise<DisplayedMail | null> {
@@ -242,12 +240,9 @@ const commandMenu: CommandsApi = {
     const [only, ...more] = selected?.messages ?? []
     return only && more.length === 0 ? only.id : null
   },
-  calendarSpace: ensureSpace,
+  calendarSpace: ownSpaces.calendar,
   askCalendarTab: requestTabCommand,
-  tasksSpace: async () => {
-    await ensureSpace()
-    return tasksSpace as Promise<number>
-  },
+  tasksSpace: ownSpaces.tasks,
   askTasksTab: requestTasksMenu,
   now: () => Date.now(),
 }
@@ -276,8 +271,8 @@ const atMenu = (what: string, run: () => Promise<unknown>) => {
 }
 
 // Die Zuhörer wecken das Hintergrundskript: nach Installation, beim Start, beim Klick im Menü
-messenger.runtime.onInstalled.addListener(ensureSpace)
-messenger.runtime.onStartup.addListener(ensureSpace)
+messenger.runtime.onInstalled.addListener(ownSpaces.ready)
+messenger.runtime.onStartup.addListener(ownSpaces.ready)
 menus.onClicked.addListener((info, tab) => {
   const type = typeOfMenu(info.menuItemId)
   if (type) {
@@ -399,6 +394,7 @@ messenger.runtime.onMessageExternal.addListener(
 const takeover: TakeoverApi = {
   takeOver,
   release,
+  spacesReady: ownSpaces.ready,
   openTab: openCalendarTab,
   openTasksTab,
   oldTasksTab: async () => (await loadSettings()).oldTasksTab,
@@ -434,7 +430,7 @@ messenger.runtime.onInstalled.addListener(remindWhenTakenOver)
 messenger.runtime.onStartup.addListener(remindWhenTakenOver)
 
 await Promise.all([
-  ensureSpace(),
+  ownSpaces.ready(),
   registerCardScript(scripting.messageDisplay),
   installMailMenu(menus, {
     task: getMessage('mailActionTask'),

@@ -20,7 +20,6 @@ let profileDir: string
 
 const OLD = ['#calendarButton', '#tasksButton']
 const PREFS = ['calendar.alarms.show', 'calendar.itip.showImipBar']
-const SESSION_STORE = 'resource:///modules/SessionStoreManager.sys.mjs'
 
 const oldHidden = async () => (await client.shownInMainWindows(OLD))[0]?.every((shown) => !shown)
 async function restart(): Promise<void> {
@@ -75,18 +74,13 @@ describe('Die Übernahme über Neustarts hinweg (V178, V179)', () => {
   it('ersetzt einen alten Kalender-Tab, den Thunderbird beim Start wiederherstellt', async () => {
     await client.closeCalendarTab()
     // Ein alter Tab aus der Zeit vor der Übernahme: an der Umleitung vorbei geöffnet und gemerkt
-    const saved = await client.chrome<string>(
+    await client.chrome(
       `const win = Services.wm.getMostRecentWindow('mail:3pane');
        const tabmail = win.document.getElementById('tabmail');
        Object.getPrototypeOf(tabmail).openTab.call(tabmail, 'calendar', {});
-       const { SessionStoreManager } = ChromeUtils.importESModule(${JSON.stringify(SESSION_STORE)});
-       SessionStoreManager._saveState();
-       // Thunderbird schreibt die Sitzung sonst erst nach einer Wartezeit
-       await SessionStoreManager.store._save();
-       const file = Services.dirsvc.get('ProfD', Ci.nsIFile);
-       file.append('session.json');
-       return await IOUtils.readUTF8(file.path);`,
+       return null;`,
     )
+    const saved = await client.saveSession()
     expect(await client.oldTabs()).toEqual(['calendar'])
     expect(saved).toContain('"mode":"calendar"')
 

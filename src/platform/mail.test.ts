@@ -201,6 +201,20 @@ describe('Wunsch «Aufgabe zeigen» an den Tab «Linus-Aufgaben» (K12.15)', () 
     expect(windows.update).toHaveBeenCalledExactlyOnceWith(3, { focused: true })
   })
 
+  it('nennt den Grund im Protokoll, wenn es den Knopf der Bereichsleiste nicht gibt', async () => {
+    const { spaces } = withStorage()
+    spaces.query.mockResolvedValue([])
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await showInTasks(task)
+
+    expect(spaces.open).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[Linus-Kalender\] .*linus_aufgaben/),
+    )
+    error.mockRestore()
+  })
+
   it('meldet dem Tab jeden Wunsch, auch einen kurz vor seinem Öffnen, bis er sich abmeldet', async () => {
     withStorage()
     await showInTasks(task)

@@ -1789,6 +1789,17 @@ export class CalendarClient {
     )
   }
 
+  /** Schreibt die offenen Laschen sofort in die Sitzung; Thunderbird täte es erst später */
+  async saveSession(): Promise<string> {
+    return this.chrome<string>(
+      `const { SessionStoreManager } =
+         ChromeUtils.importESModule('resource:///modules/SessionStoreManager.sys.mjs');
+       SessionStoreManager._saveState();
+       await SessionStoreManager.store._save();
+       return await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'session.json'));`,
+    )
+  }
+
   /** Sammelt ab jetzt, was den alten Kalender öffnen wollte; die Liste beginnt leer */
   async watchOldRequests(): Promise<void> {
     await this.page(`

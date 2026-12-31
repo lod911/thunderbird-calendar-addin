@@ -259,7 +259,10 @@ async function openSpaceTab(
   isBackground: boolean,
 ): Promise<void> {
   const place = await spacePlace(name, windowId)
-  if (!place) return
+  if (!place) {
+    console.error(`[Linus-Kalender] Lasche nicht geöffnet: Knopf ${name} oder Hauptfenster fehlt`)
+    return
+  }
   if (!isBackground) {
     await api().spaces.open(place.spaceId, place.windowId)
     await messenger.windows.update(place.windowId, { focused: true })
