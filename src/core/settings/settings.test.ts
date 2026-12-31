@@ -113,11 +113,12 @@ describe('Einstellungen', () => {
     ).toMatchObject(preset)
   })
 
-  it('blättert bei «Zeit finden» mit Strg+Mausrad; nur ein ausdrückliches Nein schaltet es aus (K13.3)', () => {
-    expect(DEFAULT_SETTINGS.findTimeCtrlWheel).toBe(true)
-    expect(parseSettings({}).findTimeCtrlWheel).toBe(true)
-    expect(parseSettings({ findTimeCtrlWheel: 'nein' }).findTimeCtrlWheel).toBe(true)
-    expect(parseSettings({ findTimeCtrlWheel: false }).findTimeCtrlWheel).toBe(false)
+  it('übergeht den gespeicherten Wert der früheren Einstellung für Strg+Mausrad (K17.6)', () => {
+    expect(parseSettings({ findTimeCtrlWheel: false })).toEqual(DEFAULT_SETTINGS)
+    expect(parseSettings({ findTimeCtrlWheel: false, findTimeView: 'day' })).toEqual({
+      ...DEFAULT_SETTINGS,
+      findTimeView: 'day',
+    })
   })
 
   it('zeigt Monatsname und Kalenderwoche, auch nach dem Update von 1.10.0; nur ein ausdrückliches Nein schaltet sie aus (K15.1)', () => {
@@ -213,6 +214,14 @@ describe('Einstellungen', () => {
     expect(parseSettings({ toastSeconds: 4 }).toastSeconds).toBe(5)
     expect(parseSettings({ toastSeconds: '7' }).toastSeconds).toBe(5)
     expect(TOAST_SECONDS).toContain(7)
+  })
+
+  it('färbt die Meldung «noch nicht gespeichert» nur mit einer gültigen eigenen Farbe (K17.4)', () => {
+    expect(DEFAULT_SETTINGS.keptToastColor).toBeNull()
+    expect(parseSettings({ keptToastColor: '#1F6FEB' }).keptToastColor).toBe('#1f6feb')
+    for (const invalid of [undefined, null, '', 'gelb', '#fff', '#12345g', 7]) {
+      expect(parseSettings({ keptToastColor: invalid }).keptToastColor).toBeNull()
+    }
   })
 
   it('hinterlegt den heutigen Tag nur mit einer gültigen eigenen Farbe', () => {

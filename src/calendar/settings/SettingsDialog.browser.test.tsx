@@ -8,6 +8,7 @@ import {
   type RenderedApp,
   renderApp,
 } from '../../../tests/support/render-app'
+import { KEPT_COLOR } from '../../core/color/ink'
 import type { SettingSection } from '../../core/settings/conversation'
 import { describeSettings } from '../../core/settings/describe'
 import { DEFAULT_SETTINGS } from '../../core/settings/settings'
@@ -235,6 +236,7 @@ describe('Einstellungen durchsuchen', () => {
       'Startbereich',
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
+      'Meldung «noch nicht gespeichert»: Farbe',
       'Thunderbirds alter Aufgaben-Tab führt zu',
       'Alles Alte wieder einblenden',
     ])
@@ -253,7 +255,6 @@ describe('Einstellungen durchsuchen', () => {
       'Zeit finden: Startansicht',
       'Zeit finden: Nur Startzeit',
       'Zeit finden: Vorschläge ausgeben als',
-      'Zeit finden: Strg+Mausrad blättert tageweise',
     ])
   })
 })
@@ -267,6 +268,7 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Startbereich',
       'Startansicht',
       'Meldung mit «Rückgängig»: Anzeigedauer',
+      'Meldung «noch nicht gespeichert»: Farbe',
       'Thunderbirds alter Aufgaben-Tab führt zu',
       'Alles Alte wieder einblenden',
     ])
@@ -313,7 +315,6 @@ describe('Die Abschnitte von Linus-Kalender', () => {
       'Zeit finden: Startansicht',
       'Zeit finden: Nur Startzeit',
       'Zeit finden: Vorschläge ausgeben als',
-      'Zeit finden: Strg+Mausrad blättert tageweise',
     ])
     await openTab('Aus der Mail')
     expect(rows()).toEqual([])
@@ -373,35 +374,26 @@ describe('Die Abschnitte von Linus-Kalender', () => {
     expect(app.settings().findTimeDateFormat).toBe('longNumeric')
   })
 
-  it('«Zeit finden»: Startansicht, «Nur Startzeit», Ausgabe und Strg+Mausrad lassen sich wählen (K13.3)', async () => {
+  it('«Zeit finden»: Startansicht, «Nur Startzeit» und Ausgabe lassen sich wählen (K13.3)', async () => {
     await opened()
     await openTab('Zeit finden')
-    const wheel = () =>
-      app.$<HTMLInputElement>(`${DIALOG} input[data-k="findTimeCtrlWheel"]`)?.checked
     expect(shown('findTimeView')).toBe('Woche')
     expect(shown('findTimeStartOnly')).toBe('Nur in der Monatsansicht')
     expect(shown('findTimeOutput')).toBe('Tabelle')
-    expect(wheel()).toBe(true)
-    // Die Einzelheiten stehen im Tooltip der Zeile, beim Haken als Hinweis darunter
+    // Die Einzelheiten stehen im Tooltip der Zeile
     expect(app.$<HTMLElement>(`${DIALOG} [data-row="findTimeOutput"]`)?.title).toBe(
       t('settingsFindOutputTip'),
-    )
-    expect(app.text(`${DIALOG} #setting-findTimeCtrlWheel-hint`)).toBe(
-      'In der Tages- und in der Wochenansicht.',
     )
 
     await choose('findTimeView', 'Tag')
     await choose('findTimeStartOnly', 'In allen Ansichten')
     await choose('findTimeOutput', 'Liste')
-    await app.click(`${DIALOG} input[data-k="findTimeCtrlWheel"]`)
 
     expect(app.settings()).toMatchObject({
       findTimeView: 'day',
       findTimeStartOnly: 'always',
       findTimeOutput: 'list',
-      findTimeCtrlWheel: false,
     })
-    expect(wheel()).toBe(false)
   })
 
   it('jede Änderung gilt sofort', async () => {
@@ -502,6 +494,31 @@ describe('Neue Zeilen der Einstellungen', () => {
     ])
     await choose('toastSeconds', '10 Sekunden')
     expect(app.settings().toastSeconds).toBe(10)
+  })
+
+  it('Farbe der Meldung «noch nicht gespeichert»: helles Gelb, wählbar und wieder auf die Vorgabe zu stellen (K17.4)', async () => {
+    await opened()
+    const color = () => app.$<HTMLInputElement>(`${DIALOG} input[data-k="keptToastColor"]`)
+    const reset = () => app.$<HTMLButtonElement>(`${DIALOG} [data-reset="keptToastColor"]`)
+    const rows = app.$$<HTMLElement>(`${DIALOG} [role="tabpanel"] [data-row]`)
+    const keys = rows.map((row) => row.dataset.row)
+    expect(keys[keys.indexOf('toastSeconds') + 1]).toBe('keptToastColor')
+    expect(app.text(`${DIALOG} label[for="setting-keptToastColor"]`)).toBe(
+      'Meldung «noch nicht gespeichert»: Farbe',
+    )
+    expect(color()?.value).toBe(KEPT_COLOR)
+    expect(reset()?.disabled).toBe(true)
+
+    const field = color()
+    if (!field) throw new Error('Farbfeld fehlt')
+    field.value = '#1f6feb'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+    expect(app.settings().keptToastColor).toBe('#1f6feb')
+
+    await app.click(`${DIALOG} [data-reset="keptToastColor"]`)
+    expect(app.settings().keptToastColor).toBeNull()
+    expect(color()?.value).toBe(KEPT_COLOR)
   })
 
   it('Farbe für heute: wählen und wieder auf die Vorgabe stellen', async () => {

@@ -90,6 +90,23 @@ describe('Ein angefangener Eintrag bleibt erhalten (E39)', () => {
     expect(app.source.items.map((entry) => entry.title)).toContain('Offerte besprechen')
   })
 
+  it('zeigt die Meldung in der eingestellten Farbe, eine Änderung wirkt sofort (E41)', async () => {
+    const background = () => getComputedStyle(element('.toast.kept')).backgroundColor
+    await start({ settings: { keptToastColor: '#1a2b3c' } })
+    await openNew('event')
+    await type('title', 'Offerte besprechen')
+    await open('sitzung')
+    expect(background()).toBe('rgb(26, 43, 60)')
+
+    await app.click('.tb [data-act="settings"]')
+    const color = element<HTMLInputElement>('.setd input[data-k="keptToastColor"]')
+    color.value = '#ffe08a'
+    color.dispatchEvent(new Event('input', { bubbles: true }))
+    await app.settled()
+
+    expect(background()).toBe('rgb(255, 224, 138)')
+  })
+
   it('holt auch einen geänderten bestehenden Eintrag zurück und speichert ihn richtig', async () => {
     await start()
     await open('sitzung')

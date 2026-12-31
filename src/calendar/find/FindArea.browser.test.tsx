@@ -982,7 +982,7 @@ describe('Mit der Maus scrollen wie in «Planen» (K14.1)', () => {
   const month = (items: Item[] = []) => find(items, { settings: { findTimeView: 'month' } })
 
   it('wandert in der Woche mit Shift und Mausrad tageweise', async () => {
-    app = await find([], { settings: { findTimeCtrlWheel: false } })
+    app = await find()
 
     expect(await wheel('.zg .tgs', { deltaY: 100, shiftKey: true })).toBe(true)
 
@@ -1099,60 +1099,51 @@ describe('Ganztägiges besetzt den Tag im Monat (K14.2)', () => {
   })
 })
 
-describe('Strg und Mausrad in der Woche (K13.7)', () => {
+describe('Mausrad in der Woche', () => {
   const first = () => app.$('.zg .fc')?.getAttribute('data-date')
 
-  it('wandert tageweise und verhindert dabei den Zoom', async () => {
+  it('überlässt Strg und Mausrad Thunderbird, auch zusammen mit Shift (E44)', async () => {
     app = await find()
 
-    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(true)
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true, shiftKey: true })).toBe(false)
 
-    expect(first()).toBe(TUESDAY)
-    expect(app.text('.tb .ttl')).toBe('12.–18. Januar · KW 2/3')
-    await wheel('.zg .tgs', { deltaY: -100, ctrlKey: true })
     expect(first()).toBe('2027-01-11')
   })
 
   it('rastet mit den Pfeilen wieder auf Montag ein', async () => {
     app = await find()
-    await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })
+    await wheel('.zg .tgs', { deltaY: 100, shiftKey: true })
+    expect(first()).toBe(TUESDAY)
 
     await app.click('.tb [aria-label="Nächste Woche"]')
 
     expect(first()).toBe('2027-01-18')
   })
 
-  it('lässt das Rad ohne Strg und neben dem Raster in Ruhe', async () => {
+  it('lässt das Rad ohne Shift und neben dem Raster in Ruhe', async () => {
     app = await find()
     expect(await wheel('.zg .tgs', { deltaY: 100 })).toBe(false)
-    expect(await wheel('.zs', { deltaY: 100, ctrlKey: true })).toBe(false)
-    expect(first()).toBe('2027-01-11')
-  })
-
-  it('lässt sich in den Einstellungen ausschalten', async () => {
-    app = await find([], { settings: { findTimeCtrlWheel: false } })
-
-    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)
+    expect(await wheel('.zs', { deltaY: 100, shiftKey: true })).toBe(false)
     expect(first()).toBe('2027-01-11')
   })
 })
 
 describe('Rad im Tag und «Heute anzeigen» (K15.2)', () => {
   const first = () => app.$('.zg .fc')?.getAttribute('data-date')
-  const day = (options: AppOptions = {}) =>
-    find([], { ...options, settings: { findTimeView: 'day', ...options.settings } })
+  const day = () => find([], { settings: { findTimeView: 'day' } })
 
-  it('blättert im Tag mit Strg oder Shift und Rad tageweise', async () => {
+  it('blättert im Tag mit Shift und Rad tageweise', async () => {
     app = await day()
 
-    expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(true)
+    expect(await wheel('.zg .tgs', { deltaY: 100, shiftKey: true })).toBe(true)
     expect(first()).toBe('2027-01-13')
     expect(await wheel('.zg .tgs', { deltaY: -100, shiftKey: true })).toBe(true)
     expect(first()).toBe(TUESDAY)
   })
 
-  it('lässt im Tag das Rad allein die Uhrzeit scrollen, Strg nur mit der Einstellung', async () => {
-    app = await day({ settings: { findTimeCtrlWheel: false } })
+  it('lässt im Tag das Rad allein die Uhrzeit scrollen und überlässt Strg Thunderbird', async () => {
+    app = await day()
 
     expect(await wheel('.zg .tgs', { deltaY: 100 })).toBe(false)
     expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)

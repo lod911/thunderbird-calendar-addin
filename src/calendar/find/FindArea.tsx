@@ -162,13 +162,11 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   }
   /**
    * Wie im Bereich Planen: In Tag und Woche wandern Shift und Rad tageweise, das Rad allein
-   * scrollt die Uhrzeit; im Monat läuft das Rad wochenweise weiter. Dazu in Tag und Woche Strg
-   * und Rad, wenn die Einstellung es will; `preventDefault` hält dabei Thunderbirds Zoom zurück.
+   * scrollt die Uhrzeit; im Monat läuft das Rad wochenweise weiter. Strg und Rad gehören
+   * Thunderbird, das damit zoomt (E44).
    */
   const onWheel = (event: WheelEvent) => {
-    const { shiftKey, ctrlKey } = event
-    const isWanted =
-      view === 'month' ? !shiftKey && !ctrlKey : ctrlKey ? settings.findTimeCtrlWheel : shiftKey
+    const isWanted = !event.ctrlKey && event.shiftKey === (view !== 'month')
     if (!isWanted || (event.deltaY || event.deltaX) === 0) return
     event.preventDefault()
     const step = wheelStep(event, wheelRest)

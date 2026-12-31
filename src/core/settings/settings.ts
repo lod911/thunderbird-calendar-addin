@@ -69,6 +69,11 @@ export interface Settings {
   lastView: View
   /** Anzeigedauer einer Meldung, in Sekunden */
   toastSeconds: number
+  /**
+   * Eigene Farbe der bleibenden Meldung «… ist noch nicht gespeichert» (`#rrggbb`); `null`: wie
+   * vorgegeben (`KEPT_COLOR`)
+   */
+  keptToastColor: string | null
   /** Eigene Farbe für den heutigen Tag (`#rrggbb`); `null`: wie vom Schema vorgegeben */
   todayColor: string | null
   /** Deckkraft dieser Farbe in Prozent */
@@ -119,8 +124,6 @@ export interface Settings {
   findTimeView: FindTimeView
   findTimeStartOnly: FindTimeStartOnly
   findTimeOutput: FindTimeOutput
-  /** Strg+Mausrad blättert in der Tages- und in der Wochenansicht von «Zeit finden» tageweise */
-  findTimeCtrlWheel: boolean
   /** Je Kalender auf einem Server: was von einer Mail am Eintrag steht. Ohne Angabe wird gefragt. */
   excerptLevels: ExcerptLevels
   /**
@@ -155,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startView: 'week',
   lastView: 'week',
   toastSeconds: 5,
+  keptToastColor: null,
   todayColor: null,
   todayOpacity: 40,
   completedShown: false,
@@ -181,7 +185,6 @@ export const DEFAULT_SETTINGS: Settings = {
   findTimeView: 'week',
   findTimeStartOnly: 'month',
   findTimeOutput: 'table',
-  findTimeCtrlWheel: true,
   excerptLevels: {},
   showOld: false,
   oldTasksTab: 'plan',
@@ -213,6 +216,10 @@ function findWindow(from: unknown, to: unknown): Pick<Settings, 'findTimeFrom' |
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
+/** Eine selbst gewählte Farbe, klein geschrieben; `null`: keine oder ungültig, also die Vorgabe */
+const ownColor = (value: unknown): string | null =>
+  typeof value === 'string' && HEX_COLOR.test(value) ? value.toLowerCase() : null
+
 /** Die Ansicht, mit der der Bereich Planen beginnt */
 export const firstView = ({ startView, lastView }: Settings): View =>
   startView === 'last' ? lastView : startView
@@ -228,10 +235,8 @@ export function parseSettings(value: unknown): Settings {
     toastSeconds: TOAST_SECONDS.includes(stored.toastSeconds as number)
       ? (stored.toastSeconds as number)
       : DEFAULT_SETTINGS.toastSeconds,
-    todayColor:
-      typeof stored.todayColor === 'string' && HEX_COLOR.test(stored.todayColor)
-        ? stored.todayColor.toLowerCase()
-        : null,
+    keptToastColor: ownColor(stored.keptToastColor),
+    todayColor: ownColor(stored.todayColor),
     todayOpacity: TODAY_OPACITIES.includes(stored.todayOpacity as number)
       ? (stored.todayOpacity as number)
       : DEFAULT_SETTINGS.todayOpacity,
@@ -288,8 +293,6 @@ export function parseSettings(value: unknown): Settings {
       stored.findTimeOutput,
       DEFAULT_SETTINGS.findTimeOutput,
     ),
-    // Nur ein ausdrückliches «nein» schaltet aus
-    findTimeCtrlWheel: stored.findTimeCtrlWheel !== false,
     excerptLevels: excerptLevels(stored.excerptLevels),
     // Ein «takeover» aus Versionen vor 1.0 gilt nicht: Dafür gab es nie eine Zeile zur Wahl
     showOld: stored.showOld === true,

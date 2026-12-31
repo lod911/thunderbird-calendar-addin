@@ -3,6 +3,7 @@
 // zeichnen kann. Das Gegenstück prüft einen Wert, der von dort zurückkommt.
 import { writableCalendars } from '../calendar/choice'
 import type { Calendar } from '../calendar/types'
+import { KEPT_COLOR } from '../color/ink'
 import { tableDateChoices } from '../find-time/table'
 import type { Translate } from '../format/format'
 import { EXCERPT_LEVEL_LABELS, EXCERPT_LEVELS, isServerCalendar } from '../mail/excerpt'
@@ -101,21 +102,25 @@ function describe(
     apply: (value) =>
       !isLocked && typeof value === 'boolean' ? { ...settings, showOld: value } : null,
   }
-  const todayColor: Entry = {
+  const color = (
+    key: 'todayColor' | 'keptToastColor',
+    label: string,
+    fallback?: string,
+  ): Entry => ({
     field: {
-      key: 'todayColor',
+      key,
       kind: 'color',
-      label: t('settingsTodayColor'),
-      value: settings.todayColor ?? '',
-      ...(todayColorDefault && { fallback: todayColorDefault }),
+      label,
+      value: settings[key] ?? '',
+      ...(fallback && { fallback }),
     },
     apply: (value) => {
-      if (value === '') return { ...settings, todayColor: null }
+      if (value === '') return { ...settings, [key]: null }
       return typeof value === 'string' && HEX_COLOR.test(value)
-        ? { ...settings, todayColor: value.toLowerCase() }
+        ? { ...settings, [key]: value.toLowerCase() }
         : null
     },
-  }
+  })
   const excerpt = (calendar: Calendar): Entry => {
     const { [calendar.id]: level, ...others } = settings.excerptLevels
     return {
@@ -151,6 +156,7 @@ function describe(
         pick('startArea', t('settingsStartArea'), areaChoices(t)),
         pick('startView', t('settingsStartView'), startViewChoices(t)),
         pick('toastSeconds', t('settingsToast'), toastChoices(t)),
+        color('keptToastColor', t('settingsKeptToastColor'), KEPT_COLOR),
         pick('oldTasksTab', t('settingsOldTasks'), oldTasksChoices(t)),
         showOld,
       ],
@@ -161,7 +167,7 @@ function describe(
       entries: [
         pick('weekShows', t('settingsWeekShows'), places, placesTip),
         pick('dayColumnsShows', t('settingsDayColumnsShows'), places, placesTip),
-        todayColor,
+        color('todayColor', t('settingsTodayColor'), todayColorDefault),
         pick('todayOpacity', t('settingsTodayOpacity'), todayOpacityChoices(t)),
         check('completedShown', t('settingsCompleted')),
         check('tasksInViews', t('settingsTasksInViews'), t('settingsTasksInViewsHint')),
@@ -201,7 +207,6 @@ function describe(
           findOutputChoices(t),
           t('settingsFindOutputTip'),
         ),
-        check('findTimeCtrlWheel', t('settingsFindCtrlWheel'), t('settingsFindCtrlWheelHint')),
       ],
     },
     {

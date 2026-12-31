@@ -448,6 +448,7 @@
   "settingsSearchOpen": { "message": "Öffnen" },
   "settingsStartViewLast": { "message": "Letzte geöffnete Ansicht" },
   "settingsToast": { "message": "Meldung mit «Rückgängig»: Anzeigedauer" },
+  "settingsKeptToastColor": { "message": "Meldung «noch nicht gespeichert»: Farbe" },
   "settingsSeconds": { "message": "$1 Sekunden" },
   "settingsTodayColor": { "message": "Heutiger Tag: eigene Farbe" },
   "settingsTodayColorPick": { "message": "Farbe für den heutigen Tag" },
@@ -509,8 +510,6 @@
   "settingsFindOutputTable": { "message": "Tabelle" },
   "settingsFindOutputList": { "message": "Liste" },
   "settingsFindOutputTip": { "message": "Gilt für Mails und für «Kopieren»." },
-  "settingsFindCtrlWheel": { "message": "Zeit finden: Strg+Mausrad blättert tageweise" },
-  "settingsFindCtrlWheelHint": { "message": "In der Tages- und in der Wochenansicht." },
   "settingsStartArea": { "message": "Startbereich" },
   "settingsStartView": { "message": "Startansicht" },
   "settingsHint": {

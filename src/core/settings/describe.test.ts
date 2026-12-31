@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calendar } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
+import { KEPT_COLOR } from '../color/ink'
 import type { TakeoverState } from '../takeover/state'
 import type { SettingField, SettingSection } from './conversation'
 import { type DescribeContext, describeSettings, withSetting } from './describe'
@@ -44,7 +45,7 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
       [
         'general',
         'Allgemein',
-        ['startArea', 'startView', 'toastSeconds', 'oldTasksTab', 'showOld'],
+        ['startArea', 'startView', 'toastSeconds', 'keptToastColor', 'oldTasksTab', 'showOld'],
       ],
       [
         'views',
@@ -76,7 +77,6 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
           'findTimeView',
           'findTimeStartOnly',
           'findTimeOutput',
-          'findTimeCtrlWheel',
         ],
       ],
       ['mail', 'Aus der Mail', ['excerpt:team']],
@@ -151,7 +151,7 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     expect(labels(format).every((label) => label.includes('12'))).toBe(true)
   })
 
-  it('beschreibt Startansicht, «Nur Startzeit», Ausgabe und Strg+Mausrad von «Zeit finden» (K13.3)', () => {
+  it('beschreibt Startansicht, «Nur Startzeit» und Ausgabe von «Zeit finden» (K13.3)', () => {
     expect(fieldOf('findTimeView')).toEqual({
       key: 'findTimeView',
       kind: 'select',
@@ -186,13 +186,6 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
         { value: 'list', label: 'Liste' },
       ],
     })
-    expect(fieldOf('findTimeCtrlWheel')).toEqual({
-      key: 'findTimeCtrlWheel',
-      kind: 'check',
-      label: 'Zeit finden: Strg+Mausrad blättert tageweise',
-      hint: t('settingsFindCtrlWheelHint'),
-      value: true,
-    })
   })
 
   it('beschreibt Haken, mit Hinweis wo der Dialog einen zeigt', () => {
@@ -223,8 +216,18 @@ describe('Linus-Kalender beschreibt seine Einstellungen', () => {
     })
   })
 
-  it('nennt beim Strg+Mausrad von «Zeit finden» Tag und Woche (K15.1)', () => {
-    expect(fieldOf('findTimeCtrlWheel').hint).toBe('In der Tages- und in der Wochenansicht.')
+  it('beschreibt die Farbe der Meldung «noch nicht gespeichert»; ohne eigene Wahl zeigt das Feld die Vorgabe (K17.4)', () => {
+    expect(fieldOf('keptToastColor')).toEqual({
+      key: 'keptToastColor',
+      kind: 'color',
+      label: 'Meldung «noch nicht gespeichert»: Farbe',
+      value: '',
+      fallback: KEPT_COLOR,
+    })
+    expect(fieldOf('keptToastColor', settingsWith({ keptToastColor: '#1f6feb' }))).toMatchObject({
+      value: '#1f6feb',
+      fallback: KEPT_COLOR,
+    })
   })
 
   it('lässt für Woche und Tagesspalten wählen, wo heute steht; die Einzelheiten stehen im Tooltip', () => {
@@ -367,11 +370,9 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('findTimeView', 'day')?.findTimeView).toBe('day')
     expect(set('findTimeStartOnly', 'never')?.findTimeStartOnly).toBe('never')
     expect(set('findTimeOutput', 'list')?.findTimeOutput).toBe('list')
-    expect(set('findTimeCtrlWheel', false)?.findTimeCtrlWheel).toBe(false)
     expect(set('findTimeView', 'dayColumns')).toBeNull()
     expect(set('findTimeStartOnly', true)).toBeNull()
     expect(set('findTimeOutput', 'csv')).toBeNull()
-    expect(set('findTimeCtrlWheel', 'false')).toBeNull()
   })
 
   it('schaltet Monatsname und Kalenderwoche je für sich aus (K15.1)', () => {
@@ -406,6 +407,10 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
   it('setzt eine Farbe klein geschrieben und stellt mit leerem Wert die Vorgabe her', () => {
     expect(set('todayColor', '#FFE08A')?.todayColor).toBe('#ffe08a')
     expect(set('todayColor', '', settingsWith({ todayColor: '#ffe08a' }))).toEqual(DEFAULT_SETTINGS)
+    expect(set('keptToastColor', '#1F6FEB')).toEqual(settingsWith({ keptToastColor: '#1f6feb' }))
+    expect(set('keptToastColor', '', settingsWith({ keptToastColor: '#1f6feb' }))).toEqual(
+      DEFAULT_SETTINGS,
+    )
   })
 
   it('wählt die Stufe des Auszugs je Kalender und fragt wieder mit «ask»', () => {
@@ -451,6 +456,8 @@ describe('Ein Wert aus dem Einstellungs-Gespräch', () => {
     expect(set('todayColor', '#ffe')).toBeNull()
     expect(set('todayColor', null)).toBeNull()
     expect(set('todayColor', true)).toBeNull()
+    expect(set('keptToastColor', 'gelb')).toBeNull()
+    expect(set('keptToastColor', null)).toBeNull()
   })
 
   it('ändert nichts am Auszug eines Kalenders, der nicht zur Wahl steht', () => {

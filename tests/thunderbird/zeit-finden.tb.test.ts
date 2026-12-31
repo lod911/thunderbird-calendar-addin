@@ -133,28 +133,12 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await proposals()).toContain(slot(wednesday, 480, 540))
   })
 
-  it('scrollt mit Strg und Mausrad die Woche tageweise, ohne zu zoomen (K13.7)', async () => {
+  it('überlässt Strg und Mausrad über der Woche dem Zoom von Thunderbird (E44)', async () => {
     const before = await client.zoom()
 
-    await client.ctrlWheel('.zg .tgs', 120)
-
-    await client.waitFor(
-      'einen Tag weiter',
-      async () => (await client.texts('.tb .ttl'))[0] === findTitle(tuesday),
-    )
-    expect(await client.zoom()).toBe(before)
-
     await client.ctrlWheel('.zg .tgs', -120)
-    await client.waitFor(
-      'wieder am Montag',
-      async () => (await client.texts('.tb .ttl'))[0] === findTitle(monday),
-    )
-    expect(await client.zoom()).toBe(before)
-
-    // Neben dem Raster bleibt Thunderbirds eigener Zoom: Das Add-in schluckt ihn dort nicht
-    await client.ctrlWheel('.zs', -120)
     await client.waitFor('Zoom', async () => (await client.zoom()) !== before)
-    await client.ctrlWheel('.zs', 120)
+    await client.ctrlWheel('.zg .tgs', 120)
     await client.waitFor('Zoom zurück', async () => (await client.zoom()) === before)
     expect(await client.texts('.tb .ttl')).toEqual([findTitle(monday)])
   })

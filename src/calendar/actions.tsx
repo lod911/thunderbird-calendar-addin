@@ -444,11 +444,10 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   return (
     <ActionsContext.Provider value={actions}>
       {children}
-      {/* `null`: Die Vorgabe. Hier kommt die eingestellte Farbe herein (K17.4). */}
       <ToastStack
         toasts={toasts}
         seconds={settings.toastSeconds}
-        keptColor={null}
+        keptColor={settings.keptToastColor}
         onDismiss={dismissToast}
       />
       {asked && (
