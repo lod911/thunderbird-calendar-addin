@@ -941,6 +941,34 @@ describe('Einstellungen von Linus-Mail im selben Dialog (K8.8)', () => {
     expect(mailField('font')).not.toBeNull()
   })
 
+  it('zeigt neben «Linus-Editor» die Quick Actions von Linus-Mail', async () => {
+    const answer = {
+      name: 'Linus-Mail',
+      subgroup: 'Linus-Editor',
+      quickActions: true,
+      sections: MAIL,
+    }
+    const office = { id: 'office', name: 'Büro', folders: [{ path: '/Archiv', name: 'Archiv' }] }
+    const draft = { id: 'a', name: 'Ablegen', color: '#1f6feb', accountId: 'office' }
+    await opened(
+      {
+        siblings: { [MAIL_ID]: answer },
+        mailQuickActions: {
+          accounts: [office],
+          actions: [{ ...draft, folderPath: '/Archiv', folderName: 'Archiv' }],
+        },
+      },
+      'Quick Actions',
+    )
+
+    expect(groups()).toEqual(['Linus-Kalender', 'Linus-Mail'])
+    expect(app.$$(`${DIALOG} .setn .subgrp`).map((each) => each.textContent)).toEqual([
+      'Linus-Editor',
+    ])
+    expect(tabs().slice(6)).toEqual(['Arbeitsweise', 'Text', 'Quick Actions', 'Über'])
+    expect(app.text(`${DIALOG} [role="tabpanel"] [data-action="a"] .t`)).toBe('AblegenArchiv')
+  })
+
   it('erreicht die Abschnitte von Linus-Mail mit den Pfeiltasten', async () => {
     await opened({ mailSettings: MAIL }, 'Über')
     app.$$<HTMLElement>(`${DIALOG} [role="tab"]`)[7]?.focus()

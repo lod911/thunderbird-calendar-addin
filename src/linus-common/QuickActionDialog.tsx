@@ -1,0 +1,242 @@
+// Der kleine Dialog zum Anlegen und Bearbeiten einer Quick Action: Name, Farbe, Zielordner. Er
+// steht über dem Dialog «Einstellungen» und sagt, was fehlt.
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { FolderIcon } from './FolderIcon'
+import { FolderTree } from './FolderTree'
+import { fillText, type QuickActionsTexts } from './quick-action-texts'
+import {
+  cleanQuickActionName,
+  folderPlaces,
+  type ListedQuickAction,
+  namesake,
+  type QuickActionAccount,
+  type QuickActionChange,
+  type QuickActionProblem,
+  type QuickActionsState,
+  quickActionNameProblem,
+  suggestedColor,
+} from './quick-actions'
+import { keepTabInside } from './tab-trap'
+
+/** `failed`: Linus-Mail konnte nicht speichern; `noAnswer`: Es antwortet nicht */
+export type SaveOutcome = 'saved' | 'failed' | 'noAnswer' | QuickActionProblem
+
+interface QuickActionDialogProps {
+  /** Kennung der Quick Action, die bearbeitet wird; ohne sie entsteht eine neue */
+  id?: string | undefined
+  /** Das Konto beim Öffnen des Dialogs */
+  accountId: string
+  /** Ändert sich, während der Dialog offen ist, wenn anderswo etwas geändert wird */
+  state: QuickActionsState
+  texts: QuickActionsTexts
+  /** `name` und `accountName`: für die Meldung, falls der Dialog bis zur Antwort zu ist */
+  onSave(change: QuickActionChange, name: string, accountName: string): Promise<SaveOutcome>
+  onClose(): void
+}
+
+const isFolderProblem = (problem: SaveOutcome | null) =>
+  problem === 'folderMissing' || problem === 'folderReadOnly'
+const isNameProblem = (problem: SaveOutcome | null) =>
+  problem === 'nameMissing' || problem === 'nameTooLong' || problem === 'nameTaken'
+
+export function QuickActionDialog(props: QuickActionDialogProps) {
+  const { id, state, texts, onSave, onClose } = props
+  const action = state.actions.find((candidate) => candidate.id === id)
+  // Die Werte beim Öffnen: Gespeichert wird nur, was der User hier ändert
+  const [initial] = useState<ListedQuickAction | undefined>(action)
+  const [name, setName] = useState(initial?.name ?? '')
+  const [color, setColor] = useState(
+    () => initial?.color ?? suggestedColor(props.accountId, state.actions),
+  )
+  /** Hier gewählt; ohne Wahl gilt der Zielordner der Quick Action, auch wenn er neu anders heisst */
+  const [picked, setPicked] = useState<{ accountId: string; folderPath: string } | null>(null)
+  const [isTried, setIsTried] = useState(false)
+  const [outcome, setOutcome] = useState<SaveOutcome | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
+  /** Wie `isSaving`, gilt aber schon für den zweiten Klick vor dem nächsten Zeichnen */
+  const isSent = useRef(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+
+  // Mit dem Ordner kann auch die Quick Action in ein anderes Konto gewandert sein
+  const accountId = action?.accountId ?? props.accountId
+  const account = state.accounts.find((candidate) => candidate.id === accountId)
+  const folders = account?.folders ?? []
+  const places = useMemo(() => folderPlaces(folders), [folders])
+  const selected = picked?.accountId === accountId ? picked.folderPath : action?.folderPath
+  const place = selected === undefined ? undefined : places.get(selected)
+
+  const cleanName = cleanQuickActionName(name)
+  const nameProblem = quickActionNameProblem({ id, name, accountId }, state.actions)
+  // Was hier nichts zu beanstanden gab, kann Linus-Mail mit dem neusten Stand ablehnen
+  const shownNameProblem = nameProblem ?? (isNameProblem(outcome) ? outcome : null)
+  const nameText =
+    shownNameProblem && (shownNameProblem !== 'nameMissing' || isTried)
+      ? fillText(texts.problems[shownNameProblem], cleanName, accountNameOf(account))
+      : ''
+  const twin = nameProblem ? undefined : namesake({ name, accountId }, state.actions)
+  const twinAccount = state.accounts.find((candidate) => candidate.id === twin?.accountId)
+  const folderText = folderTextOf()
+  const saveText = saveTextOf()
+
+  function folderTextOf(): string {
+    if (selected === undefined) return isTried ? texts.folderUnset : ''
+    if (!place) return texts.problems.folderMissing
+    return isFolderProblem(outcome) ? texts.problems[outcome] : ''
+  }
+  function saveTextOf(): string {
+    if ((id !== undefined && !action) || outcome === 'gone') return texts.problems.gone
+    if (!account) return texts.accountGone
+    return outcome === 'failed' || outcome === 'noAnswer' ? texts[outcome] : ''
+  }
+
+  useLayoutEffect(() => {
+    const root = dialog.current
+    root?.showModal()
+    // Fehlt der Zielordner, geht es um ihn; sonst beginnt der User beim Namen
+    const isLost = initial !== undefined && !places.has(initial.folderPath)
+    root?.querySelector<HTMLInputElement>(isLost ? '.qfind' : '.qname')?.focus()
+  }, [])
+
+  const save = async () => {
+    setIsTried(true)
+    if (isSent.current || (id !== undefined && !action) || !account) return
+    if (nameProblem) return dialog.current?.querySelector<HTMLElement>('.qname')?.focus()
+    if (!place || selected === undefined) {
+      return dialog.current?.querySelector<HTMLElement>('.qfind')?.focus()
+    }
+    const target = { accountId, folderPath: selected }
+    const changes = {
+      ...(cleanName !== cleanQuickActionName(initial?.name ?? '') && { name: cleanName }),
+      ...(color !== initial?.color && { color }),
+      ...(selected !== action?.folderPath && { target }),
+    }
+    if (id !== undefined && Object.keys(changes).length === 0) return onClose()
+    isSent.current = true
+    setIsSaving(true)
+    setOutcome(null)
+    const result = await onSave(
+      id === undefined
+        ? { kind: 'add', draft: { name: cleanName, color, ...target } }
+        : { kind: 'edit', id, changes },
+      cleanName,
+      accountNameOf(account),
+    )
+    isSent.current = false
+    setIsSaving(false)
+    if (result !== 'saved') setOutcome(result)
+  }
+
+  return (
+    <dialog
+      class="qad"
+      ref={dialog}
+      aria-labelledby="quick-action-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onKeyDown={(event) => {
+        // Escape und Tab gelten diesem Dialog, nicht den Einstellungen darunter
+        event.stopPropagation()
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+        }
+        keepTabInside(event, dialog.current)
+      }}
+    >
+      <form
+        // Was fehlt, sagt der Dialog selbst
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <h2 id="quick-action-title">
+          {id === undefined ? fillText(texts.dialogAdd, accountNameOf(account)) : texts.dialogEdit}
+        </h2>
+        <div class="qfl">
+          <label for="quick-action-name">{texts.name}</label>
+          <input
+            id="quick-action-name"
+            type="text"
+            class="qname"
+            autocomplete="off"
+            value={name}
+            aria-required="true"
+            aria-invalid={nameText !== ''}
+            aria-describedby={nameText ? 'quick-action-name-problem' : undefined}
+            onInput={(event) => {
+              setName(event.currentTarget.value)
+              if (isNameProblem(outcome)) setOutcome(null)
+            }}
+          />
+          {nameText && (
+            <p id="quick-action-name-problem" class="err" role="alert">
+              {nameText}
+            </p>
+          )}
+          {twin && twinAccount && (
+            <p class="hint">{fillText(texts.namesake, cleanName, twinAccount.name)}</p>
+          )}
+        </div>
+        <div class="qfl">
+          <label for="quick-action-color">{texts.color}</label>
+          <span class="qcol">
+            <input
+              id="quick-action-color"
+              type="color"
+              value={color}
+              onInput={(event) => setColor(event.currentTarget.value)}
+            />
+            <FolderIcon color={color} />
+          </span>
+        </div>
+        <div class="qfl">
+          <span class="lbl">{fillText(texts.folder, accountNameOf(account))}</span>
+          <FolderTree
+            folders={folders}
+            places={places}
+            selected={selected}
+            label={fillText(texts.folder, accountNameOf(account))}
+            problemId={folderText ? 'quick-action-folder-problem' : undefined}
+            texts={texts}
+            onSelect={(folderPath) => {
+              setPicked({ accountId, folderPath })
+              if (isFolderProblem(outcome)) setOutcome(null)
+            }}
+          />
+          {place && <p class="hint">{place.names.join(' / ')}</p>}
+          {folderText && (
+            <p id="quick-action-folder-problem" class="err" role="alert">
+              {folderText}
+            </p>
+          )}
+        </div>
+        {saveText && (
+          <p class="err" role="alert">
+            {saveText}
+          </p>
+        )}
+        <div class="qans">
+          <button type="button" class="btn" data-act="cancel" onClick={onClose}>
+            {texts.cancel}
+          </button>
+          {/* Nicht `disabled`: Der Knopf verlöre den Fokus */}
+          <button
+            type="submit"
+            class="btn pri"
+            data-act="save"
+            aria-disabled={isSaving}
+            aria-live="polite"
+          >
+            {isSaving ? texts.saving : texts.save}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
+const accountNameOf = (account: QuickActionAccount | undefined): string => account?.name ?? '…'

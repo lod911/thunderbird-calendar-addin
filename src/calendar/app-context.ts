@@ -21,6 +21,7 @@ import type { CalendarStore } from '../core/store/calendar-store'
 import type { TakeoverState } from '../core/takeover/state'
 import { MINUTE_MS } from '../core/time/days'
 import type { LinusAbout } from '../linus-common/about'
+import type { QuickActionsAccess } from '../linus-common/quick-actions'
 import { getMessage } from '../platform/i18n'
 
 /** Was «Über» in den Einstellungen und Links in Notizen von aussen brauchen */
@@ -70,6 +71,8 @@ export interface SiblingServices {
   setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
   /** Was das Add-in unter «Über» von sich sagt; `null`: Es beschreibt sich nicht */
   about(addonId: string): Promise<LinusAbout | null>
+  /** Der Weg zu den Quick Actions von Linus-Mail, für den Eintrag in dessen Gruppe */
+  quickActions: QuickActionsAccess
   /** Die Befehle der anderen Linus-Add-ins fürs Befehlsmenü; wer nicht antwortet, fehlt */
   commands(): Promise<SiblingCommands[]>
   /** Lässt das Add-in seinen Befehl ausführen; `false`: Es hat ihn nicht ausgeführt */

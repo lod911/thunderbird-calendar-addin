@@ -440,7 +440,7 @@
     "message": "Diese Einstellungen gehören zum Add-in $1 und gelten sofort."
   },
   "settingsMailHint": {
-    "message": "Diese Einstellungen gehören zum Add-in Linus-Editor und gelten sofort. Das Übertragen auf einen anderen Computer steht im Editor unter «Einstellungen»."
+    "message": "Diese Einstellungen gehören zum Add-in $1 und gelten sofort. Das Übertragen auf einen anderen Computer steht im Editor unter «Einstellungen»."
   },
   "settingsSearch": { "message": "Einstellungen durchsuchen" },
   "settingsSearchShort": { "message": "Suchen …" },

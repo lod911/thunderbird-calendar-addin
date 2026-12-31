@@ -3,14 +3,18 @@
 // Suche. Jedes Add-in beschreibt seine Einstellungen als Abschnitte mit Feldern; gezeichnet werden
 // die eigenen und die der anderen auf dieselbe Art. Gespeichert wird beim Add-in, dem die
 // Einstellung gehört.
-import { type ComponentType, createContext, type RefObject } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentType, RefObject } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { AboutSection, type AboutTexts, GERMAN_ABOUT_TEXTS } from './AboutSection'
 import type { LinusAbout } from './about'
 import { addonOf, siblingsOf } from './addons'
 import { rankQuery, sortedByRank } from './fuzzy'
-import { matchRanges } from './highlight'
+import { Marked, SearchContext } from './Marked'
+import { QuickActionsSection } from './QuickActionsSection'
+import { GERMAN_QUICK_ACTIONS_TEXTS, type QuickActionsTexts } from './quick-action-texts'
+import type { QuickActionsAccess } from './quick-actions'
 import type { SettingField, SettingSection, SiblingSettings } from './settings'
+import { keepTabInside } from './tab-trap'
 
 export interface SettingsTexts {
   title: string
@@ -59,6 +63,13 @@ export interface OwnSettings {
   /** Stehen nach den beschriebenen Abschnitten; die anderen Add-ins sehen sie nicht */
   extras?: ExtraSection[]
   /**
+   * Name einer einklappbaren Untergruppe für die Abschnitte und `extras`; «Quick Actions» und
+   * «Über» stehen daneben. Ohne Angabe stehen alle auf derselben Stufe.
+   */
+  subgroup?: string
+  /** Der Eintrag «Quick Actions»; nur Linus-Mail hat ihn, die anderen zeigen ihn in dessen Gruppe */
+  quickActions?: QuickActionsAccess
+  /**
    * Was das Add-in von sich sagt (`buildAbout`). Steht als «Über» am Ende der Gruppe, mit
    * Change-Log, verwendeten Paketen und Lizenz in drei Tabs; erst beim Öffnen geholt.
    */
@@ -74,6 +85,11 @@ export interface SiblingAccess {
   setSetting(addonId: string, key: string, value: string | boolean): Promise<SiblingSettings | null>
   /** Für «Über» in der Gruppe des anderen Add-ins; ohne Angabe fehlt der Eintrag dort */
   about?(addonId: string): Promise<LinusAbout | null>
+  /**
+   * Der Weg zu den Quick Actions von Linus-Mail (`quickActionsOver`), solange der Dialog offen ist
+   * immer derselbe; ohne Angabe fehlt der Eintrag dort
+   */
+  quickActions?: QuickActionsAccess
 }
 
 export interface SettingsDialogProps {
@@ -84,6 +100,8 @@ export interface SettingsDialogProps {
   texts?: Partial<SettingsTexts>
   /** Die Texte von «Über»; ohne Angabe deutsch */
   aboutTexts?: Partial<AboutTexts>
+  /** Die Texte von «Quick Actions»; ohne Angabe deutsch */
+  quickActionsTexts?: Partial<QuickActionsTexts>
   /** Öffnet einen Link aus «Über» im Browser; ohne Angabe in einem neuen Fenster */
   openLink?(url: string): void
   /** Der Satz unter den Abschnitten eines anderen Add-ins */
@@ -103,7 +121,8 @@ export interface SettingsDialogProps {
 const OWN = 'own'
 /** Hier merkt sich der Dialog, welche Gruppen eingeklappt sind */
 export const CLOSED_GROUPS_KEY = 'linus-settings-closed-groups'
-const FOCUSABLE = 'button:not([disabled]), input, select, textarea, [tabindex="0"]'
+/** Unter diesem Namen steht die Untergruppe einer Gruppe bei den eingeklappten */
+const subgroupKey = (group: string): string => `${group}/sub`
 
 interface Section {
   id: string
@@ -114,11 +133,15 @@ interface Section {
   title: string
   hint?: string
   load?: ExtraSection['load']
+  /** Steht in der Untergruppe */
+  isNested?: boolean
+  quickActions?: QuickActionsAccess
   /** Der Abschnitt «Über» dieser Gruppe */
   about?(): Promise<LinusAbout | null>
 }
 
 const ABOUT = 'about'
+const QUICK_ACTIONS = 'quick-actions'
 
 interface Row {
   id: string
@@ -158,24 +181,6 @@ function storeClosed(closed: string[]): void {
   } catch {
     // Ohne Speicher gilt die Wahl, bis der Dialog schliesst
   }
-}
-
-/** Die laufende Suche; leer ausserhalb der Trefferliste */
-const SearchContext = createContext('')
-
-/** Der Text; während der Suche mit den Fundstellen in `<mark>` */
-function Marked({ text }: { text: string }) {
-  const ranges = matchRanges(text, useContext(SearchContext))
-  if (ranges.length === 0) return <>{text}</>
-  const parts = []
-  let at = 0
-  for (const [from, to] of ranges) {
-    if (from > at) parts.push(text.slice(at, from))
-    parts.push(<mark key={from}>{text.slice(from, to)}</mark>)
-    at = to
-  }
-  if (at < text.length) parts.push(text.slice(at))
-  return <>{parts}</>
 }
 
 interface FieldRowProps {
@@ -305,6 +310,7 @@ export function SettingsDialog({
   onClose,
   texts: givenTexts,
   aboutTexts: givenAboutTexts,
+  quickActionsTexts: givenQuickActionsTexts,
   openLink = openInWindow,
   siblingHint,
   initialSection,
@@ -313,6 +319,7 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const texts = { ...GERMAN_TEXTS, ...givenTexts }
   const aboutTexts = { ...GERMAN_ABOUT_TEXTS, ...givenAboutTexts }
+  const quickActionsTexts = { ...GERMAN_QUICK_ACTIONS_TEXTS, ...givenQuickActionsTexts }
   // Je Gruppe einmal gefragt, solange der Dialog offen ist: Der Wechsel zwischen den Abschnitten
   // fragt nicht nochmals, und «Über» lädt nicht neu, wenn der Dialog sich neu zeichnet
   const abouts = useRef(new Map<string, () => Promise<LinusAbout | null>>())
@@ -376,18 +383,30 @@ export function SettingsDialog({
     )
   }
 
+  const isNested = own.subgroup !== undefined
   const sections: Section[] = [
     ...own.sections.map(({ id, title }) => ({
       id,
       group: OWN,
       title,
+      isNested,
       ...(own.hints?.[id] && { hint: own.hints[id] }),
     })),
-    ...(own.extras ?? []).map(({ id, title, load }) => ({ id, group: OWN, title, load })),
+    ...(own.extras ?? []).map(({ id, title, load }) => ({ id, group: OWN, title, load, isNested })),
+    ...(own.quickActions
+      ? [
+          {
+            id: QUICK_ACTIONS,
+            group: OWN,
+            title: quickActionsTexts.section,
+            quickActions: own.quickActions,
+          },
+        ]
+      : []),
     ...(own.about
       ? [{ id: ABOUT, group: OWN, title: aboutTexts.section, about: aboutOf(OWN, own.about) }]
       : []),
-    ...groups.flatMap(({ addonId, name, sections: theirs }) => {
+    ...groups.flatMap(({ addonId, name, sections: theirs, subgroup, quickActions }) => {
       const ask = siblings.about?.bind(siblings)
       return [
         ...theirs.map((section) => ({
@@ -395,8 +414,20 @@ export function SettingsDialog({
           group: addonId,
           groupName: name,
           title: section.title,
+          isNested: subgroup !== undefined,
           ...(siblingHint && { hint: siblingHint(addonId, name) }),
         })),
+        ...(quickActions && siblings.quickActions
+          ? [
+              {
+                id: siblingSectionId(addonId, QUICK_ACTIONS),
+                group: addonId,
+                groupName: name,
+                title: quickActionsTexts.section,
+                quickActions: siblings.quickActions,
+              },
+            ]
+          : []),
         ...(ask
           ? [
               {
@@ -426,29 +457,34 @@ export function SettingsDialog({
       ),
     ),
   ]
-  const shownGroups = [
-    { id: OWN, name: own.name },
-    ...groups.map(({ addonId, name }) => ({ id: addonId, name })),
+  const shownGroups: { id: string; name: string; subgroup?: string | undefined }[] = [
+    { id: OWN, name: own.name, subgroup: own.subgroup },
+    ...groups.map(({ addonId, name, subgroup }) => ({ id: addonId, name, subgroup })),
   ]
   // Verschwindet der gewählte Abschnitt (ein Feld kann andere verschwinden lassen), gilt der erste
   const section = sections.find((candidate) => candidate.id === selectedId) ?? sections[0]
   const isSearching = query.trim() !== ''
   const isOpen = (group: string) => !closed.includes(group)
-  const reachable = sections.filter((candidate) => isOpen(candidate.group))
+  /** Was offen sein muss, damit der Abschnitt links zu sehen ist */
+  const holdersOf = (candidate: Section) =>
+    candidate.isNested ? [candidate.group, subgroupKey(candidate.group)] : [candidate.group]
+  const reachable = sections.filter((candidate) => holdersOf(candidate).every(isOpen))
 
-  const toggle = (group: string) => {
-    const next = isOpen(group) ? [...closed, group] : closed.filter((entry) => entry !== group)
+  const close = (next: string[]) => {
     setClosed(next)
     storeClosed(next)
   }
+  const toggle = (group: string) =>
+    close(isOpen(group) ? [...closed, group] : closed.filter((entry) => entry !== group))
   const open = (id: string | undefined) => {
     setQuery('')
     if (id !== undefined) setSelectedId(id)
   }
   /** Aus den Treffern heraus: Liegt der Abschnitt in einer eingeklappten Gruppe, klappt sie auf */
   const reveal = (id: string) => {
-    const group = sections.find((candidate) => candidate.id === id)?.group
-    if (group !== undefined && !isOpen(group)) toggle(group)
+    const found = sections.find((candidate) => candidate.id === id)
+    const holders = found ? holdersOf(found) : []
+    if (!holders.every(isOpen)) close(closed.filter((entry) => !holders.includes(entry)))
     open(id)
   }
 
@@ -473,18 +509,7 @@ export function SettingsDialog({
       onClose()
       return
     }
-    if (event.key !== 'Tab') return
-    // Tab bleibt im Dialog
-    const items = [...(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    const [start, end] = [items[0], items.at(-1)]
-    const active = document.activeElement
-    if (event.shiftKey && (active === start || active === root.current)) {
-      event.preventDefault()
-      end?.focus()
-    } else if (!event.shiftKey && active === end) {
-      event.preventDefault()
-      start?.focus()
-    }
+    keepTabInside(event, root.current)
   }
 
   const rowView = (row: Row) => (
@@ -555,6 +580,26 @@ export function SettingsDialog({
                 const theirs = sections.filter((candidate) => candidate.group === group.id)
                 if (theirs.length === 0) return null
                 const isShown = isOpen(group.id)
+                const tab = ({ id, title, isNested }: Section) => {
+                  const isSelected = id === section?.id
+                  return (
+                    <button
+                      key={id}
+                      id={`settings-tab-${id}`}
+                      type="button"
+                      role="tab"
+                      class={isNested ? 'in' : undefined}
+                      aria-selected={isSelected && !isSearching}
+                      aria-controls="settings-panel"
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() => open(id)}
+                    >
+                      {title}
+                    </button>
+                  )
+                }
+                const nested = theirs.filter((candidate) => candidate.isNested)
+                const subKey = subgroupKey(group.id)
                 return [
                   <button
                     key={group.id}
@@ -566,23 +611,19 @@ export function SettingsDialog({
                   >
                     {group.name}
                   </button>,
-                  ...(isShown ? theirs : []).map(({ id, title }) => {
-                    const isSelected = id === section?.id
-                    return (
-                      <button
-                        key={id}
-                        id={`settings-tab-${id}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={isSelected && !isSearching}
-                        aria-controls="settings-panel"
-                        tabIndex={isSelected ? 0 : -1}
-                        onClick={() => open(id)}
-                      >
-                        {title}
-                      </button>
-                    )
-                  }),
+                  isShown && nested.length > 0 && (
+                    <button
+                      key={subKey}
+                      type="button"
+                      class="subgrp"
+                      aria-expanded={isOpen(subKey)}
+                      onClick={() => toggle(subKey)}
+                    >
+                      {group.subgroup}
+                    </button>
+                  ),
+                  ...(isShown && isOpen(subKey) ? nested : []).map(tab),
+                  ...(isShown ? theirs.filter((candidate) => !candidate.isNested) : []).map(tab),
                 ]
               })}
             </div>
@@ -609,6 +650,12 @@ export function SettingsDialog({
                 load={section.about}
                 texts={aboutTexts}
                 openLink={openLink}
+              />
+            ) : section?.quickActions ? (
+              <QuickActionsSection
+                key={section.id}
+                access={section.quickActions}
+                texts={quickActionsTexts}
               />
             ) : section?.load ? (
               <LazyTab key={section.id} load={section.load} texts={texts} />
@@ -645,7 +692,9 @@ function Found({ rows, sections, query, texts, rowView, onOpen }: FoundProps) {
   // Die Abschnitte in der Reihenfolge ihres besten Treffers
   const hit = [...new Set(found.map((row) => row.section))]
   const whole = sections.filter(
-    (section) => (section.load || section.about) && rankQuery([section.title], query) > 0,
+    (section) =>
+      (section.load || section.about || section.quickActions) &&
+      rankQuery([section.title], query) > 0,
   )
   if (found.length === 0 && whole.length === 0) return <p class="hint">{texts.searchNone}</p>
   return (

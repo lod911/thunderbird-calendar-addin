@@ -84,7 +84,7 @@ export function SettingsDialog({ onClose, asPage = false }: SettingsDialogProps)
       }}
       // Linus-Mail kann seine Einstellungen auf einen anderen Computer übertragen; der Satz sagt, wo
       siblingHint={(addonId, name) =>
-        addonId === LINUS_MAIL_ID ? t('settingsMailHint') : t('settingsSiblingHint', name)
+        t(addonId === LINUS_MAIL_ID ? 'settingsMailHint' : 'settingsSiblingHint', name)
       }
       // Im eigenen Tab gibt es nichts, wovor sich der Dialog verschieben liesse
       {...(asPage ? { asPage } : { useFrame: useDraggable })}

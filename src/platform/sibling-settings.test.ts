@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { changeSiblingSetting, loadSiblingAbout, loadSiblingSettings } from './sibling-settings'
+import {
+  changeSiblingSetting,
+  loadSiblingAbout,
+  loadSiblingSettings,
+  siblingQuickActions,
+} from './sibling-settings'
 
 const VIEWER = 'mail-viewer-addin@lod911'
 const check = { key: 'fitWidth', kind: 'check', label: 'An die Breite anpassen', value: false }
@@ -67,6 +72,23 @@ describe('Einstellungs-Gespräch: Linus-Kalender fragt ein Geschwister-Add-in', 
 
     sendMessage.mockResolvedValue(undefined)
     expect(await loadSiblingAbout(VIEWER)).toBeNull()
+  })
+
+  it('fragt nach den Quick Actions immer Linus-Mail; ohne Antwort kommt `null`', async () => {
+    const state = { accounts: [], actions: [] }
+    sendMessage.mockResolvedValueOnce(state)
+    expect(await siblingQuickActions.load()).toEqual(state)
+    sendMessage.mockResolvedValueOnce({ state, problem: 'gone' })
+    const change = { kind: 'remove', id: 'a-1' } as const
+    expect(await siblingQuickActions.change(change)).toEqual({ state, problem: 'gone' })
+    expect(sendMessage.mock.calls).toEqual([
+      ['mail-addin@lod911', { type: 'quickActions' }],
+      ['mail-addin@lod911', { type: 'changeQuickActions', change }],
+    ])
+
+    sendMessage.mockRejectedValue(new Error('Could not establish connection.'))
+    expect(await siblingQuickActions.load()).toBeNull()
+    expect(await siblingQuickActions.change(change)).toBeNull()
   })
 
   it('fragt keine fremde Kennung', async () => {

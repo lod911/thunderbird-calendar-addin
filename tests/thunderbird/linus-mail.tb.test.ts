@@ -317,12 +317,13 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
       async () => (await client.texts(`${DIALOG} .setn .grp`)).length === 2,
     )
 
-    expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender', 'Linus-Editor'])
+    expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual(['Linus-Kalender', 'Linus-Mail'])
     expect((await client.texts(`${DIALOG} .setn [role="tab"]`)).slice(6)).toEqual([
       'Arbeitsweise',
       'Text',
       'Antworten und Senden',
       'Bilder und Sicherung',
+      'Quick Actions',
       'Über',
     ])
     await openSection('Antworten und Senden')
@@ -342,7 +343,7 @@ describe.skipIf(!hasLinusMail)('Linus-Kalender neben Linus-Mail', () => {
     expect(await client.values(field)).toEqual(['off'])
     await client.fill(field, 'errors')
     await client.fill(`${DIALOG} input[type="search"]`, 'schriftart')
-    expect(await client.texts(`${DIALOG} [role="tabpanel"] h3`)).toEqual(['Linus-Editor · Text'])
+    expect(await client.texts(`${DIALOG} [role="tabpanel"] h3`)).toEqual(['Linus-Mail · Text'])
     await client.setDark(true)
     await client.screenshot('einstellungen-linus-mail-suche-dunkel.png')
     await client.setDark(false)

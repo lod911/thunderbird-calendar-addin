@@ -57,7 +57,7 @@ describe.skipIf(!hasAll)('«Über» mit den echten Linus-Add-ins', () => {
   it('jedes Add-in hat eine Gruppe, auch Linus-Mail-Viewer ohne Einstellungen', async () => {
     expect(await client.texts(`${DIALOG} .setn .grp`)).toEqual([
       'Linus-Kalender',
-      'Linus-Editor',
+      'Linus-Mail',
       'Linus-Mail-Viewer',
       'Linus-Suche',
     ])
@@ -84,7 +84,7 @@ describe.skipIf(!hasAll)('«Über» mit den echten Linus-Add-ins', () => {
     expect(text).toContain('GNU GENERAL PUBLIC LICENSE')
   })
 
-  it('zeigt bei Linus-Editor und Linus-Suche deren Version', async () => {
+  it('zeigt bei Linus-Mail und Linus-Suche deren Version', async () => {
     const [mailDist = '', , searchDist = ''] = DISTS
     expect(await about('editor', 'about', 'Based on Linus-Mail,')).toContain(
       `Version ${versionOf(mailDist)}`,

@@ -20,7 +20,10 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 | `SettingsDialog.tsx`, `settings-dialog.css` | Der Dialog «Einstellungen»: Seitenleiste links mit Suchfeld, je Add-in eine einklappbare Gruppe, rechts der Abschnitt. |
 | `about.ts` | Das Über-Gespräch: was ein Add-in von sich sagt (Change-Log, Pakete, Vermerk, Lizenz), `buildAbout` zum Zusammentragen und die Prüfung dessen, was ein anderes Add-in sagt. |
 | `AboutSection.tsx` | Der Eintrag «Über» im Dialog, mit den Laschen «Über», «Change-Log» und «3rd-Party Libraries». |
-| `fuzzy.ts`, `highlight.ts` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
+| `quick-actions.ts` | Was der Eintrag «Quick Actions» von Linus-Mail braucht (`QuickActionsAccess`), die Regeln für den Namen und der Ordnerbaum. |
+| `quick-actions-conversation.ts` | Das Quick-Actions-Gespräch: die fragende Seite (`quickActionsOver`), die antwortende (`answerQuickActions`) und die Prüfung auf beiden Seiten. |
+| `QuickActionsSection.tsx`, `QuickActionDialog.tsx`, `FolderTree.tsx`, `quick-action-texts.ts` | Der Eintrag «Quick Actions»: je Konto eine Liste, der kleine Dialog mit Name, Farbe und Zielordner, die Texte. |
+| `fuzzy.ts`, `highlight.ts`, `Marked.tsx` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
 
 ## Die Gespräche
 
@@ -29,11 +32,17 @@ aus `addons.ts`.
 
 | Frage | Antwort |
 |---|---|
-| `{ type: 'settings' }` | `{ name, sections: [{ id, title, fields }] }` |
+| `{ type: 'settings' }` | `{ name, sections: [{ id, title, fields }], subgroup?, quickActions? }` |
 | `{ type: 'setSetting', key, value }` | dieselbe Form mit `changed`; der Stand nach der Änderung |
 | `{ type: 'commands' }` | `{ name, commands: [{ id, title, hint?, keys?, keywords? }] }` |
 | `{ type: 'runCommand', id }` | `{ ok }` |
 | `{ type: 'about' }` | `{ name, version, copyright, repository, licenseNote, notice, license, changelog, newer?, libraries }` |
+| `{ type: 'quickActions' }`, nur an Linus-Mail | `{ accounts, actions }` |
+| `{ type: 'changeQuickActions', change }`, nur an Linus-Mail | `{ state, problem?, id? }`; `{ refused: true }`, wenn die Änderung nicht zu lesen war |
+
+`subgroup` nennt die einklappbare Untergruppe, in der alle Abschnitte des Add-ins stehen. Mit
+`quickActions: true` sagt Linus-Mail, dass es die beiden letzten Fragen beantwortet; fehlt die
+Angabe (ältere Version), fehlt der Eintrag «Quick Actions».
 
 Ein Add-in ohne Einstellungen antwortet auf `settings` mit `sections: []`. Es bekommt trotzdem
 eine Gruppe im Dialog, mit dem Eintrag «Über».
@@ -89,6 +98,27 @@ nicht ins Netz); dann steht im Dialog nichts dazu.
 Ein Add-in, das die Frage `about` noch nicht kennt (ältere Version), bekommt unter «Über» einen
 Hinweis statt der Angaben.
 
+## «Quick Actions»
+
+Knöpfe in Thunderbirds oberster Leiste, die Mails in einen festen Ordner legen. Sie gehören
+Linus-Mail; der Dialog zeigt sie in dessen Gruppe. Den Zugang gibt Linus-Mail als
+`own.quickActions` mit, die anderen Add-ins als `siblings.quickActions`: `quickActionsOver(frage)`
+macht ihn aus einer Funktion, die Linus-Mail eine Nachricht schickt. Der Zugang:
+
+- `load()` liefert Konten samt Ordnerbaum und alle Quick Actions, auch solche ohne Konto oder
+  Zielordner.
+- `change(änderung)` legt an, ändert, löscht oder holt zurück (`kind`: `add`, `edit`, `remove`,
+  `restore`) und liefert den Stand danach; `problem` sagt, warum nichts geändert wurde.
+- `onChanged(zuhörer)`, wahlweise: meldet, was anderswo geändert wurde. Ohne diese Meldung lädt der
+  Abschnitt neu, wenn der User in ihn, ins Fenster oder in den Tab zurückkehrt.
+
+`null` heisst: Linus-Mail antwortet nicht, oder nicht innert 15 Sekunden; der Dialog sagt es, und die
+Eingaben bleiben. Alles, was hin und her geht, ist reiner Text und taugt als Nachricht. Geprüft wird im Dialog für den User und nochmals beim Speichern, denn dazwischen kann ein
+anderes Fenster etwas geändert haben. Der User sieht immer Ordnernamen, nie Pfade.
+
+Mit `own.subgroup` stehen die Abschnitte und `extras` in einer eigenen, einklappbaren Untergruppe
+neben «Quick Actions» und «Über».
+
 ## Einen Befehl anmelden
 
 Jedes Add-in führt die Befehle, die ohne das fragende Fenster gehen, an einer Stelle (Tabelle
@@ -115,8 +145,8 @@ import { SettingsDialog } from '…/linus-common/SettingsDialog'
 import '…/linus-common/settings-dialog.css'
 
 <SettingsDialog
-  own={{ id, name, sections, change, hints, extras, about }}
-  siblings={{ settings, setSetting, about }}
+  own={{ id, name, sections, change, hints, extras, subgroup, quickActions, about }}
+  siblings={{ settings, setSetting, about, quickActions }}
   openLink={openInBrowser}
   onClose={close}
 />

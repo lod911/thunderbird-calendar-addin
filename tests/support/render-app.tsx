@@ -43,6 +43,7 @@ import type { TakeoverState } from '../../src/core/takeover/state'
 import { startView, type TaskView } from '../../src/core/tasks/task-view'
 import { parseSiblingAbout } from '../../src/linus-common/about'
 import { withRecentCommand } from '../../src/linus-common/commands'
+import type { QuickActionsState } from '../../src/linus-common/quick-actions'
 import { installFakeMessenger } from './fake-messenger'
 import { type FakeSource, fakeSource } from './fake-source'
 import { calendar } from './items'
@@ -139,6 +140,8 @@ export interface AppOptions {
   siblings?: Record<string, unknown>
   /** Was die anderen Linus-Add-ins auf die Frage «about» antworten, je Kennung, ungeprüft */
   siblingAbouts?: Record<string, unknown>
+  /** Konten und Quick Actions von Linus-Mail; ohne Angabe antwortet es darauf nicht */
+  mailQuickActions?: QuickActionsState | null
   /** Was die anderen Linus-Add-ins auf die Frage nach ihren Befehlen antworten, je Kennung, ungeprüft */
   siblingCommands?: Record<string, unknown>
   /** Was das Befehlsmenü aus früheren Sitzungen als zuletzt verwendet kennt */
@@ -246,6 +249,7 @@ export async function renderApp({
   mailSettings,
   siblings: siblingsSaid = {},
   siblingAbouts = {},
+  mailQuickActions = null,
   siblingCommands = {},
   recentCommands: recentBefore = [],
   siblingRunFails = false,
@@ -392,6 +396,10 @@ export async function renderApp({
       return parseSiblingSettings(addonId, answer)
     },
     about: async (addonId) => parseSiblingAbout(addonId, siblingAbouts[addonId]),
+    quickActions: {
+      load: async () => mailQuickActions,
+      change: async () => mailQuickActions && { state: mailQuickActions },
+    },
     commands: async () =>
       SIBLINGS.map(({ id }) => parseSiblingCommands(id, siblingCommands[id])).filter(
         (answer) => answer !== null,

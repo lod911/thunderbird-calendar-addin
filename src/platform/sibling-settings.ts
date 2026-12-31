@@ -8,7 +8,12 @@ import {
   type SiblingSettings,
 } from '../core/settings/conversation'
 import { type AboutRequest, type LinusAbout, parseSiblingAbout } from '../linus-common/about'
-import { askAddon } from './mail-action'
+import type { QuickActionsAccess } from '../linus-common/quick-actions'
+import { quickActionsOver } from '../linus-common/quick-actions-conversation'
+import { askAddon, askLinusMail } from './mail-action'
+
+/** Die Quick Actions gehören Linus-Mail; es speichert sie und prüft jede Änderung */
+export const siblingQuickActions: QuickActionsAccess = quickActionsOver(askLinusMail)
 
 /** `null`: Das Add-in fehlt, oder seine Version beschreibt sich noch nicht für «Über» */
 export async function loadSiblingAbout(addonId: string): Promise<LinusAbout | null> {

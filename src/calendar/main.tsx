@@ -53,6 +53,7 @@ import {
   changeSiblingSetting,
   loadSiblingAbout,
   loadSiblingSettings,
+  siblingQuickActions,
 } from '../platform/sibling-settings'
 import {
   loadRecentCommands,
@@ -144,6 +145,7 @@ if (root) {
     settings: loadSiblingSettings,
     setSetting: changeSiblingSetting,
     about: loadSiblingAbout,
+    quickActions: siblingQuickActions,
     commands: loadSiblingCommands,
     runCommand: runSiblingCommand,
     recentCommands: loadRecentCommands,

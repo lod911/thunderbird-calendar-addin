@@ -3,10 +3,10 @@
 // «Einstellungen». Gespeichert wird immer beim Add-in, dem die Einstellung gehört.
 //
 //   Frage:   { type: 'settings' }  oder  { type: 'setSetting', key, value }
-//   Antwort: { name, sections, changed? }; bei `setSetting` der Stand danach
+//   Antwort: { name, sections, changed?, subgroup?, quickActions? }; bei `setSetting` der Stand danach
 //
 // Was von einem anderen Add-in kommt, wird geprüft: Unbekanntes fällt weg.
-import { addonOf } from './addons'
+import { addonOf, LINUS_MAIL_ID } from './addons'
 
 export interface SettingOption {
   value: string
@@ -53,6 +53,10 @@ export interface SettingsAnswer {
   sections: SettingSection[]
   /** Nur bei `setSetting`: Der Wert wurde angenommen */
   changed?: boolean
+  /** Name der einklappbaren Untergruppe, in der alle Abschnitte stehen */
+  subgroup?: string
+  /** Nur Linus-Mail: Es beantwortet auch `quickActions` und `changeQuickActions` */
+  quickActions?: boolean
 }
 
 /** Was ein Linus-Add-in über seine Einstellungen sagt, geprüft */
@@ -60,6 +64,9 @@ export interface SiblingSettings {
   addonId: string
   name: string
   sections: SettingSection[]
+  subgroup?: string
+  /** Der Eintrag «Quick Actions» gehört in diese Gruppe */
+  quickActions?: true
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -139,6 +146,13 @@ export function parseSiblingSettings(addonId: string, answer: unknown): SiblingS
   const sibling = addonOf(addonId)
   if (!sibling || !isRecord(answer) || !Array.isArray(answer.sections)) return null
   const sections = parseSections(answer.sections)
-  const named = typeof answer.name === 'string' ? answer.name.trim() : ''
-  return { addonId, name: named || sibling.name, sections }
+  const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const subgroup = textOf(answer.subgroup)
+  return {
+    addonId,
+    name: textOf(answer.name) || sibling.name,
+    sections,
+    ...(subgroup && { subgroup }),
+    ...(addonId === LINUS_MAIL_ID && answer.quickActions === true && { quickActions: true }),
+  }
 }
