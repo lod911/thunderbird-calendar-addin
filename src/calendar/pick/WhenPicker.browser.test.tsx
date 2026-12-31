@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
 import { item } from '../../../tests/support/items'
 import {
   centerOf,
@@ -352,6 +353,122 @@ describe('Overlay «Wann?» bedienen', () => {
     expect(app.text('.pick .pkh .ttl')).toBe('Januar 2027')
   })
 
+  const wheel = (init: WheelEventInit) => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+    element('.pick .pkb').dispatchEvent(event)
+    return event
+  }
+  const columns = () =>
+    app.$$('.pick .tgc').map((column: Element) => column.getAttribute('data-date'))
+
+  it('setzt Uhrzeit und Zeitraum am richtigen Tag, wenn die Woche nicht am Montag beginnt', async () => {
+    await open()
+    await app.click('.pick .pkh [data-view="week"]')
+    for (let day = 0; day < 3; day++) wheel({ deltaY: 100, shiftKey: true })
+    await app.settled()
+    expect(columns()[0]).toBe('2027-01-14')
+    expect(columns().at(-1)).toBe('2027-01-20')
+
+    await clickAt(inPicker('2027-01-19', 14 * 60))
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(19, 14), endMs: at(19, 15) }, {}]])
+  })
+
+  it('zieht einen Zeitraum am richtigen Tag; das Mausrad verschiebt die Woche dabei nicht', async () => {
+    await open()
+    await app.click('.pick .pkh [data-view="week"]')
+    wheel({ deltaY: 100, shiftKey: true })
+    await app.settled()
+
+    const from = inPicker('2027-01-12', 13 * 60)
+    const to = inPicker('2027-01-12', 15 * 60)
+    const column = element('.pick .tgc[data-date="2027-01-12"]')
+    const { left, top } = column.getBoundingClientRect()
+    press(column, { x: from.x - left, y: from.y - top })
+    moveTo(to)
+    wheel({ deltaY: 100, shiftKey: true })
+    await app.settled()
+    expect(columns()[0]).toBe('2027-01-12')
+    release(to)
+    await app.settled()
+
+    expect(modifies()).toEqual([[{ isAllDay: false, startMs: at(12, 13), endMs: at(12, 15) }, {}]])
+  })
+
+  it('sammelt am Touchpad viele kleine Bewegungen zu einem Tag', async () => {
+    await open()
+    await app.click('.pick .pkh [data-view="week"]')
+
+    for (let part = 0; part < 4; part++) wheel({ deltaY: 10, shiftKey: true })
+    await app.settled()
+    expect(columns()[0]).toBe('2027-01-11')
+
+    wheel({ deltaY: 10, shiftKey: true })
+    await app.settled()
+    expect(columns()[0]).toBe('2027-01-12')
+  })
+
+  it('stellt mit «Weiter», «Zurück» und «Heute» wieder den Montag nach vorn', async () => {
+    await open()
+    await app.click('.pick .pkh [data-view="week"]')
+    const wander = async () => {
+      wheel({ deltaY: 100, shiftKey: true })
+      await app.settled()
+    }
+
+    await wander()
+    await app.click('.pick .pkh [aria-label="Weiter"]')
+    expect(columns()[0]).toBe('2027-01-18')
+
+    await wander()
+    await app.click('.pick .pkh [aria-label="Zurück"]')
+    expect(columns()[0]).toBe('2027-01-18')
+
+    await wander()
+    await app.click('.pick .pkh .nav-today')
+    expect(columns()[0]).toBe('2027-01-11')
+  })
+
+  describe('Name des Eintrags', () => {
+    const LONG = 'Unterlagen für die Jahresplanung zusammenstellen und verteilen '.repeat(6).trim()
+    const before = { width: window.innerWidth, height: window.innerHeight }
+    afterEach(() => page.viewport(before.width, before.height))
+
+    const openNamed = async (title: string) => {
+      app = await renderApp({ items: [{ ...meeting(), title }] })
+      await dropOn('.blk[data-item="sitzung"]', '.mini .leg')
+    }
+    const box = (selector: string) => element(selector).getBoundingClientRect()
+
+    it('steht in einer eigenen Zeile über «Wann?»; die Ansichtswahl bleibt neben «Wann?»', async () => {
+      await page.viewport(1280, 800)
+      await openNamed(LONG)
+
+      const [title, views] = [box('.pick .pkh b'), box('.pick .pkh .seg')]
+      expect(box('.pick .pkh .what').bottom).toBeLessThanOrEqual(title.top)
+      expect(views.top).toBeLessThan(title.bottom)
+      expect(views.bottom).toBeGreaterThan(title.top)
+    })
+
+    it('wird gekürzt, wenn er zu lang ist, und beim Zeigen ganz genannt', async () => {
+      await page.viewport(600, 700)
+      await openNamed(LONG)
+
+      const name = element('.pick .pkh .what')
+      expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+      expect(getComputedStyle(name).textOverflow).toBe('ellipsis')
+      expect(name.title).toBe(`Termin «${LONG}» · 1 h`)
+      expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(box('.pick').right)
+      expect(name.getBoundingClientRect().height).toBeLessThan(30)
+    })
+
+    it('fehlt der Titel, stehen dort Art und Dauer', async () => {
+      await openNamed('')
+
+      expect(app.text('.pick .pkh .what')).toBe('Termin · 1 h')
+      expect(box('.pick .pkh .what').bottom).toBeLessThanOrEqual(box('.pick .pkh b').top)
+    })
+  })
+
   it('blättert mit Shift und Mausrad im Overlay; der Kalender dahinter bleibt stehen (K9.8)', async () => {
     app = await renderApp({ items: [meeting()] })
     release(press(element('.blk[data-item="sitzung"]')))
@@ -359,11 +476,6 @@ describe('Overlay «Wann?» bedienen', () => {
     element('.panel [data-f="start"]').click()
     await app.settled()
     const behind = app.text('.tb .ttl .long')
-    const wheel = (init: WheelEventInit) => {
-      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
-      element('.pick .pkb').dispatchEvent(event)
-      return event
-    }
     expect(pressed()).toBe('Woche')
     expect(app.text('.pick .pkh .ttl')).toBe('11. – 17. Januar 2027 · KW 2')
 
@@ -371,7 +483,7 @@ describe('Overlay «Wann?» bedienen', () => {
     const turned = wheel({ deltaX: 100, shiftKey: true })
     await app.settled()
     expect(turned.defaultPrevented).toBe(true)
-    expect(app.text('.pick .pkh .ttl')).toBe('18. – 24. Januar 2027 · KW 3')
+    expect(app.text('.pick .pkh .ttl')).toBe('12. – 18. Januar 2027 · KW 2/3')
     expect(app.text('.tb .ttl .long')).toBe(behind)
 
     wheel({ deltaY: -100, shiftKey: true })

@@ -102,6 +102,9 @@ describe('Dialoge verschieben (K9.7)', () => {
     // Im Raster wird nicht gezogen
     await drag('.pick .pkb', 50, 50)
     expect(place('.pick')).toEqual({ left: before.left - 60, top: before.top + 40 })
+    // Am Namen des Eintrags schon
+    await drag('.pick .what', 60, -40)
+    expect(place('.pick')).toEqual(before)
   })
 
   it('verschiebt den Dialog «Wiederholung» an seinem Titel', async () => {

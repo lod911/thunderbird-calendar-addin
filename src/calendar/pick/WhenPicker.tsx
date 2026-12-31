@@ -15,12 +15,13 @@ import {
   type PickView,
   pickMinute,
   pickNavigate,
+  pickPosition,
   pickRange,
+  pickScroll,
   pickSubject,
   pickTitle,
 } from '../../core/pick/pick'
-import { atMinutes, MINUTE_MS, minutesOfDay, parseIsoDate, startOfDay } from '../../core/time/days'
-import { startOfWeek } from '../../core/time/week'
+import { atMinutes, MINUTE_MS, minutesOfDay, parseIsoDate } from '../../core/time/days'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { t, useApp, useNow } from '../app-context'
 import { previewFrame, zoneAt } from '../drag/zones'
@@ -75,7 +76,8 @@ export function WhenPicker({
   const { store, settings, now } = useApp()
   const nowMs = useNow(now)
   const [view, setView] = useState(initialView)
-  const [dayMs, setDayMs] = useState(() => startOfDay(initialDayMs))
+  const [position, setPosition] = useState(() => pickPosition(initialDayMs))
+  const { dayMs } = position
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const marks = useRef<Element[]>([])
@@ -85,7 +87,7 @@ export function WhenPicker({
   const drag = useRef<Drag | null>(null)
   const wasDragged = useRef(false)
 
-  const { startMs, endMs } = pickRange(view, dayMs)
+  const { startMs, endMs } = pickRange(view, position)
   useEffect(() => {
     store.preload(startMs, endMs).catch((error: unknown) => {
       console.error('[Linus-Kalender] Lesen für «Wann?» fehlgeschlagen', error)
@@ -110,7 +112,7 @@ export function WhenPicker({
   }
   const showDay = (day: number) => {
     clearMarks()
-    setDayMs(day)
+    setPosition(pickPosition(day))
     setView('day')
   }
 
@@ -229,23 +231,28 @@ export function WhenPicker({
     }
   }
   /**
-   * Shift und Mausrad blättern im Overlay: um einen Tag, eine Woche oder einen Monat, je nach
-   * Ansicht. Der Kalender dahinter bewegt sich nie, auch wenn das Overlay im seitlichen Feld steht.
+   * Shift und Mausrad blättern im Overlay: in Tag und Woche um einen Tag, sonst um einen Monat.
+   * Der Kalender dahinter bewegt sich nie, auch wenn das Overlay im seitlichen Feld steht.
    */
   const onWheel = (event: WheelEvent) => {
     event.stopPropagation()
     if (!event.shiftKey || event.ctrlKey || (event.deltaY || event.deltaX) === 0) return
     event.preventDefault()
+    // Die Spalte, in der gerade ein Zeitraum gezogen wird, darf nicht verschwinden
+    if (drag.current) return
     const step = wheelStep(event, wheelRest)
     if (step === 0) return
     clearMarks()
-    setDayMs(pickNavigate(view, dayMs, step))
+    setPosition((current) => pickScroll(view, current, step))
   }
+  const navigate = (direction: number) =>
+    setPosition((current) => pickNavigate(view, current, direction))
   const onMonthDay = (day: number) =>
     mode === 'move' ? showDay(day) : onPick({ kind: 'day', dayMs: day })
 
   const free = { fromMinute: settings.findTimeFrom, toMinute: settings.findTimeTo }
   const standard = item.type === 'task' ? settings.newTaskStart : settings.newEventStart
+  const subject = pickSubject(item, mode === 'end' ? 'end' : 'start', t)
   const withShortcuts = mode === 'move' && view === 'day'
 
   return (
@@ -267,13 +274,15 @@ export function WhenPicker({
         onKeyDown={onKeyDown}
       >
         <div class="pkh">
+          <span class="muted what" title={subject}>
+            {subject}
+          </span>
           <b>{t(mode === 'end' ? 'pickTitleEnd' : 'pickTitle')}</b>
-          <span class="muted what">{pickSubject(item, mode === 'end' ? 'end' : 'start', t)}</span>
           <span class="sp" />
           <button
             type="button"
             class="btn sm nav-today"
-            onClick={() => setDayMs(startOfDay(now()))}
+            onClick={() => setPosition(pickPosition(now()))}
           >
             {t('navToday')}
           </button>
@@ -282,7 +291,7 @@ export function WhenPicker({
             class="ib"
             aria-label={t('navBack')}
             title={t('navBack')}
-            onClick={() => setDayMs(pickNavigate(view, dayMs, -1))}
+            onClick={() => navigate(-1)}
           >
             <Icon name="left" />
           </button>
@@ -291,11 +300,11 @@ export function WhenPicker({
             class="ib"
             aria-label={t('navForward')}
             title={t('navForward')}
-            onClick={() => setDayMs(pickNavigate(view, dayMs, 1))}
+            onClick={() => navigate(1)}
           >
             <Icon name="right" />
           </button>
-          <span class="ttl">{pickTitle(view, dayMs)}</span>
+          <span class="ttl">{pickTitle(view, position)}</span>
           {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
           <div class="seg" role="group" aria-label={t('viewGroupLabel')}>
             {PICK_VIEWS.map((candidate) => (
@@ -341,14 +350,14 @@ export function WhenPicker({
               nowMs={nowMs}
               selectedKey={null}
               onShowWeek={(day) => {
-                setDayMs(day)
+                setPosition(pickPosition(day))
                 changeView('week')
               }}
             />
           )}
           {(view === 'day' || view === 'week') && (
             <WeekView
-              firstDayMs={view === 'day' ? dayMs : startOfWeek(dayMs)}
+              firstDayMs={startMs}
               dayCount={view === 'day' ? 1 : 7}
               items={items}
               nowMs={nowMs}

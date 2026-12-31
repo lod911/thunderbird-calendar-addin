@@ -18,7 +18,15 @@ import {
   type Translate,
 } from '../format/format'
 import { monthWeeks } from '../layout/bars'
-import { addMonths, atMinutes, MINUTES_PER_DAY, startOfDay, startOfMonth } from '../time/days'
+import { scrolled, stepped } from '../layout/plan-position'
+import {
+  addMonths,
+  atMinutes,
+  dayDiff,
+  MINUTES_PER_DAY,
+  startOfDay,
+  startOfMonth,
+} from '../time/days'
 import { addDays, startOfWeek } from '../time/week'
 
 export const PICK_VIEWS = ['day', 'week', 'month', 'months'] as const
@@ -47,26 +55,65 @@ export type PickTarget =
 /** Der ganze Tag: So weit reicht das Raster des Overlays */
 export const PICK_WINDOW: DayWindow = { fromMinute: 0, toMinute: MINUTES_PER_DAY }
 
-export function pickNavigate(view: PickView, dayMs: number, direction: number): number {
-  if (view === 'day') return addDays(dayMs, direction)
-  if (view === 'week') return addDays(dayMs, 7 * direction)
-  return addMonths(dayMs, direction)
+/** Was das Overlay zeigt */
+export interface PickPosition {
+  /** Der Tag, um den es geht: Tag und Monate richten sich nach ihm; er liegt in der Woche */
+  dayMs: number
+  /** Erster Tag der Woche: ein Montag, bis das Mausrad sie verschiebt */
+  firstDayMs: number
 }
 
-export function pickTitle(view: PickView, dayMs: number): string {
+/** Der Tag und seine Woche ab Montag: beim Öffnen und mit «Heute» */
+export const pickPosition = (dayMs: number): PickPosition => ({
+  dayMs: startOfDay(dayMs),
+  firstDayMs: startOfWeek(dayMs),
+})
+
+/** Verschiebt die Woche mit einer Regel des Bereichs Planen; der Tag wandert mit */
+function moveWeek(
+  { dayMs, firstDayMs }: PickPosition,
+  move: typeof stepped,
+  direction: number,
+): PickPosition {
+  const moved = move({ view: 'week', firstDayMs, weekCount: 1 }, direction).firstDayMs
+  return { dayMs: addDays(dayMs, dayDiff(moved, firstDayMs)), firstDayMs: moved }
+}
+
+/** «Zurück» und «Weiter»: ein Tag, eine Woche (danach steht ein Montag vorn) oder ein Monat */
+export function pickNavigate(
+  view: PickView,
+  position: PickPosition,
+  direction: number,
+): PickPosition {
+  if (view === 'week') return moveWeek(position, stepped, direction)
+  const { dayMs } = position
+  return pickPosition(view === 'day' ? addDays(dayMs, direction) : addMonths(dayMs, direction))
+}
+
+/** Mausrad mit Shift: Die Woche wandert um einen Tag, sonst wie «Zurück» und «Weiter» */
+export const pickScroll = (
+  view: PickView,
+  position: PickPosition,
+  direction: number,
+): PickPosition =>
+  view === 'week'
+    ? moveWeek(position, scrolled, direction)
+    : pickNavigate(view, position, direction)
+
+export function pickTitle(view: PickView, { dayMs, firstDayMs }: PickPosition): string {
   if (view === 'day') return formatDateLong(dayMs)
-  if (view === 'week') return formatWeekTitle(startOfWeek(dayMs))
+  if (view === 'week') return formatWeekTitle(firstDayMs)
   if (view === 'month') return formatMonthTitle(dayMs)
   const last = addMonths(dayMs, PICK_MONTHS - 1)
   return `${monthName(dayMs)} – ${formatMonthTitle(last)}`
 }
 
-export function pickRange(view: PickView, dayMs: number): { startMs: number; endMs: number } {
-  if (view === 'day') return { startMs: startOfDay(dayMs), endMs: addDays(startOfDay(dayMs), 1) }
-  if (view === 'week') {
-    const monday = startOfWeek(dayMs)
-    return { startMs: monday, endMs: addDays(monday, 7) }
-  }
+export function pickRange(
+  view: PickView,
+  { dayMs, firstDayMs }: PickPosition,
+): { startMs: number; endMs: number } {
+  if (view === 'day') return { startMs: dayMs, endMs: addDays(dayMs, 1) }
+  if (view === 'week') return { startMs: firstDayMs, endMs: addDays(firstDayMs, 7) }
   if (view === 'month') {
     const weeks = monthWeeks(dayMs)
     return { startMs: weeks[0] ?? dayMs, endMs: addDays(weeks.at(-1) ?? dayMs, 7) }
@@ -74,7 +121,7 @@ export function pickRange(view: PickView, dayMs: number): { startMs: number; end
   return { startMs: startOfMonth(dayMs), endMs: addMonths(dayMs, PICK_MONTHS) }
 }
 
-/** «Aufgabe «Titel» · 30 Min» neben dem Titel des Overlays */
+/** «Aufgabe «Titel» · 30 Min» über dem Titel des Overlays */
 export function pickSubject(item: Item, field: 'start' | 'end', t: Translate): string {
   const kind = t(item.type === 'task' ? 'typeTask' : 'typeEvent')
   const title = item.title ? ` «${item.title}»` : ''

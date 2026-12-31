@@ -3294,6 +3294,15 @@ button.gap:focus-visible {
   font-size: 12.5px;
 }
 
+/* Der Name des Eintrags füllt eine eigene Zeile über «Wann?» */
+.pkh .what {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pkh .ttl {
   font-weight: 600;
   font-variant-numeric: tabular-nums;

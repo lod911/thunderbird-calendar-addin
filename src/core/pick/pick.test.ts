@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
 import { t } from '../../../tests/support/texts'
 import type { DropDefaults } from '../drag/drop-rule'
-import { applyPick, pickMinute, pickNavigate, pickRange, pickSubject, pickTitle } from './pick'
+import {
+  applyPick,
+  pickMinute,
+  pickNavigate,
+  pickPosition,
+  pickRange,
+  pickScroll,
+  pickSubject,
+  pickTitle,
+} from './pick'
 
 const at = (month: number, day: number, hour = 0, minute = 0) =>
   new Date(2027, month, day, hour, minute).getTime()
@@ -12,29 +21,91 @@ const meeting = item({ title: 'Sitzung', startMs: at(0, 12, 9), endMs: at(0, 12,
 const loose = item({ type: 'task', title: 'Belege', startMs: null, endMs: null })
 
 describe('Overlay «Wann?»: Blättern und Titel', () => {
+  /** Die Woche ab `firstDayMs`, um `days` Tage gewandert */
+  const wandered = (dayMs: number, days: number) => {
+    let position = pickPosition(dayMs)
+    for (let step = 0; step < Math.abs(days); step++) {
+      position = pickScroll('week', position, Math.sign(days))
+    }
+    return position
+  }
+
+  it('stellt beim Öffnen den Montag nach vorn und merkt sich den Tag', () => {
+    expect(pickPosition(at(0, 12, 9))).toEqual({ dayMs: at(0, 12), firstDayMs: at(0, 11) })
+  })
+
   it('blättert im Tag um einen Tag, in der Woche um sieben, in den Monaten um einen Monat', () => {
-    expect(pickNavigate('day', at(0, 12), 1)).toBe(at(0, 13))
-    expect(pickNavigate('week', at(0, 12), -1)).toBe(at(0, 5))
-    expect(pickNavigate('month', at(0, 12), 1)).toBe(at(1, 1))
-    expect(pickNavigate('months', at(0, 12), -1)).toBe(new Date(2026, 11, 1).getTime())
+    const position = pickPosition(at(0, 12))
+
+    expect(pickNavigate('day', position, 1)).toEqual(pickPosition(at(0, 13)))
+    expect(pickNavigate('week', position, -1)).toEqual(pickPosition(at(0, 5)))
+    expect(pickNavigate('month', position, 1)).toEqual(pickPosition(at(1, 1)))
+    expect(pickNavigate('months', position, -1)).toEqual(
+      pickPosition(new Date(2026, 11, 1).getTime()),
+    )
+  })
+
+  it('wandert mit dem Mausrad in der Woche um einen Tag; der gemerkte Tag wandert mit', () => {
+    const position = pickPosition(at(0, 12))
+
+    expect(pickScroll('week', position, 1)).toEqual({ dayMs: at(0, 13), firstDayMs: at(0, 12) })
+    expect(pickScroll('week', position, -1)).toEqual({ dayMs: at(0, 11), firstDayMs: at(0, 10) })
+  })
+
+  it('blättert mit dem Mausrad in den anderen Ansichten wie mit den Knöpfen', () => {
+    const position = pickPosition(at(0, 12))
+
+    for (const view of ['day', 'month', 'months'] as const) {
+      expect(pickScroll(view, position, 1)).toEqual(pickNavigate(view, position, 1))
+    }
+  })
+
+  it('stellt mit «Zurück» und «Weiter» wieder den Montag nach vorn', () => {
+    const position = wandered(at(0, 12), 2)
+
+    expect(pickNavigate('week', position, 1).firstDayMs).toBe(at(0, 18))
+    expect(pickNavigate('week', position, -1).firstDayMs).toBe(at(0, 11))
+  })
+
+  it('wandert über die Zeitumstellung und bleibt auf Mitternacht', () => {
+    // Umstellung am 28. März und am 31. Oktober 2027
+    expect(wandered(at(2, 24), 9)).toEqual({ dayMs: at(3, 2), firstDayMs: at(2, 31) })
+    expect(wandered(at(10, 3), -4)).toEqual({ dayMs: at(9, 30), firstDayMs: at(9, 28) })
+    expect(pickNavigate('week', pickPosition(at(2, 24)), 1)).toEqual(pickPosition(at(2, 31)))
   })
 
   it('nennt im Titel, was zu sehen ist', () => {
-    expect(pickTitle('day', at(0, 12))).toBe('Di. 12. Januar 2027')
-    expect(pickTitle('week', at(0, 12))).toBe('11. – 17. Januar 2027 · KW 2')
-    expect(pickTitle('month', at(0, 12))).toBe('Januar 2027')
-    expect(pickTitle('months', at(0, 12))).toBe('Januar – März 2027')
-    expect(pickTitle('months', at(10, 5))).toBe('November – Januar 2028')
+    const position = pickPosition(at(0, 12))
+
+    expect(pickTitle('day', position)).toBe('Di. 12. Januar 2027')
+    expect(pickTitle('week', position)).toBe('11. – 17. Januar 2027 · KW 2')
+    expect(pickTitle('month', position)).toBe('Januar 2027')
+    expect(pickTitle('months', position)).toBe('Januar – März 2027')
+    expect(pickTitle('months', pickPosition(at(10, 5)))).toBe('November – Januar 2028')
+  })
+
+  it('nennt im Titel auch eine Woche, die nicht am Montag beginnt', () => {
+    expect(pickTitle('week', wandered(at(0, 12), 1))).toBe('12. – 18. Januar 2027 · KW 2/3')
+    expect(pickTitle('week', wandered(at(0, 5), -2))).toBe('2. – 8. Januar 2027 · KW 53/1')
+    expect(pickTitle('week', wandered(at(0, 5), -6))).toBe(
+      '29. Dezember – 4. Januar 2027 · KW 53/1',
+    )
   })
 
   it('kennt den Zeitraum, den jede Ansicht zeigt', () => {
-    expect(pickRange('day', at(0, 12, 9))).toEqual({ startMs: at(0, 12), endMs: at(0, 13) })
-    expect(pickRange('week', at(0, 12))).toEqual({ startMs: at(0, 11), endMs: at(0, 18) })
-    expect(pickRange('month', at(0, 12))).toEqual({
+    const position = pickPosition(at(0, 12, 9))
+
+    expect(pickRange('day', position)).toEqual({ startMs: at(0, 12), endMs: at(0, 13) })
+    expect(pickRange('week', position)).toEqual({ startMs: at(0, 11), endMs: at(0, 18) })
+    expect(pickRange('week', wandered(at(0, 12), 1))).toEqual({
+      startMs: at(0, 12),
+      endMs: at(0, 19),
+    })
+    expect(pickRange('month', position)).toEqual({
       startMs: new Date(2026, 11, 28).getTime(),
       endMs: at(1, 1),
     })
-    expect(pickRange('months', at(0, 12))).toEqual({ startMs: at(0, 1), endMs: at(3, 1) })
+    expect(pickRange('months', position)).toEqual({ startMs: at(0, 1), endMs: at(3, 1) })
   })
 })
 
