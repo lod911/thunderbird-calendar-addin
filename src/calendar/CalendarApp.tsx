@@ -7,6 +7,7 @@ import type { TabCommand, TabCommandRun } from '../core/commands/request'
 import type { EditorTarget, FindRequest, ReplyTarget } from '../core/find-time/request'
 import { nearestDuration } from '../core/find-time/slots'
 import { viewAt } from '../core/find-time/view'
+import type { OtherTabServices } from '../core/panel/other-tab'
 import {
   AREAS,
   type Area,
@@ -72,6 +73,8 @@ export interface ShellProps {
   setUp?: (command: SetupCommand) => Promise<number | null>
   /** Holt den Kalender-Tab oder den Tab «Linus-Aufgaben» nach vorn */
   openTab?: (tab: LinusTab) => void
+  /** Nur in den Laschen «Linus-Kalender» und «Linus-Aufgaben»: das Gespräch mit der anderen */
+  otherTab?: OtherTabServices
 }
 
 interface Props extends ShellProps {
@@ -242,6 +245,7 @@ export function AppShell({
   takeover = null,
   setUp,
   openTab,
+  otherTab,
   children,
 }: ShellProps & { mailWindow?: MailWindowServices | null; children: ComponentChildren }) {
   const services = useMemo<AppServices>(
@@ -258,6 +262,7 @@ export function AppShell({
       takeover,
       setUp: setUp ?? null,
       openTab: openTab ?? null,
+      otherTab: otherTab ?? null,
     }),
     [
       store,
@@ -272,6 +277,7 @@ export function AppShell({
       takeover,
       setUp,
       openTab,
+      otherTab,
     ],
   )
   return (

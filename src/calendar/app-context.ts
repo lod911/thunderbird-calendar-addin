@@ -11,6 +11,7 @@ import type { TabCommandRun } from '../core/commands/request'
 import type { MailTable } from '../core/find-time/table'
 import type { MailOutcome } from '../core/mail/outcome'
 import type { ShowArea } from '../core/mail/request'
+import type { OtherTabServices } from '../core/panel/other-tab'
 import type { Place } from '../core/places/places'
 import type { RecentQuick } from '../core/quick/quick'
 import type { ReminderWork, WorkOutcome } from '../core/reminder/work'
@@ -143,6 +144,8 @@ export interface AppServices {
   setUp: ((command: SetupCommand) => Promise<number | null>) | null
   /** Holt den Kalender-Tab oder den Tab «Linus-Aufgaben» nach vorn; `null`: hier nicht möglich */
   openTab: ((tab: LinusTab) => void) | null
+  /** Was in der anderen Lasche angefangen ist; `null` in jedem Fenster und in den Einstellungen */
+  otherTab: OtherTabServices | null
 }
 
 export const AppContext = createContext<AppServices | null>(null)

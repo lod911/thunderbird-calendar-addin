@@ -779,6 +779,9 @@
   "panelKept": { "message": "«$1» ist noch nicht gespeichert." },
   "panelKeptEvent": { "message": "Neuer Termin ist noch nicht gespeichert." },
   "panelKeptTask": { "message": "Neue Aufgabe ist noch nicht gespeichert." },
+  "panelKeptElsewhereClose": {
+    "message": "Nur die Meldung schliessen, der Eintrag bleibt in $1"
+  },
   "panelBringBack": { "message": "Zurückholen" },
   "cardYourDay": { "message": "Dein $1" },
   "cardFree": { "message": "Du bist zu dieser Zeit frei." },

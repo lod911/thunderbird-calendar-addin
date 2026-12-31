@@ -22,6 +22,7 @@ import { itemKey } from '../../core/view-cache/view-cache'
 import { useActions } from '../actions'
 import { t, useApp } from '../app-context'
 import type { PanelTab } from '../linked/LinkedTab'
+import { useOtherTab } from './use-other-tab'
 
 /** Was das Feld zusätzlich zeigt, wenn der Entwurf aus einer Mail kommt */
 export interface PanelMail {
@@ -118,6 +119,8 @@ const MAX_TITLE = 60
 const shortened = (title: string): string =>
   title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).trimEnd()}…` : title
 
+const isStateBegun = ({ draft, origin }: PanelState): boolean => isBegun(draft, origin)
+
 /** Was die Meldung zu einem beiseitegelegten Eintrag sagt */
 function shelvedText({ draft }: PanelState): string {
   const title = draft.title.trim() || draft.item?.title.trim()
@@ -141,16 +144,23 @@ export function useDraftContext(): DraftContext {
 
 /** Was das Feld zeigt und was dafür beiseitegelegt ist. Jeder Wechsel geht durch `show`. */
 function usePanelState() {
+  const { otherTab } = useApp()
   const { toast, dismissToast } = useActions()
   const [state, setState] = useState<PanelState | null>(null)
   /** Immer der neueste Stand, auch wenn zwei Aufrufe vor dem Zeichnen kommen */
   const current = useRef<PanelState | null>(null)
   const shelf = useRef(new Map<string, Shelved>())
 
-  const put = useCallback((next: PanelState | null) => {
-    current.current = next
-    setState(next)
-  }, [])
+  /** Sagt der anderen Lasche den neuen Stand, sobald der laufende Wechsel ganz durch ist */
+  const tellChange = useCallback(() => queueMicrotask(() => otherTab?.changed()), [otherTab])
+  const put = useCallback(
+    (next: PanelState | null) => {
+      current.current = next
+      setState(next)
+      tellChange()
+    },
+    [tellChange],
+  )
   const change = useCallback(
     (step: (open: PanelState) => PanelState) => {
       if (current.current) put(step(current.current))
@@ -165,14 +175,15 @@ function usePanelState() {
       if (!shelved) return
       shelf.current.delete(operation)
       dismissToast(shelved.toastId)
+      tellChange()
     },
-    [dismissToast],
+    [dismissToast, tellChange],
   )
 
   const show = useCallback(
     (wanted: PanelState) => {
       const open = current.current
-      const isOpenBegun = open !== null && isBegun(open.draft, open.origin)
+      const isOpenBegun = open !== null && isStateBegun(open)
       const key = keyOf(wanted)
       if (open && key !== null && key === keyOf(open)) {
         // Derselbe Eintrag: Eingaben bleiben, es wechselt höchstens die Lasche
@@ -189,7 +200,12 @@ function usePanelState() {
       if (open && isOpenBegun) {
         const { operation } = open
         const toastId = toast(shelvedText(open), {
-          keep: { onDiscard: () => shelf.current.delete(operation) },
+          keep: {
+            onDiscard: () => {
+              shelf.current.delete(operation)
+              tellChange()
+            },
+          },
           more: {
             label: t('panelBringBack'),
             // Gilt nur einmal, auch bei einem Doppelklick, und holt den neuesten Stand
@@ -203,7 +219,30 @@ function usePanelState() {
       }
       put(next)
     },
-    [put, toast, unshelve],
+    [put, toast, unshelve, tellChange],
+  )
+
+  const begun = useCallback(() => {
+    const open = current.current
+    const shelved = [...shelf.current.values()].map((entry) => entry.state)
+    const states = open && isStateBegun(open) ? [open, ...shelved] : shelved
+    return states.map((entry) => ({ operation: entry.operation, text: shelvedText(entry) }))
+  }, [])
+  const showShelved = useCallback(
+    (operation: string) => {
+      const shelved = shelf.current.get(operation)
+      if (shelved) show(shelved.state)
+    },
+    [show],
+  )
+  const askOtherTab = useOtherTab(begun, showShelved)
+  /** Ein neuer Eintrag geht auf: Dazu gehört auch, was in der anderen Lasche angefangen ist */
+  const showNew = useCallback(
+    (wanted: PanelState) => {
+      show(wanted)
+      askOtherTab()
+    },
+    [show, askOtherTab],
   )
 
   const close = useCallback(() => put(null), [put])
@@ -229,10 +268,13 @@ function usePanelState() {
         origin: draftOf(saved),
       }
       if (open) put(next)
-      else if (shelved) shelf.current.set(operation, { ...shelved, state: next })
+      else if (shelved) {
+        shelf.current.set(operation, { ...shelved, state: next })
+        tellChange()
+      }
       return true
     },
-    [put],
+    [put, tellChange],
   )
 
   const write = useCallback(
@@ -256,39 +298,43 @@ function usePanelState() {
     [put, unshelve, carryOn],
   )
   const isWriting = state !== null && writing.includes(state.operation)
-  return { state, show, change, close, write, isWriting }
+  return { state, show, showNew, change, close, write, isWriting }
 }
 
 export function PanelProvider({ children }: { children: ComponentChildren }) {
   const context = useDraftContext()
-  const { state, show, change, close, write, isWriting } = usePanelState()
+  const { state, show, showNew, change, close, write, isWriting } = usePanelState()
   const [pickView, setPickView] = useState<PickView>('week')
 
   const openNew = (type: ItemType, at?: Partial<Times>) =>
-    show({ ...opened(newDraft(type, context, at)), isStandard: !at })
+    showNew({ ...opened(newDraft(type, context, at)), isStandard: !at })
   const openItem = useCallback(
     (item: Item, tab: PanelTab = 'data') => show({ ...opened(draftOf(item)), tab }),
     [show],
   )
   const setTab = useCallback((tab: PanelTab) => change((open) => ({ ...open, tab })), [change])
-  const openBooking = (booking: Booking) => show({ ...opened(newDraft('event', context)), booking })
+  const openBooking = (booking: Booking) =>
+    showNew({ ...opened(newDraft('event', context)), booking })
   const setBookingSlots = useCallback(
     (slots: Slot[]) =>
       change((open) => (open.booking ? { ...open, booking: { ...open.booking, slots } } : open)),
     [change],
   )
-  const openDuplicate = useCallback((item: Item) => show(opened(duplicated(draftOf(item)))), [show])
+  const openDuplicate = useCallback(
+    (item: Item) => showNew(opened(duplicated(draftOf(item)))),
+    [showNew],
+  )
   const duplicate = () => {
-    if (state) show(opened(duplicated(state.draft)))
+    if (state) showNew(opened(duplicated(state.draft)))
   }
   const openMail = useCallback(
     ({ draft, finds, chosen }: MailDraft) => {
       if (!draft.mail) return
       // Ohne Fund gilt der Standard: Mit der Art wechselt dann auch die Zeit
       const mail = { finds, chosen, source: draft.mail }
-      show({ ...opened(draft), isStandard: chosen < 0, mail })
+      showNew({ ...opened(draft), isStandard: chosen < 0, mail })
     },
-    [show],
+    [showNew],
   )
   const chooseFind = (index: number) =>
     change((open) => {

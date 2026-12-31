@@ -38,6 +38,7 @@ import {
 } from '../platform/mail'
 import { runMailAction } from '../platform/mail-action'
 import { hideAddressBar, loadTakeover, onTakeoverChange, openSetup } from '../platform/old-calendar'
+import { otherTab } from '../platform/other-tab'
 import { localPlaces, onlinePlaces } from '../platform/places'
 import { loadPublishedChangelog } from '../platform/published-changelog'
 import {
@@ -89,6 +90,13 @@ const PLACES_FRESH_MS = 5 * 60 * 1000
 
 const failed = (what: string) => (error: unknown) => {
   console.error(`[Linus-Kalender] ${what}`, error)
+}
+
+/** Das Gespräch mit der anderen Lasche; es endet, wenn diese Seite verschwindet */
+function talkAs(tab: LinusTab) {
+  const talk = otherTab(tab, failed('Lasche nicht nach vorn geholt'))
+  addEventListener('pagehide', talk.leave)
+  return talk
 }
 
 /** Für die Tempo-Messung: Ab hier steht der Inhalt des Tabs oder des kleinen Fensters */
@@ -342,6 +350,7 @@ if (root) {
     let menuRequest: MenuRequest | null = null
     let shownTask: ShowRequest | null = null
     let saving: ReturnType<typeof setTimeout> | undefined
+    const talk = talkAs('tasks')
     const remember = (next: TaskView) => {
       clearTimeout(saving)
       saving = setTimeout(
@@ -354,6 +363,7 @@ if (root) {
         <TasksApp
           {...shared()}
           setUp={openSetup}
+          otherTab={talk}
           view={view}
           onViewChange={remember}
           showInCalendar={(item) =>
@@ -381,11 +391,13 @@ if (root) {
     let shown: ShowRequest | null = null
     let findRequest: FindRequest | null = null
     let command: TabCommand | null = null
+    const talk = talkAs('calendar')
     draw = () =>
       render(
         <CalendarApp
           {...shared()}
           setUp={openSetup}
+          otherTab={talk}
           shown={shown}
           findRequest={findRequest}
           command={command}

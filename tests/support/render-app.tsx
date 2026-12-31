@@ -27,6 +27,7 @@ import type { MailTable } from '../../src/core/find-time/table'
 import type { MailSource } from '../../src/core/mail/excerpt'
 import { MAIL_DONE, MAIL_GONE, type MailOutcome } from '../../src/core/mail/outcome'
 import type { NoticeRequest } from '../../src/core/mail/request'
+import type { OtherTabServices } from '../../src/core/panel/other-tab'
 import type { Place } from '../../src/core/places/places'
 import type { QuickAction, RecentQuick } from '../../src/core/quick/quick'
 import type { ReminderFailure, ReminderWork } from '../../src/core/reminder/work'
@@ -146,6 +147,8 @@ export interface AppOptions {
   siblingRunFails?: boolean
   /** Vorschläge für das Feld «Ort»: ohne Netz, und was die Dienste im Netz antworten (K10.4) */
   places?: { local?: Place[]; online?: Place[] | Error }
+  /** Die andere der beiden Laschen; ohne das gibt es keine */
+  otherTab?: OtherTabServices
 }
 
 /** Attrappe von Thunderbirds Erinnerungen und ihres Fensters */
@@ -247,6 +250,7 @@ export async function renderApp({
   recentCommands: recentBefore = [],
   siblingRunFails = false,
   places: placeAnswers = {},
+  otherTab,
 }: AppOptions = {}): Promise<RenderedApp> {
   const placeQueries: string[] = []
   const places = {
@@ -480,6 +484,7 @@ export async function renderApp({
       openTab: (tab: LinusTab) => void tabsOpened.push(tab),
       takeover: takeoverState,
       ...(canSetUp && { setUp }),
+      ...(otherTab && { otherTab }),
       onSettingsChange: (next: Settings) => {
         current = next
         draw()

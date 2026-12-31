@@ -14,6 +14,8 @@ export interface ToastAction {
 export interface ToastKeep {
   /** Der User hat sie mit × verworfen */
   onDiscard(): void
+  /** Was × tut, wenn «Meldung schliessen» nicht genügt */
+  closeLabel?: string
 }
 
 export interface ToastState {
@@ -65,6 +67,7 @@ interface Props {
 
 function ToastView({ toast, seconds, onDismiss }: Props) {
   const { id, undo, more, list, keep, isError } = toast
+  const closeLabel = keep?.closeLabel ?? t('toastClose')
   // Jede Meldung hat ihre eigene Frist; wird sie ergänzt, beginnt diese von vorn. Verliert sie nur
   // «Rückgängig», läuft die Frist weiter.
   useEffect(() => {
@@ -109,8 +112,8 @@ function ToastView({ toast, seconds, onDismiss }: Props) {
         <button
           type="button"
           class="x"
-          aria-label={t('toastClose')}
-          title={t('toastClose')}
+          aria-label={closeLabel}
+          title={closeLabel}
           onClick={closeAnd(() => keep?.onDiscard())}
         >
           <Icon name="x" />
