@@ -94,12 +94,14 @@ export interface PanelApi {
    * @param saving Der Stand, der gespeichert wird. Hat der User ihn inzwischen weiter geändert,
    *   ist der Vorgang nicht erledigt: Er bearbeitet dann den gespeicherten Eintrag. Ein zweites
    *   Speichern während des ersten geschieht nicht.
+   * @param reopened Liefert dafür den Eintrag, der danach im Feld steht
    * @returns ob das Feld dabei geschlossen hat
    */
   write(
     operation: string,
     run: () => Promise<Item | boolean | null>,
     saving?: Draft,
+    reopened?: (saved: Item) => Promise<Item>,
   ): Promise<boolean>
 }
 
@@ -261,16 +263,22 @@ function usePanelState() {
   const close = useCallback(() => put(null), [put])
   const [writing, setWriting] = useState<readonly string[]>([])
 
+  /** Der Stand eines Vorgangs, im Feld oder beiseitegelegt, wenn er seit `saving` geändert ist */
+  const changedSince = useCallback((operation: string, saving: Draft): PanelState | null => {
+    const open = current.current?.operation === operation ? current.current : null
+    const state = open ?? shelf.current.get(operation)?.state
+    return state && isChangedSince(state.draft, saving) ? state : null
+  }, [])
+
   /**
    * Hat der User seit `saving` weitergeschrieben, wird daraus eine Änderung am gespeicherten
    * Eintrag, im Feld oder beiseitegelegt.
    */
   const carryOn = useCallback(
     (operation: string, saving: Draft, saved: Item): boolean => {
-      const open = current.current?.operation === operation ? current.current : null
+      const state = changedSince(operation, saving)
+      if (!state) return false
       const shelved = shelf.current.get(operation)
-      const state = open ?? shelved?.state
-      if (!state || !isChangedSince(state.draft, saving)) return false
       const next: PanelState = {
         ...state,
         ...PLAIN,
@@ -278,18 +286,23 @@ function usePanelState() {
         draft: continued(state.draft, saving, saved),
         origin: draftOf(saved),
       }
-      if (open) put(next)
+      if (state === current.current) put(next)
       else if (shelved) {
         shelf.current.set(operation, { ...shelved, state: next })
         tellChange()
       }
       return true
     },
-    [put, tellChange],
+    [put, tellChange, changedSince],
   )
 
   const write = useCallback(
-    async (operation: string, run: () => Promise<Item | boolean | null>, saving?: Draft) => {
+    async (
+      operation: string,
+      run: () => Promise<Item | boolean | null>,
+      saving?: Draft,
+      reopened = async (saved: Item) => saved,
+    ) => {
       if (saving && saves.current.has(operation)) return false
       if (saving) saves.current.add(operation)
       tellChange()
@@ -297,7 +310,10 @@ function usePanelState() {
       try {
         const saved = await run()
         if (!saved) return false
-        if (saving && saved !== true && carryOn(operation, saving, saved)) return false
+        if (saving && saved !== true && changedSince(operation, saving)) {
+          // Das Lesen dauert; bis dahin kann das Feld zu oder die Eingabe zurückgenommen sein
+          if (carryOn(operation, saving, await reopened(saved))) return false
+        }
         const isOpen = current.current?.operation === operation
         if (isOpen) put(null)
         else unshelve(operation)
@@ -308,7 +324,7 @@ function usePanelState() {
         setWriting((all) => all.toSpliced(all.indexOf(operation), 1))
       }
     },
-    [put, unshelve, carryOn, tellChange],
+    [put, unshelve, changedSince, carryOn, tellChange],
   )
   const isWriting = state !== null && writing.includes(state.operation)
   return { state, show, showNew, change, close, write, isWriting }

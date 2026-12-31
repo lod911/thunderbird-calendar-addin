@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fakeSource } from '../../../tests/support/fake-source'
 import { calendar, item } from '../../../tests/support/items'
 import { addDays } from '../time/week'
-import { CalendarStore, type StartSnapshot } from './calendar-store'
+import { CalendarStore, LOST_OCCURRENCE, type StartSnapshot } from './calendar-store'
 
 const at = (d: number, h = 0, min = 0) => new Date(2027, 0, d, h, min).getTime()
 const WEEK = at(11)
@@ -62,6 +62,73 @@ describe('Speicher des Kalender-Tabs', () => {
       [NEXT, addDays(NEXT, 7)],
     ])
     expect(titles(store, NEXT, addDays(NEXT, 7))).toEqual(['Später'])
+  })
+
+  describe('sucht das Vorkommen einer Serie, das zu einer Zeit beginnt', () => {
+    const NINE = '20270112T080000Z'
+    const occurrence = (more: Partial<Parameters<typeof item>[0]> = {}) =>
+      item({
+        id: 'serie',
+        isSeries: true,
+        recurrenceId: NINE,
+        startMs: at(12, 9),
+        endMs: at(12, 10),
+        ...more,
+      })
+
+    it('und nimmt weder einen anderen Eintrag noch eines, das dann schon läuft', async () => {
+      const store = await started(
+        fakeSource([
+          item({ id: 'anderer', startMs: at(12, 9), endMs: at(12, 10) }),
+          occurrence({ recurrenceId: '20270112T070000Z', startMs: at(12, 8) }),
+          occurrence({ title: 'Gesucht' }),
+        ]),
+      )
+      const series = occurrence({ recurrenceId: null })
+
+      expect((await store.occurrenceAt(series, at(12, 9)))?.title).toBe('Gesucht')
+      expect(await store.occurrenceAt(series, at(12, 11))).toBeUndefined()
+    })
+
+    it('und frischt einen veralteten Stand im Vorrat auf', async () => {
+      const source = fakeSource([occurrence({ title: 'Alt' })])
+      const store = await started(source)
+      await store.show(WEEK, NEXT)
+      source.items.splice(0, 1, occurrence({ title: 'Neu' }))
+
+      const found = await store.occurrenceAt(occurrence({ recurrenceId: null }), at(12, 9))
+
+      expect(found?.title).toBe('Neu')
+      expect(store.find(occurrence())).toBe(found)
+      expect(titles(store)).toEqual(['Neu'])
+    })
+
+    it('und nimmt bei mehreren zur selben Zeit nur das mit der bekannten Kennung', async () => {
+      // Die Ausnahme liegt auf der Zeit eines anderen Vorkommens
+      const store = await started(
+        fakeSource([
+          occurrence({ recurrenceId: '20270111T080000Z', title: 'Ausnahme' }),
+          occurrence({ title: 'Gesucht' }),
+        ]),
+      )
+
+      expect((await store.occurrenceAt(occurrence(), at(12, 9)))?.title).toBe('Gesucht')
+      const series = occurrence({ recurrenceId: null })
+      expect(await store.occurrenceAt(series, at(12, 9))).toBeUndefined()
+    })
+
+    it('und nimmt eines, das sich nicht wiederfinden liess, nie in den Vorrat', async () => {
+      const store = await started(fakeSource([occurrence()]))
+      await store.show(WEEK, NEXT)
+      const lost = occurrence({ recurrenceId: LOST_OCCURRENCE, title: 'Verloren' })
+
+      const saving = store.modify(lost, { location: 'Zimmer 3' })
+      expect(titles(store)).not.toContain('Verloren')
+      await expect(saving).rejects.toThrow()
+      expect(titles(store)).not.toContain('Verloren')
+      await expect(store.remove(lost)).rejects.toThrow()
+      expect(titles(store)).not.toContain('Verloren')
+    })
   })
 
   it('liest den sichtbaren Zeitraum für sich, ohne auf ein grösseres Lesen zu warten (V114)', async () => {

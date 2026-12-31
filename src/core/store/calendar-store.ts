@@ -73,6 +73,13 @@ export const rowKey = ({ calendarId, id }: Pick<ItemRef, 'calendarId' | 'id'>): 
 /** Der `rowKey` zu einem `itemKey` */
 export const rowKeyOf = (key: string): string => key.split('\n').slice(0, 2).join('\n')
 
+/**
+ * Kennung für ein Vorkommen, das sich nicht wiederfinden liess. Es gibt sie in keiner Serie: Das
+ * Speichern fragt weiter nach dem Umfang und scheitert mit einer Meldung, statt ein anderes
+ * Vorkommen oder die ganze Serie zu treffen. In den Vorrat kommt ein solcher Eintrag nie.
+ */
+export const LOST_OCCURRENCE = '19000101T000000Z'
+
 export class CalendarStore {
   calendars: Calendar[] = []
   /** Zählt bei jeder Änderung hoch; die Oberfläche zeichnet dann neu */
@@ -218,6 +225,31 @@ export class CalendarStore {
     return this.cache.find(ref) ?? this.tasks.get(itemKey(ref))
   }
 
+  /**
+   * Das Vorkommen dieser Serie, das zu dieser Zeit beginnt; frisch aus Thunderbird gelesen.
+   * Beginnen mehrere dann, zählt nur das mit der genannten Kennung.
+   */
+  async occurrenceAt(
+    { calendarId, id, recurrenceId }: ItemRef,
+    startMs: number,
+  ): Promise<Item | undefined> {
+    // Thunderbird rechnet in ganzen Sekunden: Ein kürzerer Zeitraum wäre leer
+    const results = await this.source.getItems(startMs, startMs + 1000, [calendarId])
+    const starting = results
+      .flatMap(({ items }) => items)
+      .filter((item) => item.id === id && item.recurrenceId !== null && item.startMs === startMs)
+    const found =
+      starting.length > 1
+        ? starting.find((item) => item.recurrenceId === recurrenceId)
+        : starting[0]
+    // Unter dieser Kennung kann im Vorrat noch ein Stand von vor dem Verschieben liegen
+    if (found && this.find(found)) {
+      this.apply(found)
+      this.emit()
+    }
+    return found
+  }
+
   /** Alle offenen Aufgaben, auch die ungeplanten und die überfälligen */
   openTasks(): Item[] {
     return [...this.tasks.values()]
@@ -306,6 +338,7 @@ export class CalendarStore {
   }
 
   private apply(item: Item): void {
+    if (item.recurrenceId === LOST_OCCURRENCE) return
     this.groups.clear()
     this.cache.put(item)
     this.track(item)

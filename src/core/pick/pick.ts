@@ -5,6 +5,7 @@ import {
   type DropDefaults,
   type DropTarget,
   dropDuration,
+  dropEnd,
   lastStartMinute,
 } from '../drag/drop-rule'
 import type { DayWindow } from '../find-time/slots'
@@ -17,14 +18,7 @@ import {
   type Translate,
 } from '../format/format'
 import { monthWeeks } from '../layout/bars'
-import {
-  addMonths,
-  atMinutes,
-  MINUTE_MS,
-  MINUTES_PER_DAY,
-  startOfDay,
-  startOfMonth,
-} from '../time/days'
+import { addMonths, atMinutes, MINUTES_PER_DAY, startOfDay, startOfMonth } from '../time/days'
 import { addDays, startOfWeek } from '../time/week'
 
 export const PICK_VIEWS = ['day', 'week', 'month', 'months'] as const
@@ -115,5 +109,5 @@ export function applyPick(
   }
   const wanted = item.type === 'task' ? defaults.taskStart : defaults.eventStart
   const startMs = atMinutes(target.dayMs, wanted === 'allDay' ? FALLBACK_START_MINUTE : wanted)
-  return timed(startMs, startMs + dropDuration(item) * MINUTE_MS)
+  return timed(startMs, dropEnd(item, startMs))
 }

@@ -5,7 +5,9 @@ import { describeWhen, formatMinutes, formatTime, type Translate } from '../form
 import { isBar, isScheduled } from '../layout/day-grid'
 import type { DefaultStart } from '../settings/settings'
 import {
+  addClock,
   atMinutes,
+  clockLength,
   dayDiff,
   MINUTE_MS,
   MINUTES_PER_DAY,
@@ -47,15 +49,19 @@ const EVENT_MINUTES = 60
 const TASK_MINUTES = 30
 
 /**
- * Dauer in Minuten, die der Eintrag auf einer Uhrzeit bekommt. Ein Termin mit Uhrzeit behält
- * seine Dauer, auch über mehrere Tage: Ziehen kürzt nie still.
+ * Dauer in Minuten nach der Uhr, die der Eintrag auf einer Uhrzeit bekommt. Ein Termin mit Uhrzeit
+ * behält seine Dauer, auch über mehrere Tage: Ziehen kürzt nie still.
  */
 export function dropDuration(item: Item): number {
   const fallback = item.type === 'task' ? TASK_MINUTES : EVENT_MINUTES
   if (!isScheduled(item) || item.isAllDay) return fallback
-  const minutes = Math.round((item.endMs - item.startMs) / MINUTE_MS)
+  const minutes = Math.round(clockLength(item.startMs, item.endMs) / MINUTE_MS)
   return minutes > 0 ? minutes : fallback
 }
+
+/** Das Ende des Eintrags, wenn er um `startMs` beginnt */
+export const dropEnd = (item: Item, startMs: number): number =>
+  addClock(startMs, dropDuration(item) * MINUTE_MS)
 
 /** Der späteste Beginn im Raster: So endet der Eintrag noch am selben Tag, wenn er das kann */
 export const lastStartMinute = (durationMinutes: number): number =>
@@ -82,12 +88,12 @@ function onDay(item: Item, dayMs: number, defaults: DropDefaults, grabDays: numb
   }
   if (isScheduled(item)) {
     const startMs = atMinutes(addDays(dayMs, -grabDays), minutesOfDay(item.startMs))
-    return { startMs, endMs: startMs + (item.endMs - item.startMs) }
+    return { startMs, endMs: addClock(startMs, clockLength(item.startMs, item.endMs)) }
   }
   const start = defaultStart(item, defaults)
   if (start === 'allDay') return { isAllDay: true, startMs: dayMs, endMs: addDays(dayMs, 1) }
   const startMs = atMinutes(dayMs, start)
-  return { isAllDay: false, startMs, endMs: startMs + dropDuration(item) * MINUTE_MS }
+  return { isAllDay: false, startMs, endMs: dropEnd(item, startMs) }
 }
 
 function changesFor(
@@ -99,7 +105,7 @@ function changesFor(
   switch (target.kind) {
     case 'time': {
       const startMs = atMinutes(target.dayMs, target.minute)
-      return { isAllDay: false, startMs, endMs: startMs + dropDuration(item) * MINUTE_MS }
+      return { isAllDay: false, startMs, endMs: dropEnd(item, startMs) }
     }
     case 'allday': {
       const startMs = addDays(startOfDay(target.dayMs), -grabDays)

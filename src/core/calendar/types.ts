@@ -142,6 +142,11 @@ export interface Item {
   lastModifiedMs: number | null
   /** Kalender nicht beschreibbar oder Eintrag nicht änderbar */
   isReadOnly: boolean
+  /**
+   * Nur an der Serie, die das Speichern für «alle Vorkommen» liefert: ihre Zeiten von vorher,
+   * für «Rückgängig». Aus dem Vorkommen lassen sie sich nicht immer zurückrechnen.
+   */
+  seriesBefore?: Pick<Item, 'startMs' | 'endMs' | 'isAllDay'>
 }
 
 /** Ergebnis des Lesens je Kalender; ein Fehler betrifft nur seinen Kalender */

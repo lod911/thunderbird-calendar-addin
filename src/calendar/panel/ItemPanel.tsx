@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../../core/assign/assign'
 import { writableCalendars } from '../../core/calendar/choice'
 import { describeRule } from '../../core/calendar/repeat-rule'
-import type { Item, ItemChanges, ItemType } from '../../core/calendar/types'
+import type { Item, ItemType } from '../../core/calendar/types'
 import type { Slot } from '../../core/find-time/slots'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
 import { concernsGroup, othersOf } from '../../core/linked/linked'
@@ -44,7 +44,7 @@ import {
 import type { PickTarget } from '../../core/pick/pick'
 import { recentOf } from '../../core/quick/quick'
 import { SHIFT_KEYS, shiftLabel } from '../../core/shift/shift'
-import { rowKey } from '../../core/store/calendar-store'
+import { LOST_OCCURRENCE, rowKey } from '../../core/store/calendar-store'
 import { MINUTE_MS, startOfDay } from '../../core/time/days'
 import { addDays } from '../../core/time/week'
 import { linkedQuestion } from '../../core/write/question'
@@ -93,16 +93,6 @@ const descriptionHtml = (of: { descriptionHtml: string; descriptionText: string 
   of.descriptionHtml || htmlOfText(of.descriptionText)
 
 const NO_SLOTS: Slot[] = []
-
-/**
- * Der Eintrag im Feld, nachdem er gespeichert ist. Gingen die Angaben an die ganze Serie, liefert
- * das Speichern die Serie; im Feld bleibt das Vorkommen, solange es Zeit und Regel behält.
- */
-function savedInPanel(tidy: Draft, item: Item, changes: ItemChanges, saved: Item): Item {
-  const isSeriesNow = item.recurrenceId !== null && saved.recurrenceId === null && saved.isSeries
-  const isMoved = 'startMs' in changes || 'endMs' in changes || 'isAllDay' in changes
-  return isSeriesNow && !isMoved && !isRepeatChanged(tidy) ? { ...item, ...changes } : saved
-}
 
 export function ItemPanel({ filter }: Props) {
   const { state } = usePanel()
@@ -155,7 +145,10 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   /** Felder, die mit Datum und Zeit nichts zu tun haben */
   const setField = (fields: Partial<Draft>) => set((current) => ({ ...current, ...fields }), true)
 
-  // Fokus ins Feld, sobald es einen anderen Eintrag zeigt; nach dem Schliessen zurück
+  const isAsking = useRef(false)
+  isAsking.current = actions.isAsking
+  // Fokus ins Feld, sobald es einen anderen Eintrag zeigt; nach dem Schliessen zurück. Eine offene
+  // Rückfrage behält ihn.
   useEffect(() => {
     const before = document.activeElement
     // Was zum vorherigen Eintrag gehörte, gilt für diesen nicht
@@ -165,8 +158,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     setAssigning(false)
     setRepeating(false)
     setPicking(null)
-    ;(isLocked ? root.current : titleInput.current)?.focus()
+    if (!isAsking.current) (isLocked ? root.current : titleInput.current)?.focus()
     return () => {
+      if (isAsking.current) return
       if (before instanceof HTMLElement && before.isConnected) before.focus()
     }
   }, [operation])
@@ -233,7 +227,12 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       return attendeesInput.current?.focus()
     }
     setError(null)
-    await panel.write(operation, () => written(entered, isToggling), draft)
+    await panel.write(
+      operation,
+      () => written(entered, isToggling),
+      draft,
+      (saved) => reopened(entered, saved),
+    )
   }
 
   /** @returns Der gespeicherte Eintrag; `null`: abgebrochen oder gescheitert */
@@ -287,7 +286,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       if (!answer) return null
       if (answer.allLinked) {
         const own = await linked.saveAll(tidy, all)
-        return own && savedInPanel(tidy, tidy.item, edited, own)
+        return own
       }
     }
     const wasDone = tidy.item.isCompleted
@@ -308,8 +307,25 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     }
     if (Object.keys(changes).length === 0) return tidy.item
     const message = isToggling ? toggled() : saved({ ...tidy.item, ...changes })
-    const changed = await actions.change(tidy.item, changes, message)
-    return changed && savedInPanel(tidy, tidy.item, changes, changed)
+    return actions.change(tidy.item, changes, message)
+  }
+
+  /**
+   * Ging ein Vorkommen an die ganze Serie, liefert das Speichern die Serie. Wer weitergeschrieben
+   * hat, bearbeitet aber weiterhin sein Vorkommen; mit der Zeit kann dessen Kennung gewandert sein.
+   */
+  async function reopened(entered: Draft, saved: Item): Promise<Item> {
+    const { item: before, startMs, endMs, isAllDay } = entered
+    const isSeriesNow = before?.recurrenceId && saved.recurrenceId === null && saved.isSeries
+    if (!isSeriesNow) return saved
+    // Mit einer neuen Zeit kann die alte Kennung einem anderen Vorkommen gehören
+    const recurrenceId = startMs === before.startMs ? before.recurrenceId : null
+    // Gespeichert ist bereits; ein Lesefehler ändert daran nichts
+    const found =
+      startMs === null
+        ? undefined
+        : await store.occurrenceAt({ ...saved, recurrenceId }, startMs).catch(() => undefined)
+    return found ?? { ...saved, startMs, endMs, isAllDay, recurrenceId: LOST_OCCURRENCE }
   }
 
   async function finish(run: (entry: Item) => Promise<boolean>) {

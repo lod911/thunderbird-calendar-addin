@@ -1,5 +1,5 @@
 // Was der User am Kalender ändert: fragen, wenn nötig, speichern, melden, rückgängig machen.
-import { type ComponentChildren, createContext } from 'preact'
+import { type ComponentChildren, createContext, Fragment } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../core/assign/assign'
 import type { Item, ItemChanges, ItemDraft, MoveTarget, WriteOptions } from '../core/calendar/types'
@@ -153,15 +153,12 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   const [toasts, setToasts] = useState<ToastState[]>([])
   const [pending, setPending] = useState<Item | null>(null)
   const [moved, setMoved] = useState<Moved | null>(null)
-  const [asked, setAsked] = useState<{
-    question: Question
-    resolve(answer: Answer | null): void
-  } | null>(null)
-  const [excerptAsked, setExcerptAsked] = useState<{
-    calendarName: string
-    resolve(level: ExcerptLevel | null): void
-  } | null>(null)
-  const isAsking = asked !== null || excerptAsked !== null
+  /** Die offene Rückfrage; es gibt immer höchstens eine */
+  const [dialog, setDialog] = useState<{ key: number; content: ComponentChildren } | null>(null)
+  const isAsking = dialog !== null
+  const dialogs = useRef(0)
+  /** Bricht die offene Rückfrage ab; nach einer Antwort ohne Wirkung */
+  const cancelDialog = useRef(() => {})
   const sequence = useRef(0)
   const [log] = useState(() => new WriteLog())
 
@@ -214,19 +211,33 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
   /** Gleich nach der Meldung zum gespeicherten Eintrag aufzurufen */
   const noteMoved = useCallback((item: Item) => setMoved({ item, toastId: sequence.current }), [])
 
-  const ask = useCallback(
-    (question: Question) =>
-      new Promise<Answer | null>((resolve) => {
-        setAsked({ question, resolve })
+  /** Verdrängt die neue Rückfrage eine offene, gilt diese als abgebrochen */
+  const showDialog = useCallback(
+    <T,>(render: (onAnswer: (answer: T | null) => void) => ComponentChildren) =>
+      new Promise<T | null>((resolve) => {
+        cancelDialog.current()
+        cancelDialog.current = () => resolve(null)
+        dialogs.current += 1
+        const key = dialogs.current
+        const content = render((answer) => {
+          setDialog((shown) => (shown?.key === key ? null : shown))
+          resolve(answer)
+        })
+        setDialog({ key, content })
       }),
     [],
   )
+  const ask = useCallback(
+    (question: Question) =>
+      showDialog<Answer>((onAnswer) => <AskDialog question={question} onAnswer={onAnswer} />),
+    [showDialog],
+  )
   const askExcerpt = useCallback(
     (calendarName: string) =>
-      new Promise<ExcerptLevel | null>((resolve) => {
-        setExcerptAsked({ calendarName, resolve })
-      }),
-    [],
+      showDialog<ExcerptLevel>((onAnswer) => (
+        <ExcerptDialog calendarName={calendarName} onAnswer={onAnswer} />
+      )),
+    [showDialog],
   )
 
   const prepare = useCallback(
@@ -234,9 +245,11 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       const question = questionFor(item, store.calendar(item.calendarId), 'change', changes)
       let answer: Answer = {}
       if (question) {
-        setPending({ ...item, ...changes })
+        const own = { ...item, ...changes }
+        setPending(own)
         const given = await ask(question)
-        setPending(null)
+        // Hat eine andere Rückfrage diese verdrängt, steht dort schon deren Eintrag
+        setPending((shown) => (shown === own ? null : shown))
         if (!given) return null
         answer = given
       }
@@ -481,24 +494,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         keptColor={settings.keptToastColor}
         onDismiss={dismissToast}
       />
-      {asked && (
-        <AskDialog
-          question={asked.question}
-          onAnswer={(answer) => {
-            setAsked(null)
-            asked.resolve(answer)
-          }}
-        />
-      )}
-      {excerptAsked && (
-        <ExcerptDialog
-          calendarName={excerptAsked.calendarName}
-          onAnswer={(level) => {
-            setExcerptAsked(null)
-            excerptAsked.resolve(level)
-          }}
-        />
-      )}
+      {dialog && <Fragment key={dialog.key}>{dialog.content}</Fragment>}
     </ActionsContext.Provider>
   )
 }

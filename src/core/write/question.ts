@@ -187,7 +187,7 @@ export interface Undo {
 
 /**
  * Der Auftrag, der eine Änderung zurücknimmt. `saved` ist, was das Speichern geliefert hat: bei
- * «alle Vorkommen» die Serie, deren Zeiten um denselben Schritt zurückwandern.
+ * «alle Vorkommen» die Serie samt den Zeiten, die sie vorher hatte.
  */
 export function undoChanges(
   before: Item,
@@ -197,16 +197,8 @@ export function undoChanges(
 ): Undo {
   const wholeSeries = options.scope === 'all' && before.recurrenceId !== null
   const previous: Record<string, unknown> = {}
-  for (const key of Object.keys(changes) as (keyof ItemChanges)[]) {
-    const [was, now, stored] = [before[key], changes[key], saved[key]]
-    const isShift =
-      wholeSeries &&
-      (key === 'startMs' || key === 'endMs') &&
-      typeof was === 'number' &&
-      typeof now === 'number' &&
-      typeof stored === 'number'
-    previous[key] = isShift ? stored - (now - was) : was
-  }
+  const old = wholeSeries ? { ...before, ...saved.seriesBefore } : before
+  for (const key of Object.keys(changes) as (keyof ItemChanges)[]) previous[key] = old[key]
   const scope: WriteOptions = options.scope ? { scope: options.scope } : {}
   return { item: saved, changes: previous as ItemChanges, options: scope }
 }

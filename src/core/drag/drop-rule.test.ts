@@ -39,6 +39,35 @@ describe('Raster beim Ziehen', () => {
   })
 })
 
+// Umstellung in der Schweiz: 28. März und 31. Oktober 2027
+describe.each([
+  ['Frühling', 2, 27],
+  ['Herbst', 9, 30],
+])('Nachttermin und Zeitumstellung im %s', (_season, month, day) => {
+  const night = (from: number) => ({
+    startMs: new Date(2027, month, from, 22).getTime(),
+    endMs: new Date(2027, month, from + 1, 6).getTime(),
+  })
+  const dayMs = new Date(2027, month, day).getTime()
+  const shift = item({ title: 'Nachtwache', ...night(day - 3) })
+
+  it('behält Beginn und Ende nach der Uhr, wenn er in die Umstellungsnacht rückt', () => {
+    expect(applyDrop(shift, { kind: 'day', dayMs }, defaults)).toEqual({ changes: night(day) })
+    expect(applyDrop(shift, { kind: 'time', dayMs, minute: 22 * 60 }, defaults)).toEqual({
+      changes: { isAllDay: false, ...night(day) },
+    })
+  })
+
+  it('behält sie auch, wenn er die Umstellungsnacht verlässt', () => {
+    const moved = item({ title: 'Nachtwache', ...night(day) })
+    const before = new Date(2027, month, day - 3).getTime()
+    expect(applyDrop(moved, { kind: 'day', dayMs: before }, defaults)).toEqual({
+      changes: night(day - 3),
+    })
+    expect(dropDuration(moved)).toBe(8 * 60)
+  })
+})
+
 describe('Termin mit Uhrzeit über mehrere Tage (V107)', () => {
   const trip = item({ title: 'Reise', startMs: at(11, 9), endMs: at(13, 17) })
 

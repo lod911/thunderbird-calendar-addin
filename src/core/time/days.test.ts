@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addClock,
   addMonths,
   atMinutes,
+  clockLength,
   dayDiff,
   isoDate,
   isoWeek,
@@ -23,6 +25,25 @@ describe('Rechnen mit Tagen', () => {
   it('erkennt denselben Kalendertag', () => {
     expect(isSameDay(at(2027, 1, 12, 0, 0), at(2027, 1, 12, 23, 59))).toBe(true)
     expect(isSameDay(at(2027, 1, 12, 23, 59), at(2027, 1, 13, 0, 0))).toBe(false)
+  })
+
+  it('misst die Dauer nach der Uhr, auch in den Nächten der Zeitumstellung', () => {
+    for (const [month, day] of [
+      [3, 27],
+      [10, 30],
+      [1, 12],
+    ] as const) {
+      const [startMs, endMs] = [at(2027, month, day, 22), at(2027, month, day + 1, 6)]
+      expect(clockLength(startMs, endMs)).toBe(8 * 3_600_000)
+      expect(addClock(startMs, 8 * 3_600_000)).toBe(endMs)
+    }
+  })
+
+  it('setzt das Ende auch in der doppelten Stunde im Herbst nach den Beginn', () => {
+    // 2 Uhr gibt es am 31. Oktober zweimal: um 0 und um 1 Uhr Weltzeit
+    const second = Date.UTC(2027, 9, 31, 1)
+    expect(addClock(second, 900_000)).toBe(second + 900_000)
+    expect(clockLength(second - 900_000, second + 300_000)).toBe(1_200_000)
   })
 
   it('zählt Kalendertage, auch über die Zeitumstellung hinweg', () => {

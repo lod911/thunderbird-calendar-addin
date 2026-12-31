@@ -30,6 +30,22 @@ export function atMinutes(ms: number, minutes: number): number {
   return day.getTime()
 }
 
+const zoneOffsetMs = (ms: number) => new Date(ms).getTimezoneOffset() * MINUTE_MS
+
+/** Dauer nach der Uhr: Von 22 bis 6 Uhr sind es immer acht Stunden, auch bei der Zeitumstellung */
+export function clockLength(startMs: number, endMs: number): number {
+  const length = endMs - startMs - (zoneOffsetMs(endMs) - zoneOffsetMs(startMs))
+  // In der doppelten Stunde im Herbst kann die Uhr beim Ende weniger zeigen als beim Beginn
+  return length > 0 ? length : endMs - startMs
+}
+
+/** Das Ende nach einer Dauer, die nach der Uhr gerechnet ist */
+export function addClock(startMs: number, length: number): number {
+  const end = new Date(startMs)
+  end.setMilliseconds(end.getMilliseconds() + length)
+  return length > 0 && end.getTime() <= startMs ? startMs + length : end.getTime()
+}
+
 export function startOfMonth(ms: number): number {
   const day = new Date(ms)
   return new Date(day.getFullYear(), day.getMonth(), 1).getTime()

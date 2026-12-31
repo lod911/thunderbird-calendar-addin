@@ -127,9 +127,14 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       record('listCalendars', [])
       return source.calendars
     },
-    getItems: async (startMs, endMs, calendarIds) => {
-      record('getItems', calendarIds ? [startMs, endMs, calendarIds] : [startMs, endMs])
+    getItems: async (fromMs, toMs, calendarIds) => {
+      record('getItems', calendarIds ? [fromMs, toMs, calendarIds] : [fromMs, toMs])
       await gate
+      // Thunderbird rechnet in ganzen Sekunden
+      const [startMs, endMs] = [fromMs, toMs].map((ms) => Math.floor(ms / 1000) * 1000) as [
+        number,
+        number,
+      ]
       return perCalendar(
         calendarIds,
         (i) =>
@@ -192,6 +197,12 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       write()
       if (isHeld(ref.id)) await writeGate?.opened
       const found = find(ref)
+      const first = source.items.find((i) => i.id === found.id) ?? found
+      const seriesBefore = {
+        startMs: first.startMs,
+        endMs: first.endMs,
+        isAllDay: first.isAllDay,
+      }
       Object.assign(found, changes)
       if ('repeatRule' in changes) withRule(found)
       // Wie Thunderbird: Mit dem Abhaken steht der Zeitpunkt am Eintrag
@@ -199,8 +210,8 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       source.emit({ what: 'modified', item: found })
       // Wie das Experiment: Gilt die Änderung der ganzen Serie, kommt die Serie zurück
       if (options.scope === 'all' && found.recurrenceId !== null) {
-        const first = source.items.find((i) => i.id === found.id) ?? found
-        return { ...found, recurrenceId: null, startMs: first.startMs, endMs: first.endMs }
+        const { startMs, endMs } = first
+        return { ...found, recurrenceId: null, startMs, endMs, seriesBefore }
       }
       return { ...found }
     },

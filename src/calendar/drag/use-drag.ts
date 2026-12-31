@@ -6,6 +6,7 @@ import {
   type DropDefaults,
   type DropTarget,
   dropDuration,
+  dropEnd,
   dropLabel,
   lastStartMinute,
   overlapping,
@@ -174,12 +175,7 @@ export function useDrag(handlers: DragHandlers): void {
       )
       const dayMs = parseIsoDate(zone.dataset.date ?? '')
       const startMs = atMinutes(dayMs, minute)
-      const hits = overlapping(
-        latest.current.itemsOn(dayMs),
-        item,
-        startMs,
-        startMs + duration * MINUTE_MS,
-      )
+      const hits = overlapping(latest.current.itemsOn(dayMs), item, startMs, dropEnd(item, startMs))
       const hitKeys = new Set(hits.map(itemKey))
       for (const block of zone.querySelectorAll<HTMLElement>('.blk')) {
         if (!hitKeys.has(block.dataset.key ?? '')) continue

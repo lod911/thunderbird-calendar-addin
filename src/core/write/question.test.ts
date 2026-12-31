@@ -242,10 +242,12 @@ describe('Rückgängig', () => {
     })
   })
 
-  it('schiebt bei «alle Vorkommen» die Serie um denselben Schritt zurück', () => {
+  it('stellt bei «alle Vorkommen» die Zeiten her, welche die Serie vor dem Speichern hatte', () => {
     const one = { ...before, isSeries: true, recurrenceId: 'r3' }
-    // Die Serie beginnt am 10.; nach dem Verschieben um zwei Tage und zwei Stunden am 12.
-    const series = { ...one, recurrenceId: null, startMs: at(12, 11), endMs: at(12, 12) }
+    // Die Serie begann am 10. und dauerte länger als dieses Vorkommen
+    const seriesBefore = { startMs: at(10, 9), endMs: at(10, 12), isAllDay: false }
+    const times = { startMs: at(12, 11), endMs: at(12, 12) }
+    const series = { ...one, recurrenceId: null, ...times, seriesBefore }
 
     expect(
       undoChanges(one, { startMs: at(14, 11), endMs: at(14, 12), title: 'Neu' }, series, {
@@ -253,8 +255,18 @@ describe('Rückgängig', () => {
       }),
     ).toEqual({
       item: series,
-      changes: { startMs: at(10, 9), endMs: at(10, 10), title: 'Alt' },
+      changes: { startMs: at(10, 9), endMs: at(10, 12), title: 'Alt' },
       options: { scope: 'all' },
     })
+  })
+
+  it('macht die Serie nicht ganztägig, wenn nur das geänderte Vorkommen es war', () => {
+    const one = item({ isSeries: true, recurrenceId: 'r3', isAllDay: true })
+    const seriesBefore = { startMs: at(10, 9), endMs: at(10, 10), isAllDay: false }
+    const series = { ...one, recurrenceId: null, seriesBefore }
+
+    const undo = undoChanges(one, { isAllDay: false }, series, { scope: 'all' })
+
+    expect(undo.changes).toEqual({ isAllDay: false })
   })
 })

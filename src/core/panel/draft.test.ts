@@ -145,6 +145,30 @@ describe('Datum und Zeit im Feld ändern', () => {
     expect(withStartDay(fair, at(20))).toMatchObject({ startMs: at(20), endMs: at(23) })
   })
 
+  // Umstellung in der Schweiz: 28. März und 31. Oktober 2027
+  it.each([
+    ['Frühling', 2, 27],
+    ['Herbst', 9, 30],
+  ])(
+    'lässt einen Nachttermin in der Umstellungsnacht im %s um 6 Uhr enden',
+    (_name, month, day) => {
+      const time = (date: number, hour: number) => new Date(2027, month, date, hour).getTime()
+      const night = { startMs: time(day, 22), endMs: time(day + 1, 6) }
+      const before = draftOf(item({ startMs: time(day - 3, 22), endMs: time(day - 2, 6) }))
+      expect(withStartDay(before, time(day, 0))).toMatchObject(night)
+
+      const early = draftOf(item({ startMs: time(day, 14), endMs: time(day, 22) }))
+      expect(withStartMinute(early, 22 * 60)).toMatchObject(night)
+    },
+  )
+
+  it('behält die Dauer einer Aufgabe auch über die Umstellung', () => {
+    const time = (date: number, hour: number) => new Date(2027, 2, date, hour).getTime()
+    const task = draftOf(item({ type: 'task', startMs: time(24, 22), endMs: time(25, 6) }))
+    const moved = withStartDay(task, time(27, 0))
+    expect(moved.endMs).toBe(time(27, 22) + moved.estimateMinutes * 60_000)
+  })
+
   it('setzt den letzten Tag eines ganztägigen Termins, nie vor den ersten', () => {
     expect(withEndDay(fair, at(18))).toMatchObject({ startMs: at(13), endMs: at(19) })
     expect(withEndDay(fair, at(11))).toMatchObject({ startMs: at(13), endMs: at(14) })

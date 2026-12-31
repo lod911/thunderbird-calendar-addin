@@ -16,7 +16,15 @@ import { overlapping } from '../drag/drop-rule'
 import { applyPick, type PickTarget } from '../pick/pick'
 import type { Settings } from '../settings/settings'
 import { type ShiftKey, shiftDay } from '../shift/shift'
-import { atMinutes, dayDiff, MINUTE_MS, minutesOfDay, startOfDay } from '../time/days'
+import {
+  addClock,
+  atMinutes,
+  clockLength,
+  dayDiff,
+  MINUTE_MS,
+  minutesOfDay,
+  startOfDay,
+} from '../time/days'
 import { addDays } from '../time/week'
 import { isFormatted } from './description'
 
@@ -261,6 +269,10 @@ const withTaskEnd = (draft: Draft): Draft =>
     ? { ...draft, endMs: draft.startMs + draft.estimateMinutes * MINUTE_MS }
     : draft
 
+/** Das Ende zum neuen Beginn: beim Termin nach der Uhr, bei der Aufgabe nach ihrer Dauer */
+const movedEnd = (type: ItemType, startMs: number, endMs: number, toMs: number): number =>
+  type === 'task' ? toMs + (endMs - startMs) : addClock(toMs, clockLength(startMs, endMs))
+
 /** Setzt den Tag; Uhrzeit und Dauer bleiben, Ganztägiges behält seine Länge */
 export function withStartDay(draft: Draft, dayMs: number, context?: DraftContext): Draft {
   const day = startOfDay(dayMs)
@@ -274,7 +286,7 @@ export function withStartDay(draft: Draft, dayMs: number, context?: DraftContext
     return { ...draft, startMs: addDays(draft.startMs, days), endMs: addDays(draft.endMs, days) }
   }
   const startMs = atMinutes(day, minutesOfDay(draft.startMs))
-  return { ...draft, startMs, endMs: startMs + (draft.endMs - draft.startMs) }
+  return { ...draft, startMs, endMs: movedEnd(draft.type, draft.startMs, draft.endMs, startMs) }
 }
 
 /** Der letzte Tag eines ganztägigen Eintrags; nie vor dem ersten */
@@ -287,7 +299,8 @@ export function withEndDay(draft: Draft, dayMs: number): Draft {
 export function withStartMinute(draft: Draft, minute: number): Draft {
   if (draft.startMs === null || draft.endMs === null) return draft
   const startMs = atMinutes(draft.startMs, minute)
-  return withTaskEnd({ ...draft, startMs, endMs: startMs + (draft.endMs - draft.startMs) })
+  const endMs = movedEnd(draft.type, draft.startMs, draft.endMs, startMs)
+  return withTaskEnd({ ...draft, startMs, endMs })
 }
 
 /** Das Ende am Tag des Beginns; liegt es nicht danach, ist der Folgetag gemeint */

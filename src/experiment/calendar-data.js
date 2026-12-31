@@ -359,15 +359,48 @@ function applyTimes(item, changes) {
   const start = isAllDay ? toDay(startMs) : toTime(startMs, oldStart ?? oldEnd)
   const end = isAllDay ? toDay(endMs) : toTime(endMs, oldEnd ?? oldStart)
   if (!isTask) {
-    item.startDate = start
+    setSeriesStart(item, 'startDate', start)
     item.endDate = end
   } else if (!oldStart && oldEnd && startMs === endMs) {
     // Eine Aufgabe mit nur einem Fälligkeitsdatum bekommt keinen Beginn dazu
     item.dueDate = end
   } else {
-    item.entryDate = start
+    setSeriesStart(item, 'entryDate', start)
     item.dueDate = end
   }
+}
+
+/**
+ * Setzt den Beginn; bei einer Serie wandern Auslassungen, Ausnahmen und Enddatum nach der Uhr mit.
+ * Thunderbird verschiebt sie um die verstrichene Zeit: Liegt eine Zeitumstellung zwischen altem
+ * und neuem Beginn, träfen sie ihr Vorkommen um eine Stunde nicht mehr.
+ */
+function setSeriesStart(item, field, start) {
+  const info = item.recurrenceInfo
+  const oldStart = item[field]
+  if (!info || !oldStart || oldStart.isDate || start.isDate) {
+    item[field] = start
+    return
+  }
+  const zone = start.timezone
+  const step = toClock(toMs(start), zone) - toClock(toMs(oldStart), zone)
+  const moved = (date) =>
+    toDateTime(fromClock(toClock(toMs(date), zone) + step, zone)).getInTimezone(date.timezone)
+  const entries = info.getRecurrenceItems().flatMap((entry) => {
+    const key = entry.date ? 'date' : 'untilDate'
+    if (key === 'untilDate' && entry.isByCount) return []
+    const date = entry[key]
+    return date && !date.isDate ? [{ entry, key, date: moved(date) }] : []
+  })
+  const exceptions = info.getExceptionIds().map((id) => {
+    const exception = info.getExceptionFor(id).clone()
+    if (!id.isDate) exception.recurrenceId = moved(id)
+    return exception
+  })
+  item[field] = start
+  for (const { entry, key, date } of entries) entry[key] = date
+  for (const id of info.getExceptionIds()) info.removeExceptionFor(id)
+  for (const exception of exceptions) info.modifyException(exception, true)
 }
 
 function applyReminders(item, reminders) {
@@ -617,7 +650,12 @@ async function findItem(calendar, { id, recurrenceId }, scope) {
     if (scope === 'this') throw new DataError('invalid-item', 'Das Vorkommen der Serie fehlt')
     return { parent, occurrence: null }
   }
-  const date = cal.createDateTime(recurrenceId)
+  let date = cal.createDateTime(recurrenceId)
+  const zone = parent.recurrenceStartDate?.timezone
+  // In Weltzeit gerechnet endete ein Vorkommen in der Nacht der Zeitumstellung 1 h daneben
+  if (date.timezone.isUTC && !date.isDate && zone && !zone.isFloating) {
+    date = date.getInTimezone(zone)
+  }
   const after = date.clone()
   if (date.isDate) after.day += 1
   else after.second += 1
@@ -677,13 +715,59 @@ function nextOccurrence(info, from) {
   return null
 }
 
-/** Für «alle Vorkommen»: der Schritt, um den das Vorkommen wandert, gilt für die ganze Serie */
+/** Was die Uhr in dieser Zeitzone zeigt, als Zahl: Ein Tag hat so immer 24 Stunden */
+const toClock = (ms, zone) => {
+  const { year, month, day, hour, minute, second } = toDateTime(ms).getInTimezone(zone)
+  return Date.UTC(year, month, day, hour, minute, second)
+}
+const fromClock = (clock, zone) => {
+  const time = new Date(clock)
+  const date = cal.createDateTime()
+  date.resetTo(
+    time.getUTCFullYear(),
+    time.getUTCMonth(),
+    time.getUTCDate(),
+    time.getUTCHours(),
+    time.getUTCMinutes(),
+    time.getUTCSeconds(),
+    zone,
+  )
+  return toMs(date)
+}
+
+/**
+ * Für «alle Vorkommen»: der Schritt, um den das Vorkommen wandert, gilt für die ganze Serie.
+ * Gerechnet wird mit der Uhrzeit, denn die Umstellung auf Sommerzeit kann zwischen dem ersten
+ * Vorkommen und dem verschobenen liegen.
+ */
 function shiftToSeries(changes, occurrence, parent) {
   const [from, to] = [describeItem(occurrence), describeItem(parent)]
+  const isAllDay = changes.isAllDay ?? from.isAllDay
+  const { first } = spanOf(parent)
+  const hasOwnZone = !isAllDay && first && !first.isDate && !first.timezone.isFloating
+  const zone = hasOwnZone ? first.timezone : cal.dtz.defaultTimezone
+  const clock = (ms) => toClock(ms, zone)
   const shifted = { ...changes }
-  if (typeof changes.startMs === 'number')
-    shifted.startMs = to.startMs + changes.startMs - from.startMs
-  if (typeof changes.endMs === 'number') shifted.endMs = to.endMs + changes.endMs - from.endMs
+  let begin = clock(to.startMs)
+  if (typeof changes.startMs === 'number') {
+    begin += clock(changes.startMs) - clock(from.startMs)
+    shifted.startMs = fromClock(begin, zone)
+  }
+  if (typeof changes.endMs === 'number') {
+    // Thunderbird zählt die verstrichene Zeit des ersten Vorkommens nach der Uhr zu jedem Beginn.
+    // Sie muss darum gleich bleiben, auch wenn die Serie in der Nacht einer Umstellung beginnt.
+    const endMs = to.endMs ?? to.startMs
+    const duration = isAllDay ? clock(endMs) - clock(to.startMs) : endMs - to.startMs
+    // Eine Ausnahme kann länger dauern als die Serie: Es zählt, um wie viel sich ihre Dauer ändert
+    const length = clock(changes.endMs) - clock(changes.startMs ?? from.startMs)
+    const step = length - (clock(from.endMs) - clock(from.startMs))
+    // Umgewandelt (ganztägig, mit Uhrzeit) oder so gekürzt, dass nichts bliebe: die neue Dauer
+    const takesLength = isAllDay !== from.isAllDay || (step !== 0 && duration + step <= 0)
+    const newDuration = takesLength ? length : duration + step
+    shifted.endMs = isAllDay
+      ? fromClock(begin + newDuration, zone)
+      : (shifted.startMs ?? to.startMs) + newDuration
+  }
   return shifted
 }
 
@@ -849,7 +933,10 @@ async function modifyItem(ref, changes, scope, notify) {
   const result = onlyThis
     ? saved.parentItem.recurrenceInfo.getOccurrenceFor(occurrence.recurrenceId)
     : saved
-  return describeItem(result)
+  if (!occurrence || onlyThis) return describeItem(result)
+  // «Rückgängig» stellt genau diese Zeiten wieder her
+  const { startMs, endMs, isAllDay } = describeItem(parent)
+  return { ...describeItem(result), seriesBefore: { startMs, endMs, isAllDay } }
 }
 
 async function deleteItem(ref, scope, notify) {
@@ -916,7 +1003,7 @@ function converted(old, type) {
  */
 async function moveItem(ref, target, changes, notify) {
   const source = findCalendar(ref.calendarId, cal.acl.userCanDeleteItemsFromCalendar)
-  const { parent } = await findItem(source, ref, 'all')
+  const { parent, occurrence } = await findItem(source, ref, 'all')
   const destination =
     target.calendarId && target.calendarId !== source.id
       ? findCalendar(target.calendarId, cal.acl.userCanAddItemsToCalendar)
@@ -929,7 +1016,7 @@ async function moveItem(ref, target, changes, notify) {
   if (!isConverted && destination === source) return modifyItem(ref, changes, 'all', notify)
 
   const item = isConverted ? converted(parent, isTask ? 'task' : 'event') : parent.clone()
-  applyChanges(item, changes, destination)
+  applyChanges(item, occurrence ? shiftToSeries(changes, occurrence, parent) : changes, destination)
   item.calendar = destination
   const saved = await store(() => destination.addItem(item))
   try {
