@@ -461,12 +461,53 @@ describe('Overlay «Wann?» bedienen', () => {
       expect(name.getBoundingClientRect().height).toBeLessThan(30)
     })
 
+    it('steht ganz da, solange das Fenster breit genug ist; das Overlay wächst mit', async () => {
+      await page.viewport(1800, 800)
+      await openNamed(LONG.slice(0, 200))
+
+      const name = element('.pick .pkh .what')
+      expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth)
+      expect(box('.pick').width).toBeGreaterThan(1060)
+      expect(box('.pick').right).toBeLessThanOrEqual(window.innerWidth)
+    })
+
+    it('steht auch kurz in einer eigenen Zeile, das Overlay bleibt gleich breit', async () => {
+      await page.viewport(1800, 800)
+      await openNamed('Kurz')
+
+      expect(box('.pick .pkh .what').bottom).toBeLessThanOrEqual(box('.pick .pkh b').top)
+      for (const view of ['day', 'week', 'month', 'months']) {
+        await app.click(`.pick .pkh [data-view="${view}"]`)
+        expect(box('.pick').width).toBe(1060)
+      }
+    })
+
     it('fehlt der Titel, stehen dort Art und Dauer', async () => {
       await openNamed('')
 
       expect(app.text('.pick .pkh .what')).toBe('Termin · 1 h')
       expect(box('.pick .pkh .what').bottom).toBeLessThanOrEqual(box('.pick .pkh b').top)
     })
+  })
+
+  it('lässt «Heute anzeigen» und die Pfeile links stehen, gleich wie lang der Titel ist', async () => {
+    app = await renderApp({ items: [meeting()] })
+    await dropOn('.blk[data-item="sitzung"]', '.mini .leg')
+    const lefts = () =>
+      ['.nav-today', '[aria-label="Zurück"]', '[aria-label="Weiter"]'].map(
+        (selector) => element(`.pick .pkh ${selector}`).getBoundingClientRect().left,
+      )
+    const start = lefts()
+    const heading = element('.pick .pkh b').getBoundingClientRect()
+    expect((start[0] ?? 0) - heading.right).toBeLessThan(20)
+
+    for (const view of ['day', 'week', 'month', 'months']) {
+      await app.click(`.pick .pkh [data-view="${view}"]`)
+      for (let step = 0; step < 3; step++) {
+        await app.click('.pick .pkh [aria-label="Weiter"]')
+        expect(lefts()).toEqual(start)
+      }
+    }
   })
 
   it('blättert mit Shift und Mausrad im Overlay; der Kalender dahinter bleibt stehen (K9.8)', async () => {

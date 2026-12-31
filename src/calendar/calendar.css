@@ -3294,10 +3294,32 @@ button.gap:focus-visible {
   font-size: 12.5px;
 }
 
-/* Der Name des Eintrags füllt eine eigene Zeile über «Wann?» */
+/* «Wann?»: Der Name steht in einer eigenen Zeile. Nur er macht das Overlay breiter, bis zum Rand
+   des Fensters; erst dann wird er gekürzt */
+.pick.when {
+  width: max-content;
+  min-width: min(1060px, 95vw);
+  max-width: 95vw;
+}
+
+.pick.when > :not(.pkh),
+.pkr {
+  contain: inline-size;
+}
+
+.pick.when > .pkh {
+  flex-flow: column nowrap;
+  align-items: stretch;
+}
+
+.pkr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .pkh .what {
-  flex: 0 0 100%;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

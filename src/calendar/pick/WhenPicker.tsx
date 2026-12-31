@@ -265,7 +265,7 @@ export function WhenPicker({
       }}
     >
       <div
-        class="pick"
+        class="pick when"
         role="dialog"
         aria-modal="true"
         aria-label={t('pickLabel')}
@@ -277,57 +277,59 @@ export function WhenPicker({
           <span class="muted what" title={subject}>
             {subject}
           </span>
-          <b>{t(mode === 'end' ? 'pickTitleEnd' : 'pickTitle')}</b>
-          <span class="sp" />
-          <button
-            type="button"
-            class="btn sm nav-today"
-            onClick={() => setPosition(pickPosition(now()))}
-          >
-            {t('navToday')}
-          </button>
-          <button
-            type="button"
-            class="ib"
-            aria-label={t('navBack')}
-            title={t('navBack')}
-            onClick={() => navigate(-1)}
-          >
-            <Icon name="left" />
-          </button>
-          <button
-            type="button"
-            class="ib"
-            aria-label={t('navForward')}
-            title={t('navForward')}
-            onClick={() => navigate(1)}
-          >
-            <Icon name="right" />
-          </button>
-          <span class="ttl">{pickTitle(view, position)}</span>
-          {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
-          <div class="seg" role="group" aria-label={t('viewGroupLabel')}>
-            {PICK_VIEWS.map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                data-view={candidate}
-                aria-pressed={candidate === view}
-                onClick={() => changeView(candidate)}
-              >
-                {t(VIEW_LABELS[candidate])}
-              </button>
-            ))}
+          <div class="pkr">
+            <b>{t(mode === 'end' ? 'pickTitleEnd' : 'pickTitle')}</b>
+            <button
+              type="button"
+              class="btn sm nav-today"
+              onClick={() => setPosition(pickPosition(now()))}
+            >
+              {t('navToday')}
+            </button>
+            <button
+              type="button"
+              class="ib"
+              aria-label={t('navBack')}
+              title={t('navBack')}
+              onClick={() => navigate(-1)}
+            >
+              <Icon name="left" />
+            </button>
+            <button
+              type="button"
+              class="ib"
+              aria-label={t('navForward')}
+              title={t('navForward')}
+              onClick={() => navigate(1)}
+            >
+              <Icon name="right" />
+            </button>
+            <span class="ttl">{pickTitle(view, position)}</span>
+            <span class="sp" />
+            {/* biome-ignore lint/a11y/useSemanticElements: Knopfgruppe, kein Formular */}
+            <div class="seg" role="group" aria-label={t('viewGroupLabel')}>
+              {PICK_VIEWS.map((candidate) => (
+                <button
+                  key={candidate}
+                  type="button"
+                  data-view={candidate}
+                  aria-pressed={candidate === view}
+                  onClick={() => changeView(candidate)}
+                >
+                  {t(VIEW_LABELS[candidate])}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              class="ib"
+              aria-label={t('buttonClose')}
+              title={t('buttonClose')}
+              onClick={onClose}
+            >
+              <Icon name="x" />
+            </button>
           </div>
-          <button
-            type="button"
-            class="ib"
-            aria-label={t('buttonClose')}
-            title={t('buttonClose')}
-            onClick={onClose}
-          >
-            <Icon name="x" />
-          </button>
         </div>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: Klick ins Raster wählt die Zeit; */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: mit der Tastatur über die Knöpfe unten */}

@@ -148,6 +148,11 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
     }
     if (id !== undefined && Object.keys(changes).length === 0) return onClose()
     isSent.current = true
+    // Gesperrt nähme die Kontowahl keine Taste mehr an, auch kein Escape
+    const root = dialog.current
+    if (document.activeElement === root?.querySelector('.qaccount')) {
+      root?.querySelector<HTMLElement>('[data-act="save"]')?.focus()
+    }
     setIsSaving(true)
     setOutcome(null)
     const result = await onSave(
@@ -197,6 +202,8 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
               id="quick-action-account"
               class="qaccount"
               value={accountId}
+              // Eine Ablehnung gilt dem Konto, für das gespeichert wurde
+              disabled={isSaving}
               onChange={(event) => {
                 setChosenAccountId(event.currentTarget.value)
                 setPicked(null)

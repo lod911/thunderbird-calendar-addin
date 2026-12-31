@@ -817,6 +817,69 @@ describe('Kopieren', () => {
     ])
   })
 
+  describe('solange gespeichert wird', () => {
+    let done: (late: QuickActionsAnswer | null) => Promise<void>
+    const saveButton = () => $('.qad [data-act="save"]')
+
+    /** Der Dialog kopiert nach «Lokale Ordner» und wartet, bis der Test mit `done` antwortet */
+    const openCopy = async () => {
+      state.accounts = [OFFICE, LOCAL]
+      answer = () =>
+        new Promise((resolve) => {
+          done = async (late) => {
+            resolve(late)
+            await settled()
+          }
+        })
+      await show()
+      await click('[data-copy="a"]')
+      await typeName('Neu')
+    }
+
+    it('ist die Kontowahl gesperrt; eine Ablehnung nennt das Konto, für das gespeichert wurde', async () => {
+      await openCopy()
+      expect(accountField().disabled).toBe(false)
+      await click('.qad [data-act="save"]')
+      expect(accountField().disabled).toBe(true)
+      expect(accountField().value).toBe('local')
+
+      await done({ state, problem: 'nameTaken' })
+      expect(errors()).toEqual(['«Neu» gibt es in Lokale Ordner schon.'])
+      expect(accountField().disabled).toBe(false)
+      await chooseAccount('office')
+      expect(accountField().value).toBe('office')
+    })
+
+    it('ist die Kontowahl nach einer fehlenden Antwort wieder bedienbar', async () => {
+      await openCopy()
+      await click('.qad [data-act="save"]')
+      await done(null)
+      expect(errors()).toEqual(['Linus-Mail antwortet gerade nicht. Versuche es nochmals.'])
+      expect(accountField().disabled).toBe(false)
+    })
+
+    it('geht Tab an der gesperrten Kontowahl vorbei im Kreis', async () => {
+      await openCopy()
+      await click('.qad [data-act="save"]')
+      expect(document.activeElement).toBe(saveButton())
+      await press('{Tab}')
+      expect(document.activeElement).toBe(nameField())
+      await press('{Shift>}{Tab}{/Shift}')
+      expect(document.activeElement).toBe(saveButton())
+    })
+
+    it('behält der Dialog den Fokus, auch wenn er in der Kontowahl lag; Escape schliesst', async () => {
+      await openCopy()
+      accountField().focus()
+      $<HTMLFormElement>('.qad form')?.requestSubmit()
+      await settled()
+      expect(accountField().disabled).toBe(true)
+      expect(document.activeElement).toBe(saveButton())
+      await press('{Escape}')
+      expect($('.qad')).toBeNull()
+    })
+  })
+
   it('kehrt mit Escape zum Knopf «Kopieren» zurück, ohne etwas zu speichern', async () => {
     await show()
     await click('[data-copy="a"]')

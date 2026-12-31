@@ -1,4 +1,4 @@
-const FOCUSABLE = 'button:not([disabled]), input, select, textarea, [tabindex="0"]'
+const FOCUSABLE = ':is(button, input, select, textarea, [tabindex="0"]):not(:disabled)'
 
 /** Tab und Umschalt+Tab gehen in `root` im Kreis und verlassen den Dialog nicht */
 export function keepTabInside(event: KeyboardEvent, root: HTMLElement | null): void {
