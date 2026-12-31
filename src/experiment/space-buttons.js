@@ -6,6 +6,9 @@
 // Umgestellt werden nur die eigenen Knöpfe und ihre Zeilen im Aufklappmenü der Bereichsleiste.
 // Angelegt und entfernt werden sie weiterhin von Thunderbird. Beim Abschalten des Add-ins stehen
 // sie wieder dort, wo Thunderbird sie hingesetzt hat, und der Trennstrich ist weg.
+//
+// Dazu sorgt es dafür, dass Thunderbirds oberste Symbolleiste in den Linus-Laschen sofort die
+// gespeicherte Belegung zeigt (`ToolbarSync`).
 /* global ExtensionCommon, ChromeUtils, Services */
 
 {
@@ -97,9 +100,92 @@
     }
   }
 
+  /**
+   * Hält die oberste Symbolleiste eines Hauptfensters auf dem Bereich der gezeigten Linus-Lasche.
+   *
+   * Öffnet Thunderbird die Lasche eines Add-ins, merkt es sich deren Bereich erst nach dem Wechsel
+   * und meldet ihn der Symbolleiste nicht mehr. Sie zeigt darum die Vorgabe statt der Belegung, die
+   * der User gespeichert hat, bis er einmal die Lasche wechselt. `sync` holt die Meldung nach.
+   */
+  class ToolbarSync {
+    /** Der Bereich, den Thunderbird der Symbolleiste zuletzt gemeldet hat */
+    announced = undefined
+    hasReported = false
+    isStopped = false
+
+    constructor(window) {
+      this.window = window
+      this.tabmail = window.document.getElementById('tabmail')
+      this.spacesElement = window.document.getElementById('spacesToolbar')
+      // Ohne `onTabPersist`: In der gespeicherten Sitzung soll nichts vom Add-in stehen
+      this.monitor = {
+        monitorName: 'linusKalenderToolbarMonitor',
+        onTabTitleChanged() {},
+        onTabSwitched: () => this.syncSoon(),
+      }
+    }
+
+    onSpaceChange = (event) => {
+      this.announced = event.detail
+    }
+
+    start() {
+      this.safely(() => {
+        this.spacesElement.addEventListener('spacechange', this.onSpaceChange)
+        this.tabmail.registerTabMonitor(this.monitor)
+      })
+    }
+
+    stop() {
+      this.isStopped = true
+      this.spacesElement?.removeEventListener('spacechange', this.onSpaceChange)
+      this.safely(() => this.tabmail.unregisterTabMonitor(this.monitor))
+    }
+
+    /** Nach dem laufenden Aufruf, aber noch vor dem nächsten Bild: Dann kennt die Lasche ihren Bereich */
+    syncSoon() {
+      Promise.resolve().then(() => this.sync())
+    }
+
+    sync() {
+      if (this.isStopped) return
+      this.safely(() => {
+        const toolbar = this.window.gSpacesToolbar
+        const tab = this.tabmail.currentTabInfo
+        // `null`: Thunderbird hat die Bereichsleiste dieses Fensters noch nicht aufgebaut
+        if (!tab || toolbar.spaces === null) return
+        const space = toolbar.spaces.find((candidate) => candidate.tabInSpace(tab))
+        if (!OWN_BUTTONS.includes(space?.name)) return
+        if (toolbar.currentSpace !== space) {
+          toolbar.tabMonitor.onTabSwitched(tab)
+        } else if (this.announced !== space) {
+          this.spacesElement.dispatchEvent(
+            new this.window.CustomEvent('spacechange', { detail: space }),
+          )
+        }
+      })
+    }
+
+    /** Ein Fehler hält weder Thunderbird noch das Add-in auf; je Fenster steht er einmal im Protokoll */
+    safely(run) {
+      try {
+        run()
+      } catch (error) {
+        if (this.hasReported) return
+        this.hasReported = true
+        console.error(
+          '[Linus-Kalender] Gespeicherte Symbolleiste erscheint erst nach einem Wechsel der Lasche',
+          error,
+        )
+      }
+    }
+  }
+
   this.spaceButtons = class extends ExtensionCommon.ExtensionAPI {
     /** Je Hauptfenster: die Beobachter, die neu eingesetzte Knöpfe an ihren Platz bringen */
     observers = new Map()
+    /** Je Hauptfenster: der Abgleich der obersten Symbolleiste */
+    toolbarSyncs = new Map()
     isWatching = false
 
     watch(window) {
@@ -121,6 +207,9 @@
       }
       this.observers.set(window, observer)
       safely()
+      const toolbarSync = new ToolbarSync(window)
+      this.toolbarSyncs.set(window, toolbarSync)
+      toolbarSync.start()
     }
 
     /** Mit dem Add-in (`events` im Manifest), noch vor dem Hintergrundskript */
@@ -133,6 +222,8 @@
         onUnloadWindow: (window) => {
           this.observers.get(window)?.disconnect()
           this.observers.delete(window)
+          this.toolbarSyncs.get(window)?.stop()
+          this.toolbarSyncs.delete(window)
         },
       })
     }
@@ -152,17 +243,23 @@
         }
       }
       this.observers.clear()
+      if (!isAppShutdown) for (const toolbarSync of this.toolbarSyncs.values()) toolbarSync.stop()
+      this.toolbarSyncs.clear()
     }
 
     getAPI() {
       return {
         spaceButtons: {
-          /** Ordnet jetzt, in jedem Hauptfenster; sonst geschieht es von selbst */
+          /**
+           * Ordnet jetzt, in jedem Hauptfenster, und gleicht die oberste Symbolleiste ab; sonst
+           * geschieht beides von selbst
+           */
           arrange: async () => {
             this.onStartup()
             for (const window of Services.wm.getEnumerator('mail:3pane')) {
               if (window.document.readyState === 'complete') this.watch(window)
               arrange(window.document)
+              this.toolbarSyncs.get(window)?.sync()
             }
           },
         },
