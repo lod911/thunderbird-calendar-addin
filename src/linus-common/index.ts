@@ -4,7 +4,7 @@
 // anderen Add-ins führen dort ein Abbild. Geändert wird nur das Original.
 
 /** Steigt mit jeder Änderung am Baustein; die Abbilder nennen sie in `SOURCE.json` */
-export const LINUS_COMMON_VERSION = '1.3.0'
+export const LINUS_COMMON_VERSION = '1.4.0'
 
 export * from './AboutSection'
 export * from './about'

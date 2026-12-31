@@ -740,7 +740,7 @@
   white-space: normal;
 }
 
-/* Der kleine Dialog zum Anlegen und Bearbeiten, über den Einstellungen */
+/* Der kleine Dialog zum Anlegen, Bearbeiten und Kopieren, über den Einstellungen */
 .lsd .setd .qad {
   width: min(420px, 94vw);
   max-height: 94vh;

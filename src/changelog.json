@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-12-31",
+    "changes": [
+      "«Wann?»: Umschalt+Mausrad verschiebt die Woche um einen Tag statt um sieben, wie in «Planen». «Zurück», «Weiter» und «Heute» stellen wieder den Montag nach vorn.",
+      "«Wann?»: Der Name des Eintrags steht in einer eigenen Zeile über «Wann?». Ein langer Name wird gekürzt; beim Zeigen steht er ganz da.",
+      "Quick Actions von Linus-Mail lassen sich in den Einstellungen kopieren, auch in ein anderes Konto. Name und Farbe sind übernommen; gibt es den Zielordner auch dort, ist er schon gewählt.",
+      "Geändert: Im Befehlsmenü ist beim Tippen der oberste Befehl gewählt, der sich ausführen lässt, und Enter führt ihn aus. Bei leerem Suchfeld ist weiterhin nichts gewählt.",
+      "Behoben: Der Dialog einer Quick Action lässt sich am Titel verschieben. Bisher bewegten sich stattdessen die Einstellungen dahinter."
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-12-31",
     "changes": [

@@ -30,7 +30,6 @@ export interface RowClicks {
 export interface MenuChoice extends RowClicks {
   /** Die gewählte Zeile; `NO_CHOICE`, solange keine gewählt ist */
   index: number
-  pick(index: number): void
   /** Pfeiltasten: um `delta` Zeilen weiter, siehe `stepChoice` */
   step(delta: number, isRound?: boolean): void
   /** Bei jeder Eingabe im Suchfeld: Die Wahl beginnt von vorn, siehe `choiceIndex` */
@@ -129,7 +128,6 @@ export function useMenuChoice<T>(list: readonly T[], options: MenuChoiceOptions<
   return {
     ...clicks,
     index,
-    pick,
     step: (delta, isRound) => pick(stepChoice(list, index, delta, isBlocked, isRound)),
     reset: () => setPicked(null),
   }
