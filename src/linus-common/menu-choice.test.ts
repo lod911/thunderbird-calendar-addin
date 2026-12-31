@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NO_CHOICE, rowClicks, stepChoice } from './menu-choice'
+import { choiceIndex, isKeyForText, NO_CHOICE, rowClicks, stepChoice } from './menu-choice'
 
 interface Row {
   id: string
@@ -9,7 +9,54 @@ const isBlocked = (row: Row) => row.blocked === true
 const rows = (...marks: string[]): Row[] =>
   marks.map((mark, i) => (mark === 'x' ? { id: String(i), blocked: true } : { id: String(i) }))
 
-describe('Pfeiltasten im Befehlsmenü: keine Vorauswahl', () => {
+describe('Gewählte Zeile des Befehlsmenüs', () => {
+  const at = (list: Row[], picked: string | null, query: string) =>
+    choiceIndex(list, picked, { keyOf: ({ id }) => id, isBlocked, query })
+
+  it('mit Suchwort ist es die oberste, die sich ausführen lässt', () => {
+    expect(at(rows('-', '-'), null, 'neu')).toBe(0)
+    expect(at(rows('x', 'x', '-', '-'), null, 'n')).toBe(2)
+  })
+
+  it('ohne Treffer oder wenn alle gesperrt sind, ist es keine', () => {
+    expect(at([], null, 'zzz')).toBe(NO_CHOICE)
+    expect(at(rows('x', 'x'), null, 'neu')).toBe(NO_CHOICE)
+  })
+
+  it('bei leerem Suchfeld ist es keine; nur Leerzeichen zählen als leer', () => {
+    expect(at(rows('-', '-'), null, '')).toBe(NO_CHOICE)
+    expect(at(rows('-', '-'), null, '  ')).toBe(NO_CHOICE)
+  })
+
+  it('ein schon gewählter Befehl bleibt es, wo auch immer er steht', () => {
+    expect(at(rows('-', '-', '-'), '2', 'neu')).toBe(2)
+    expect(at(rows('-', '-', '-'), '1', '')).toBe(1)
+    expect(at(rows('-', 'x'), '1', 'neu')).toBe(1)
+  })
+
+  it('verschwindet der gewählte Befehl, rückt kein anderer nach', () => {
+    expect(at(rows('-', '-'), 'weg', 'neu')).toBe(NO_CHOICE)
+  })
+})
+
+describe('Tasten, während ein Zeichen entsteht (Tottaste, Eingabehilfe)', () => {
+  const key = (name: string, isComposing: boolean) =>
+    isKeyForText({ key: name, isComposing } as KeyboardEvent)
+
+  it('Enter und die Tasten zum Wählen gehören dann der Eingabe', () => {
+    for (const name of ['Enter', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp']) {
+      expect(key(name, true)).toBe(true)
+      expect(key(name, false)).toBe(false)
+    }
+  })
+
+  it('Escape und Tab gehören immer dem Menü', () => {
+    expect(key('Escape', true)).toBe(false)
+    expect(key('Tab', true)).toBe(false)
+  })
+})
+
+describe('Pfeiltasten im Befehlsmenü', () => {
   it('ohne gewählte Zeile führt der Pfeil nach unten zur ersten, die sich ausführen lässt', () => {
     expect(stepChoice(rows('x', 'x', '-', '-'), NO_CHOICE, 1, isBlocked)).toBe(2)
     expect(stepChoice(rows('-', 'x'), NO_CHOICE, 1, isBlocked)).toBe(0)

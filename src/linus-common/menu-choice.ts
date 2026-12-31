@@ -1,14 +1,16 @@
-// Welche Zeile des Befehlsmenüs gewählt ist. Es gibt keine Vorauswahl: Gewählt wird nur mit
-// den Pfeiltasten, vorher tut Enter nichts. Die Maus wählt nie: Die Zeile unter ihr hebt das
-// Stylesheet des Add-ins hervor (`:hover`), ein Klick führt sie direkt aus. Gemerkt wird der Befehl
-// und nicht seine Stelle: Kommen Zeilen anderer Add-ins nach, löst Enter weiter das aus, was der
-// User gewählt hat.
-import { useState } from 'preact/hooks'
+// Welche Zeile des Befehlsmenüs gewählt ist. Beim Tippen ist es die oberste, die sich ausführen
+// lässt. Bei leerem Suchfeld gibt es keine Vorauswahl: Dort wählen nur die Pfeiltasten, vorher tut
+// Enter nichts. Die Maus wählt nie: Die Zeile unter ihr hebt das Stylesheet des Add-ins hervor
+// (`:hover`), ein Klick führt sie direkt aus. Gemerkt wird der Befehl und nicht seine Stelle:
+// Kommen Zeilen anderer Add-ins nach, löst Enter weiter das aus, was eben hervorgehoben war.
+import { useLayoutEffect, useState } from 'preact/hooks'
 
 export interface MenuChoiceOptions<T> {
   /** Verschieden für jede Zeile der Liste */
   keyOf(entry: T): string
   isBlocked?(entry: T): boolean
+  /** Was im Suchfeld steht; nur Leerzeichen zählen als leer */
+  query: string
 }
 
 /** Was eine Zeile mit der Maus tut; ganz auf ihr Element zu legen */
@@ -26,12 +28,12 @@ export interface RowClicks {
 }
 
 export interface MenuChoice extends RowClicks {
-  /** Die gewählte Zeile; `NO_CHOICE`, solange der User keine gewählt hat */
+  /** Die gewählte Zeile; `NO_CHOICE`, solange keine gewählt ist */
   index: number
   pick(index: number): void
   /** Pfeiltasten: um `delta` Zeilen weiter, siehe `stepChoice` */
   step(delta: number, isRound?: boolean): void
-  /** Nach dem Tippen ist keine Zeile mehr gewählt */
+  /** Bei jeder Eingabe im Suchfeld: Die Wahl beginnt von vorn, siehe `choiceIndex` */
   reset(): void
 }
 
@@ -40,6 +42,26 @@ export const NO_CHOICE = -1
 
 /** So lange nach nachkommenden Zeilen gilt ein Klick nicht: Unter der Maus kann eine andere stehen */
 const SETTLE_MS = 500
+
+/**
+ * Wo die gewählte Zeile steht. Ist der Befehl `picked` gewählt, gilt nur er: Fehlt er in der Liste,
+ * rückt kein anderer nach. Sonst ist es mit Suchwort die oberste Zeile, die sich ausführen lässt.
+ */
+export function choiceIndex<T>(
+  list: readonly T[],
+  picked: string | null,
+  { keyOf, isBlocked = () => false, query }: MenuChoiceOptions<T>,
+): number {
+  if (picked !== null) return list.findIndex((entry) => keyOf(entry) === picked)
+  return query.trim() ? list.findIndex((entry) => !isBlocked(entry)) : NO_CHOICE
+}
+
+/**
+ * Ob eine Taste der Eingabe gehört und nicht dem Menü: Solange ein Zeichen entsteht (Umlaut über
+ * eine Tottaste, Eingabehilfe), schliesst Enter es ab, und die Pfeiltasten wählen es aus.
+ */
+export const isKeyForText = ({ key, isComposing }: KeyboardEvent): boolean =>
+  isComposing && /^(Enter|Arrow|Page)/.test(key)
 
 /**
  * Wohin eine Pfeiltaste führt. Ohne gewählte Zeile nach unten zur ersten und nach oben zur letzten,
@@ -89,13 +111,17 @@ export function rowClicks(now: () => number = () => performance.now()): RowClick
   }
 }
 
-export function useMenuChoice<T>(
-  list: readonly T[],
-  { keyOf, isBlocked = () => false }: MenuChoiceOptions<T>,
-): MenuChoice {
+export function useMenuChoice<T>(list: readonly T[], options: MenuChoiceOptions<T>): MenuChoice {
+  const { keyOf, isBlocked = () => false } = options
   const [picked, setPicked] = useState<string | null>(null)
   const [clicks] = useState(rowClicks)
-  const index = picked === null ? NO_CHOICE : list.findIndex((entry) => keyOf(entry) === picked)
+  const index = choiceIndex(list, picked, options)
+  const chosen = list[index]
+  const key = chosen === undefined ? null : keyOf(chosen)
+  // Auch die beim Tippen vorgewählte Zeile bleibt es, wenn danach andere über sie rücken
+  useLayoutEffect(() => {
+    if (key !== null) setPicked(key)
+  }, [key, picked])
   const pick = (next: number) => {
     const entry = list[next]
     if (entry !== undefined) setPicked(keyOf(entry))

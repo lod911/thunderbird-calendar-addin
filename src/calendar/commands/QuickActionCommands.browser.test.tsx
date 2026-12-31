@@ -138,7 +138,6 @@ describe('Quick Actions im Befehlsmenü', () => {
       quickActions: { menu: async () => MENU, run: () => new Promise(() => {}) },
     })
     await search('offerten')
-    await key('ArrowDown')
     expect(chosen()).toBe('Quick Action: Offerten')
 
     await key('Enter')
@@ -153,11 +152,22 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(chosen()).toBeNull()
 
     await key('Enter')
-    await search('offerten')
-    await key('Enter')
 
     expect(app.quickActionRuns).toEqual([])
     expect(app.win.closed).toBe(0)
+  })
+
+  it('laufen nach dem Tippen mit Enter, wenn sie zuoberst stehen, auch mit der Maus über einer anderen', async () => {
+    app = await inWindow()
+    await afterArrival()
+    await search('quick')
+
+    await hover(line('Quick Action: Rechnungen'))
+    expect(chosen()).toBe('Quick Action: Offerten')
+    await key('Enter')
+
+    expect(app.quickActionRuns).toEqual([{ id: 'b', windowId: 7, selection: 'abc123' }])
+    await mouseAway()
   })
 
   it('laufen mit Enter nicht, wenn nur die Maus über ihnen steht; hervorgehoben sind sie trotzdem', async () => {
@@ -181,30 +191,29 @@ describe('Quick Actions im Befehlsmenü', () => {
     await afterArrival()
     await search('quick')
     await key('ArrowDown')
-    expect(chosen()).toBe('Quick Action: Offerten')
+    expect(chosen()).toBe('Quick Action: Rechnungen')
 
-    await hover(line('Quick Action: Rechnungen'))
+    await hover(line('Quick Action: Offerten'))
 
-    expect(chosen()).toBe('Quick Action: Offerten')
-    const [picked, hovered, plain] = ['Offerten', 'Rechnungen', 'Belege'].map((name) =>
+    expect(chosen()).toBe('Quick Action: Rechnungen')
+    const [picked, hovered, plain] = ['Rechnungen', 'Offerten', 'Belege'].map((name) =>
       background(line(`Quick Action: ${name}`)),
     )
     expect(new Set([picked, hovered, plain]).size).toBe(3)
     await key('Enter')
-    expect(app.quickActionRuns).toEqual([{ id: 'b', windowId: 7, selection: 'abc123' }])
+    expect(app.quickActionRuns).toEqual([{ id: 'a', windowId: 7, selection: 'abc123' }])
     await mouseAway()
   })
 
-  it('beginnen die Pfeiltasten bei der ersten und der letzten ausführbaren Zeile, wo auch immer die Maus steht', async () => {
+  it('beginnen die Pfeiltasten ohne Suchwort bei der ersten und der letzten ausführbaren Zeile, wo auch immer die Maus steht', async () => {
     app = await inWindow()
     await afterArrival()
-    await search('quick')
     await hover(line('Quick Action: Rechnungen'))
     await key('ArrowDown')
-    expect(chosen()).toBe('Quick Action: Offerten')
+    expect(chosen()).toBe(labels()[0])
 
-    await search('')
     await search('quick')
+    await search('')
     expect(chosen()).toBeNull()
     await hover(line('Quick Action: Offerten'))
     await key('ArrowUp')
@@ -240,6 +249,9 @@ describe('Quick Actions im Befehlsmenü', () => {
     blocked.click()
     await app.settled()
     await search('belege')
+    expect(labels()).toEqual(['Quick Action: Belege'])
+    expect(chosen()).toBeNull()
+    await key('Enter')
     await key('ArrowDown')
     expect(chosen()).toBe('Quick Action: Belege')
     await key('Enter')
@@ -257,8 +269,8 @@ describe('Quick Actions im Befehlsmenü', () => {
       'Quick Action: Rechnungen',
       'Quick Action: Belege',
     ])
-    expect(chosen()).toBeNull()
-    await key('ArrowUp')
+    expect(chosen()).toBe('Quick Action: Offerten')
+    await key('ArrowDown')
     expect(chosen()).toBe('Quick Action: Rechnungen')
   })
 
@@ -317,29 +329,43 @@ describe('Quick Actions im Befehlsmenü', () => {
     expect(app.quickActionRuns).toEqual([])
   })
 
-  it('kommen sie erst nach dem Tippen, bleibt der gewählte Treffer gewählt', async () => {
+  it('kommen sie erst nach dem Tippen, bleibt der eben noch oberste Treffer gewählt', async () => {
     const arrive = await inWindowBefore()
     await search('offerten')
-    expect(chosen()).toBeNull()
-    await key('ArrowDown')
     expect(chosen()).toBe('Zu den Offerten')
 
     await arrive()
 
     expect(labels()[0]).toBe('Quick Action: Offerten')
     expect(chosen()).toBe('Zu den Offerten')
-  })
-
-  it('kommen sie erst nach dem Tippen und ist nichts gewählt, tut Enter nichts', async () => {
-    const arrive = await inWindowBefore()
-    await search('offerten')
-
-    await arrive()
-
-    expect(labels()[0]).toBe('Quick Action: Offerten')
-    expect(chosen()).toBeNull()
     await key('Enter')
     expect(app.quickActionRuns).toEqual([])
+    expect(app.siblingRuns).toEqual([['mail-addin@lod911', 'offers']])
+  })
+
+  it('kommen sie erst nach dem Tippen, wählt der nächste Buchstabe wieder die oberste', async () => {
+    const arrive = await inWindowBefore()
+    await search('offerte')
+    await arrive()
+    expect(chosen()).toBe('Zu den Offerten')
+
+    await search('offerten')
+
+    expect(chosen()).toBe('Quick Action: Offerten')
+  })
+
+  it('kommen sie erst nach dem Tippen und gab es bis dahin keinen Treffer, ist die oberste gewählt', async () => {
+    const arrive = await inWindowBefore()
+    await search('quick')
+    expect(labels()).toEqual([])
+    await key('Enter')
+    expect(app.win.closed).toBe(0)
+
+    await arrive()
+
+    expect(chosen()).toBe('Quick Action: Offerten')
+    await key('Enter')
+    expect(app.quickActionRuns).toEqual([{ id: 'b', windowId: 7, selection: 'abc123' }])
   })
 
   it('schieben sie sich unter die Maus, gilt ein Klick erst einen Augenblick später', async () => {

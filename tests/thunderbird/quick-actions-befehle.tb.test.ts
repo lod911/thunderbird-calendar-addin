@@ -363,15 +363,15 @@ describe.skipIf(!hasLinusMail)('Quick Actions im Befehlsmenü, mit Linus-Mail', 
     )
   })
 
-  it('verschiebt mit Enter erst, wenn eine Zeile gewählt ist, auch wenn die Quick Action zuoberst steht', async () => {
-    await createFolder('local', 'Enter', ['Zuerst', 'Danach'])
+  it('verschiebt mit Enter erst, wenn eine Zeile gewählt ist: mit dem Pfeil oder durch Tippen', async () => {
+    await createFolder('local', 'Enter', ['Zuerst', 'Danach', 'Getippt'])
     await openFolder('local', 'Enter')
     await select(['Zuerst'])
     await openMenu()
     await expect.poll(async () => (await quickActions()).length, POLL).toBe(2)
     await choose((await quickActions()).findIndex((line) => !line.isBlocked))
     await windowClosed()
-    await expect.poll(() => contents('local', 'Enter'), POLL).toEqual(['Danach'])
+    await expect.poll(() => contents('local', 'Enter'), POLL).toEqual(['Danach', 'Getippt'])
     const press = (key: string) =>
       client.inMailWindow(() =>
         client.page(
@@ -408,11 +408,27 @@ describe.skipIf(!hasLinusMail)('Quick Actions im Befehlsmenü, mit Linus-Mail', 
     await press('Enter')
     await new Promise((resolve) => setTimeout(resolve, 1500))
     expect(await client.isMailWindowOpen()).toBe(true)
-    expect(await contents('local', 'Enter')).toEqual(['Danach'])
+    expect(await contents('local', 'Enter')).toEqual(['Danach', 'Getippt'])
     expect((await state()).chosen).toEqual([])
 
     await press('ArrowDown')
     await expect.poll(async () => (await state()).chosen, POLL).toEqual(['lk-command-0'])
+    await press('Enter')
+
+    await windowClosed()
+    await expect.poll(() => contents('local', 'Enter'), POLL).toEqual(['Getippt'])
+
+    // Getippt: Die oberste ist sofort gewählt; die gesperrte des anderen Kontos steht darunter
+    await select(['Getippt'])
+    await openMenu()
+    await expect.poll(async () => (await quickActions()).length, POLL).toBe(2)
+    await client.inMailWindow(() => client.fill('.pal input.q', NAME))
+    await expect.poll(state, POLL).toEqual({
+      group: '',
+      top: `Quick Action: ${NAME}`,
+      isTopFree: true,
+      chosen: ['lk-command-0'],
+    })
     await press('Enter')
 
     await windowClosed()

@@ -215,6 +215,36 @@ describe('Befehls-Gespräch: Linus-Kalender zeigt die Befehle eines anderen Linu
     expect(await options()).toEqual(['Anhang drucken', 'Anhang grösser zeigen'])
   })
 
+  it('führt nach dem Tippen mit Enter die oberste Zeile aus', async () => {
+    await siblingRuns()
+    const enter = () =>
+      client.page(
+        `content.document.querySelector('.pal input.q').dispatchEvent(
+           new content.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));`,
+      )
+    const chosen = () => client.texts('.pal [aria-selected="true"]')
+
+    // Ein leeres Suchfeld hat keine Vorauswahl
+    await client.fill('.pal input.q', '')
+    await client.waitForElements('.pal .list .grp')
+    expect(await chosen()).toEqual([])
+    await enter()
+    expect(await client.texts('.pal')).toHaveLength(1)
+
+    await client.fill('.pal input.q', 'lupe')
+    await client.waitFor('gewählt', async () => (await chosen()).length === 1)
+    await enter()
+
+    await menuClosed()
+    await client.waitFor(
+      'Befehl beim Test-Add-in',
+      async () => (await siblingRuns()).join() === 'zoom-in',
+    )
+
+    await client.pressCommandsShortcut('page')
+    await siblingListed()
+  })
+
   it('schickt die Wahl an das Add-in und schliesst das Befehlsmenü', async () => {
     await siblingRuns()
 

@@ -15,7 +15,7 @@ import {
 } from '../../core/commands/commands'
 import { quickActionCommandList, siblingCommandList } from '../../core/commands/conversation'
 import { FolderIcon } from '../../linus-common/FolderIcon'
-import { useMenuChoice } from '../../linus-common/menu-choice'
+import { isKeyForText, useMenuChoice } from '../../linus-common/menu-choice'
 import { t, useApp } from '../app-context'
 import { useDialog } from '../feedback/use-dialog'
 import { useDraftContext } from '../panel/panel-context'
@@ -80,15 +80,15 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   const choice = useMenuChoice(list, {
     keyOf: (command) => command.id,
     isBlocked: (command) => command.isBlocked === true,
+    query,
   })
   holdChoice.current = choice.hold
   const chosen = choice.index
 
-  // Ohne gewählte Zeile steht die Liste nach dem Tippen wieder am Anfang, beim besten Treffer
+  // Nach dem Tippen steht die Liste wieder am Anfang, beim besten Treffer
+  useEffect(() => document.getElementById(LIST_ID)?.scrollTo({ top: 0 }), [query])
   useEffect(() => {
-    const line = document.getElementById(optionId(chosen))
-    if (line) line.scrollIntoView({ block: 'nearest' })
-    else document.getElementById(LIST_ID)?.scrollTo({ top: 0 })
+    document.getElementById(optionId(chosen))?.scrollIntoView({ block: 'nearest' })
   }, [chosen, query])
 
   const run = (command: Command | undefined) => {
@@ -126,6 +126,7 @@ export function CommandMenu({ place = 'calendar', target, onRun, onClose }: Prop
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isKeyForText(event)) return
     const go = (delta: number) => {
       event.preventDefault()
       choice.step(delta, true)

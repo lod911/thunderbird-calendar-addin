@@ -252,7 +252,6 @@ describe('Suchen und Bedienen (V169)', () => {
     await search('HEUTE gehe')
 
     expect(options()).toEqual(['Gehe zu: Heute'])
-    expect(chosen()).toBeUndefined()
   })
 
   it('sagt, wenn nichts passt, und tut dann mit Enter nichts', async () => {
@@ -297,23 +296,43 @@ describe('Suchen und Bedienen (V169)', () => {
     expect(chosen()).toBe(alphabetical(GENERAL).at(-1))
   })
 
-  it('hat nach dem Tippen und nach dem Leeren des Suchfelds keine Zeile gewählt', async () => {
+  it('wählt mit jedem Buchstaben die oberste Zeile; die Pfeiltasten gehen von dort weiter', async () => {
     app = await renderApp()
     await shortcut()
-    await key('ArrowDown')
-    expect(chosen()).toBe(alphabetical(GENERAL)[0])
+    await key('ArrowUp')
 
     await search('gehe')
-    expect(chosen()).toBeUndefined()
-    await key('ArrowDown')
+    expect(options().length).toBeGreaterThan(2)
     expect(chosen()).toBe(options()[0])
+    expect(query().getAttribute('aria-activedescendant')).toBe('lk-command-0')
+    await key('ArrowDown')
+    expect(chosen()).toBe(options()[1])
 
-    await search('')
-    expect(chosen()).toBeUndefined()
-    expect(query().getAttribute('aria-activedescendant')).toBeNull()
+    await search('gehe z')
+    expect(chosen()).toBe(options()[0])
+    await key('ArrowUp')
+    expect(chosen()).toBe(options().at(-1))
   })
 
-  it('zeigt nach dem Tippen wieder den Anfang der Liste, auch ohne gewählte Zeile', async () => {
+  it('hat nach dem Leeren des Suchfelds keine Zeile gewählt; Leerzeichen zählen als leer', async () => {
+    app = await renderApp()
+    await shortcut()
+
+    for (const blank of ['', '   ']) {
+      await search('gehe')
+      expect(chosen()).toBe(options()[0])
+
+      await search(blank)
+
+      expect(options()).toEqual(alphabetical(GENERAL))
+      expect(chosen()).toBeUndefined()
+      expect(query().getAttribute('aria-activedescendant')).toBeNull()
+      await key('Enter')
+      expect(app.$('.pal')).not.toBeNull()
+    }
+  })
+
+  it('zeigt nach dem Tippen wieder den Anfang der Liste', async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ id: `nr-${i}`, title: `Beispiel ${i}` }))
     app = await renderApp({
       siblingCommands: { 'search-addin@lod911': { name: 'Linus-Suche', commands: many } },
@@ -329,20 +348,46 @@ describe('Suchen und Bedienen (V169)', () => {
     expect(list.scrollTop).toBe(0)
   })
 
-  it('führt mit Enter erst aus, wenn eine Zeile gewählt ist, und schliesst dann', async () => {
+  it('führt nach dem Tippen mit Enter die oberste Zeile aus und schliesst dann', async () => {
     app = await renderApp()
     await shortcut()
     await search('gehe heute')
 
     await key('Enter')
-    expect(app.$('.pal')).not.toBeNull()
-    expect(element('main').dataset.area).not.toBe('today')
 
-    await key('ArrowDown')
+    expect(app.$('.pal')).toBeNull()
+    expect(element('main').dataset.area).toBe('today')
+  })
+
+  it('führt mit Enter unmittelbar nach dem letzten Buchstaben aus, was dazu zuoberst steht', async () => {
+    app = await renderApp()
+    await shortcut()
+    await search('neu')
+    expect(chosen()).toMatch(/^Neue/)
+
+    // Vor dem nächsten Bild: Zwischen zwei Eingaben des Users liegt nur das Ende der ersten
+    query().value = 'gehe heute'
+    query().dispatchEvent(new InputEvent('input', { bubbles: true }))
+    await Promise.resolve()
     await key('Enter')
 
     expect(app.$('.pal')).toBeNull()
     expect(element('main').dataset.area).toBe('today')
+  })
+
+  it('lässt Enter und Pfeiltasten der Eingabe, solange ein Zeichen entsteht', async () => {
+    app = await renderApp()
+    await shortcut()
+    await search('gehe')
+    const first = options()[0]
+
+    expect(await key('ArrowDown', { isComposing: true })).toBe(false)
+    expect(chosen()).toBe(first)
+    expect(await key('Enter', { isComposing: true })).toBe(false)
+    expect(app.$('.pal')).not.toBeNull()
+
+    expect(await key('ArrowDown')).toBe(true)
+    expect(chosen()).toBe(options()[1])
   })
 })
 
