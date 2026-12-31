@@ -43,7 +43,7 @@ const timeOf = ({ isAllDay, startMs, endMs }: Item): string =>
 interface Props {
   item: Item
   group: Item[]
-  /** Bei den Angaben steht Ungespeichertes: Es ginge mit dem Sprung oder dem Löschen verloren */
+  /** Bei den Angaben steht Ungespeichertes: Es ginge mit dem Lösen oder Löschen verloren */
   isUnsaved: boolean
 }
 
@@ -58,11 +58,14 @@ export function LinkedTab({ item, group, isUnsaved }: Props) {
     panel.openItem(target, 'linked')
   }
   const remove = async (items: Item[]) => {
-    if (!(await linked.remove(items))) return
-    if (!items.some((other) => sameItem(other, item))) return
+    const isOwnGone = items.some((other) => sameItem(other, item))
+    if (!isOwnGone || !panel.state) {
+      await linked.remove(items)
+      return
+    }
+    const isClosed = await panel.write(panel.state.operation, () => linked.remove(items))
     const next = group.find((other) => !items.includes(other))
-    if (next) goTo(next)
-    else panel.close()
+    if (isClosed && next) goTo(next)
   }
 
   return (
@@ -89,7 +92,7 @@ export function LinkedTab({ item, group, isUnsaved }: Props) {
                   class="go"
                   aria-current={isOwn}
                   title={t('mailShowInCalendar')}
-                  disabled={isUnsaved || !areas}
+                  disabled={!areas}
                   onClick={() => goTo(other)}
                 >
                   <b>{formatDayWithWeekday(other.startMs ?? 0)}</b>

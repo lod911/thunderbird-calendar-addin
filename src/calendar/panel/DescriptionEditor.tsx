@@ -40,6 +40,8 @@ export interface DescriptionProps {
   /** Was zu laden ist; gilt, bis sich `loadKey` ändert */
   html: string
   loadKey: string
+  /** Was beim Laden im Feld steht; weicht es von `html` ab, ist es eine Eingabe des Users */
+  draftHtml: string
   label: string
   placeholder: string
   isLocked: boolean
@@ -91,7 +93,7 @@ function DescriptionView({ id, html, label }: DescriptionProps) {
 }
 
 function DescriptionEditor(props: DescriptionProps) {
-  const { id, html, loadKey, label, placeholder, notice } = props
+  const { id, html, loadKey, draftHtml, label, placeholder, notice } = props
   const area = useRef<HTMLDivElement>(null)
   const kernel = useRef<Editor | null>(null)
   const loaded = useRef('')
@@ -130,13 +132,21 @@ function DescriptionEditor(props: DescriptionProps) {
     }
   }, [])
 
-  // Geladen wird nur, wenn der Schlüssel wechselt: `html` allein löst nichts aus
+  // Geladen wird nur, wenn der Schlüssel wechselt: `html` und `draftHtml` lösen nichts aus
   useEffect(() => {
     const editor = kernel.current
     if (!editor) return
+    // Der Text im Editor ist schon der des Entwurfs, neu ist nur, woran er gemessen wird: Beim
+    // Weiterschreiben während des Speicherns bleibt der Cursor stehen
+    if (reported.current !== null && draftHtml === reported.current) {
+      loaded.current = draftHtml === html ? editor.html : safeHtml(html)
+      reported.current = editor.html === loaded.current ? null : editor.html
+      return redraw(0)
+    }
     editor.load(safeHtml(html))
     loaded.current = editor.html
-    reported.current = null
+    if (draftHtml !== html) editor.load(safeHtml(draftHtml))
+    reported.current = editor.html === loaded.current ? null : editor.html
     redraw(0)
   }, [loadKey])
 

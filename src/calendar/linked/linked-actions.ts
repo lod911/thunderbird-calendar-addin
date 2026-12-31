@@ -1,11 +1,21 @@
 // Mehrere verknüpfte Termine auf einmal ändern: einmal fragen, der Reihe nach schreiben, eine
 // Meldung, ein «Rückgängig» für alle.
-import { useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { visibleItems } from '../../core/calendar/choice'
 import type { Item, ItemChanges, ItemDraft, NotifyOption } from '../../core/calendar/types'
 import type { Slot } from '../../core/find-time/slots'
-import { bookDrafts, type GroupStep, groupSteps, othersOf } from '../../core/linked/linked'
+import {
+  bookDrafts,
+  type GroupStep,
+  groupSteps,
+  othersOf,
+  sameItem,
+  splitBooked,
+} from '../../core/linked/linked'
 import type { Draft } from '../../core/panel/draft'
 import { rowKey } from '../../core/store/calendar-store'
+import { startOfDay } from '../../core/time/days'
+import { addDays } from '../../core/time/week'
 import {
   type AskedStep,
   groupQuestion,
@@ -57,8 +67,50 @@ export function useLinkedGroup(linkId: string | null): Item[] {
 export const ownLinkId = (item: Item | null): string | null =>
   item && !item.isInvitation ? (item.linkId ?? null) : null
 
+/** Vergleicht Vorschläge mit dem Kalender, gleich welche Ansicht gerade sichtbar ist */
+function useBooked() {
+  const { store, settings } = useApp()
+  const hidden = settings.hiddenCalendarIds
+  /** Liest die Tage der Vorschläge, damit `split` sie kennt */
+  const read = useCallback(
+    async (slots: Slot[]) => {
+      await Promise.all(
+        slots.map(({ startMs }) => {
+          const day = startOfDay(startMs)
+          return store.preload(day, addDays(day, 1))
+        }),
+      )
+    },
+    [store],
+  )
+  // Ausgeblendete Kalender zählen nicht, wie in der Liste von «Zeit finden»
+  const split = (slots: Slot[]) =>
+    splitBooked(slots, (day) => visibleItems(store.itemsIn(day, addDays(day, 1)), hidden))
+  return { read, split }
+}
+
+/**
+ * Welche Zeiten einer Buchung noch frei und welche inzwischen gebucht sind.
+ * @param isWriting Dann gilt der Stand von vorher: Die eigenen Termine stehen schon im Kalender,
+ *   bevor das Buchen fertig ist
+ */
+export function useBookTimes(slots: Slot[], operation: string, isWriting: boolean) {
+  const { read, split } = useBooked()
+  useEffect(() => {
+    read(slots).catch((error: unknown) => {
+      console.error('[Linus-Kalender] Zeiten der Buchung nicht gelesen', error)
+    })
+  }, [read, slots])
+  const last = useRef({ operation: '', times: split([]) })
+  if (!isWriting || last.current.operation !== operation) {
+    last.current = { operation, times: split(slots) }
+  }
+  return last.current.times
+}
+
 export function useLinkedActions() {
   const { store } = useApp()
+  const { read, split } = useBooked()
   const { ask, toast, trackWrites, remove } = useActions()
 
   /** Nimmt alles zurück, das Letzte zuerst */
@@ -73,19 +125,22 @@ export function useLinkedActions() {
   /**
    * Beim ersten Fehler ist Schluss: Was schon gespeichert ist, bleibt, und die Meldung nennt die
    * Zahl. Nach einer Mitteilung an Eingeladene gibt es kein «Rückgängig» (V66).
+   * @returns Die gespeicherten Termine in der Reihenfolge der Schritte; `null`: abgebrochen oder
+   *   gescheitert
    */
   const runAll = async (
     steps: Step[],
     operation: Operation,
     asked: AskedStep[],
     message: string,
-  ): Promise<boolean> => {
+  ): Promise<Item[] | null> => {
     const writes = trackWrites(steps.map(({ item }) => item))
     const question = groupQuestion(asked, operation)
     const answer = question ? await ask(question) : {}
-    if (!answer) return false
+    if (!answer) return null
     const options = writeOptions(question, answer)
     const undos: Undo[] = []
+    const written: Item[] = []
     const about = steps.map(({ item }) => rowKey(item))
     const isNotified = wasNotified(question, answer)
     const undoable = () => ({
@@ -98,6 +153,7 @@ export function useLinkedActions() {
         const { undo, saved } = await writes.run([rowKey(step.item)], () => step.run(options))
         undos.push(undo)
         if (!saved) continue
+        written.push(saved)
         about.push(rowKey(saved))
         writes.follow(rowKey(saved))
       }
@@ -106,10 +162,10 @@ export function useLinkedActions() {
         isError: true,
         ...undoable(),
       })
-      return false
+      return null
     }
     toast(message + (isNotified ? t('toastNotified') : ''), undoable())
-    return true
+    return written
   }
 
   const changing = ({ item, changes, calendarId }: GroupStep): Step => ({
@@ -154,8 +210,8 @@ export function useLinkedActions() {
       message,
     )
 
-  const removeAll = (items: Item[]) =>
-    runAll(
+  const removeAll = async (items: Item[]): Promise<boolean> => {
+    const written = await runAll(
       items.map(removing),
       'delete',
       items.map((item) => inCalendar(item)),
@@ -163,28 +219,33 @@ export function useLinkedActions() {
         ? t('toastDeleted', items[0]?.title ?? '')
         : t('linkedDeletedAll', items.length),
     )
+    return written !== null
+  }
 
   return {
     /**
-     * Bucht die Vorschläge als provisorische Termine: alle oder keinen.
+     * Bucht die Vorschläge als provisorische Termine: alle oder keinen. Ist einer inzwischen
+     * gebucht, wird nichts angelegt; das Feld nennt ihn (`useBookTimes`).
      * @param preview Der Termin, wie er aussehen wird: für die Frage nach den Einladungen
      * @param operation Schlüssel des Vorgangs: Gelingt er nach einem Fehler, geht der Fehler
-     * @returns `false`: abgebrochen oder gescheitert
+     * @returns Der erste gebuchte Termin; `null`: abgebrochen, besetzt oder gescheitert
      */
     async book(
       entry: ItemDraft,
       preview: Item,
       slots: Slot[],
       operation: string,
-    ): Promise<boolean> {
+    ): Promise<Item | null> {
       const question = groupQuestion(
         slots.map(() => inCalendar(preview)),
         'create',
       )
       const answer = question ? await ask(question) : {}
-      if (!answer) return false
+      if (!answer) return null
       const writes = trackWrites([])
       try {
+        await read(slots)
+        if (split(slots).booked.length > 0) return null
         const added = await store.addAll(
           bookDrafts(entry, slots, crypto.randomUUID()),
           writeOptions(question, answer),
@@ -198,16 +259,25 @@ export function useLinkedActions() {
           const undos = added.map((item) => () => store.remove(item))
           toast(message, { about, writes, undo: () => void undoAll(undos, about) })
         }
-        return true
+        return added[0] ?? null
       } catch (error) {
         toast(t('bookFailed', errorText(error)), { about: [operation], isError: true })
-        return false
+        return null
       }
     },
 
-    /** «Alle verknüpften»: überträgt die Angaben im Feld auf die ganze Gruppe */
-    saveAll: (draft: Draft, group: Item[]) =>
-      changeAll(groupSteps(draft, group), t('linkedSaved', group.length)),
+    /**
+     * «Alle verknüpften»: überträgt die Angaben im Feld auf die ganze Gruppe.
+     * @returns Der Termin im Feld, wie er gespeichert ist; `null`: abgebrochen oder gescheitert
+     */
+    async saveAll(draft: Draft, group: Item[]): Promise<Item | null> {
+      const { item } = draft
+      const steps = groupSteps(draft, group)
+      const written = await changeAll(steps, t('linkedSaved', group.length))
+      if (!written) return null
+      const isOwnFirst = item !== null && steps[0] !== undefined && sameItem(steps[0].item, item)
+      return (isOwnFirst ? written[0] : undefined) ?? item
+    },
 
     confirm(items: Item[]) {
       const open = items.filter(({ isProvisional }) => isProvisional)

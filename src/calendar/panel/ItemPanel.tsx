@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { endsWaiting } from '../../core/assign/assign'
 import { writableCalendars } from '../../core/calendar/choice'
 import { describeRule } from '../../core/calendar/repeat-rule'
-import type { Item, ItemType } from '../../core/calendar/types'
+import type { Item, ItemChanges, ItemType } from '../../core/calendar/types'
+import type { Slot } from '../../core/find-time/slots'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
 import { concernsGroup, othersOf } from '../../core/linked/linked'
 import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
@@ -18,6 +19,7 @@ import {
   draftItem,
   draftOverlaps,
   invalidAttendees,
+  isBegunBesidesTime,
   isRepeatChanged,
   isUnsaved,
   normalized,
@@ -51,7 +53,7 @@ import { DEFAULT_COLOR, t, useApp, useAreas } from '../app-context'
 import { Icon } from '../icons'
 import { BookTimes } from '../linked/BookParts'
 import { LinkedTab, PanelTabs } from '../linked/LinkedTab'
-import { ownLinkId, useLinkedActions, useLinkedGroup } from '../linked/linked-actions'
+import { ownLinkId, useBookTimes, useLinkedActions, useLinkedGroup } from '../linked/linked-actions'
 import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
@@ -60,6 +62,7 @@ import { usePanelGrip } from './PanelGrip'
 import { PlaceField } from './PlaceField'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
 import { RepeatDialog } from './RepeatDialog'
+import { useToastRoom } from './toast-room'
 
 interface Props {
   /** Nur die Einträge der eingeblendeten Kalender */
@@ -86,6 +89,21 @@ function minutesOf(value: string): number | null {
 const inputValue = (event: Event): string =>
   (event.currentTarget as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value
 
+const descriptionHtml = (of: { descriptionHtml: string; descriptionText: string }): string =>
+  of.descriptionHtml || htmlOfText(of.descriptionText)
+
+const NO_SLOTS: Slot[] = []
+
+/**
+ * Der Eintrag im Feld, nachdem er gespeichert ist. Gingen die Angaben an die ganze Serie, liefert
+ * das Speichern die Serie; im Feld bleibt das Vorkommen, solange es Zeit und Regel behält.
+ */
+function savedInPanel(tidy: Draft, item: Item, changes: ItemChanges, saved: Item): Item {
+  const isSeriesNow = item.recurrenceId !== null && saved.recurrenceId === null && saved.isSeries
+  const isMoved = 'startMs' in changes || 'endMs' in changes || 'isAllDay' in changes
+  return isSeriesNow && !isMoved && !isRepeatChanged(tidy) ? { ...item, ...changes } : saved
+}
+
 export function ItemPanel({ filter }: Props) {
   const { state } = usePanel()
   return state && <OpenPanel state={state} filter={filter} />
@@ -97,6 +115,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const panel = usePanel()
   const actions = useActions()
   const linked = useLinkedActions()
+  const times = useBookTimes(booking?.slots ?? NO_SLOTS, operation, panel.isWriting)
   const linkId = ownLinkId(draft.item)
   const group = useLinkedGroup(linkId)
   const hasGroup = linkId !== null && group.length > 1
@@ -124,10 +143,13 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   }, [isPicking, mailWindow])
   const root = useRef<HTMLElement>(null)
   const { width, grip } = usePanelGrip(root)
+  useToastRoom(root)
   const titleInput = useRef<HTMLInputElement>(null)
   const attendeesInput = useRef<HTMLInputElement>(null)
 
   const { item } = draft
+  /** Woran gemessen wird, ob die Beschreibung geändert ist */
+  const base = item ?? state.origin
   const isTask = draft.type === 'task'
   const isLocked = item?.isReadOnly ?? false
   const hasDate = draft.startMs !== null && draft.endMs !== null
@@ -140,21 +162,29 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   // Fokus ins Feld, sobald es einen anderen Eintrag zeigt; nach dem Schliessen zurück
   useEffect(() => {
     const before = document.activeElement
+    // Was zum vorherigen Eintrag gehörte, gilt für diesen nicht
     setReplaced(false)
+    setError(null)
+    setFindBlocked(false)
+    setAssigning(false)
+    setRepeating(false)
+    setPicking(null)
     ;(isLocked ? root.current : titleInput.current)?.focus()
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus()
     }
-  }, [item?.id, item?.recurrenceId, item === null])
+  }, [operation])
 
   // Der Eintrag wurde bei offenem Feld gezogen, abgehakt oder anderswo geändert
   const fresh = item ? store.find(item) : undefined
   useEffect(() => {
-    if (!fresh || fresh === item) return
+    // Beim Schreiben zeigt der Speicher den Eintrag schon geändert. Gälte das hier, wären die
+    // Eingaben nach einem Fehlschlag mit zurückgenommen.
+    if (!fresh || fresh === item || panel.isWriting) return
     // Bei der Beschreibung gewinnt die neuere Fassung von anderswo; das Feld sagt es (V35)
     if (descriptionReplaced(draft, fresh)) setReplaced(true)
     panel.update((current) => rebased(current, fresh), true)
-  }, [fresh, item, draft, panel.update])
+  }, [fresh, item, draft, panel.update, panel.isWriting])
 
   // Für die Warnung bei Überschneidung muss der Tag des Entwurfs gelesen sein
   const dayMs = draft.startMs === null ? null : startOfDay(draft.startMs)
@@ -172,10 +202,6 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     ownCalendar && !calendars.includes(ownCalendar) ? [ownCalendar, ...calendars] : calendars
   const canBeTask = writableCalendars(store.calendars, 'task').length > 0
 
-  /**
-   * @param isToggling «Erledigt» oder «Wieder offen»: Was im Feld geändert wurde, geht im selben
-   *   Auftrag mit, mit einer Meldung und einem «Rückgängig» (V128)
-   */
   /**
    * Was von der Mail in diesem Kalender gespeichert wird. Beim ersten Eintrag in einen Kalender
    * auf einem Server wird gefragt und die Antwort gemerkt (V72).
@@ -197,6 +223,10 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     return { ...tidy, mail: atLevel(tidy.mail, level) }
   }
 
+  /**
+   * @param isToggling «Erledigt» oder «Wieder offen»: Was im Feld geändert wurde, geht im selben
+   *   Auftrag mit, mit einer Meldung und einem «Rückgängig» (V128)
+   */
   async function save(isToggling = false) {
     const entered = normalized(draft, context)
     if (!entered.title) {
@@ -209,8 +239,13 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       return attendeesInput.current?.focus()
     }
     setError(null)
+    await panel.write(operation, () => written(entered, isToggling), draft)
+  }
+
+  /** @returns Der gespeicherte Eintrag; `null`: abgebrochen oder gescheitert */
+  async function written(entered: Draft, isToggling: boolean): Promise<Item | null> {
     const tidy = await mailToSave(entered)
-    if (!tidy) return
+    if (!tidy) return null
     const calendarName = store.calendar(tidy.calendarId)?.name ?? ''
     const saved = (entry: Item) =>
       t(
@@ -218,73 +253,73 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
         calendarName,
         describeWhen(entry, t),
       )
-    let isDone: boolean
     if (booking) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
-      if (booking.slots.length === 0) return
-      isDone = await linked.book(entry, preview, booking.slots, operation)
-    } else if (!tidy.item) {
+      if (times.open.length === 0) return null
+      return linked.book(entry, preview, times.open, operation)
+    }
+    if (!tidy.item) {
       const entry = draftItem(tidy)
       const preview = { ...draftAsItem(tidy), attendees: entry.attendees ?? [] }
       // Aus dem Fenster bei der Mail führt die Meldung in den Kalender
       const more =
         mailWindow &&
-        ((added: Item) => ({
+        ((entry: Item) => ({
           label: t('mailShowInCalendar'),
-          run: () => mailWindow.showInCalendar(added),
+          run: () => mailWindow.showInCalendar(entry),
         }))
-      isDone = await actions.create(entry, preview, saved, more ?? undefined, operation)
+      const added = await actions.create(entry, preview, saved, more ?? undefined, operation)
       // Was aus einer Mail über das Feld gespeichert wurde, steht danach bei den Schnellaktionen
-      const recent = isDone && mailWindow && tidy.mail ? recentOf(preview, context.nowMs) : null
+      const recent = added && mailWindow && tidy.mail ? recentOf(preview, context.nowMs) : null
       if (recent) mailWindow?.remember(recent)
-    } else {
-      const drafted = draftChanges(tidy)
-      const { changes: edited, calendarId, type } = drafted
-      // Gelesen wird frisch: Die Gruppe kann sich seit dem Öffnen geändert haben
-      let all: Item[] = []
-      try {
-        if (linkId && concernsGroup(drafted)) all = await store.linked(linkId)
-      } catch (caught) {
-        // Ohne die Gruppe liesse sich nicht fragen; still nur den einen zu ändern wäre falsch
-        const text = t('saveFailed', tidy.item.title, errorText(caught))
-        return actions.toast(text, { about: [rowKey(tidy.item)], isError: true })
-      }
-      const others = othersOf(tidy.item, all)
-      if (others.length > 0) {
-        const answer = await actions.ask(linkedQuestion(tidy.item, others, 'change'))
-        if (!answer) return
-        if (answer.allLinked) {
-          if (await linked.saveAll(tidy, all)) panel.close()
-          return
-        }
-      }
-      const wasDone = tidy.item.isCompleted
-      const changes = endsWaiting(
-        tidy.item,
-        isToggling ? { ...edited, isCompleted: !wasDone } : edited,
-      )
-      const toggled = () => t(wasDone ? 'toastReopened' : 'toastDone', tidy.title)
-      if (calendarId || type) {
-        const converted = (entry: Item) =>
-          t(type === 'task' ? 'toastToTask' : 'toastToEvent', entry.title, describeWhen(entry, t))
-        isDone = await actions.move(
-          tidy.item,
-          { ...(calendarId && { calendarId }), ...(type && { type }) },
-          changes,
-          isToggling ? toggled : type ? converted : saved,
-        )
-      } else if (Object.keys(changes).length === 0) isDone = true
-      else {
-        const message = isToggling ? toggled() : saved({ ...tidy.item, ...changes })
-        isDone = await actions.change(tidy.item, changes, message)
+      return added
+    }
+    const drafted = draftChanges(tidy)
+    const { changes: edited, calendarId, type } = drafted
+    // Gelesen wird frisch: Die Gruppe kann sich seit dem Öffnen geändert haben
+    let all: Item[] = []
+    try {
+      if (linkId && concernsGroup(drafted)) all = await store.linked(linkId)
+    } catch (caught) {
+      // Ohne die Gruppe liesse sich nicht fragen; still nur den einen zu ändern wäre falsch
+      const text = t('saveFailed', tidy.item.title, errorText(caught))
+      actions.toast(text, { about: [rowKey(tidy.item)], isError: true })
+      return null
+    }
+    const others = othersOf(tidy.item, all)
+    if (others.length > 0) {
+      const answer = await actions.ask(linkedQuestion(tidy.item, others, 'change'))
+      if (!answer) return null
+      if (answer.allLinked) {
+        const own = await linked.saveAll(tidy, all)
+        return own && savedInPanel(tidy, tidy.item, edited, own)
       }
     }
-    if (isDone) panel.close()
+    const wasDone = tidy.item.isCompleted
+    const changes = endsWaiting(
+      tidy.item,
+      isToggling ? { ...edited, isCompleted: !wasDone } : edited,
+    )
+    const toggled = () => t(wasDone ? 'toastReopened' : 'toastDone', tidy.title)
+    if (calendarId || type) {
+      const converted = (entry: Item) =>
+        t(type === 'task' ? 'toastToTask' : 'toastToEvent', entry.title, describeWhen(entry, t))
+      return actions.move(
+        tidy.item,
+        { ...(calendarId && { calendarId }), ...(type && { type }) },
+        changes,
+        isToggling ? toggled : type ? converted : saved,
+      )
+    }
+    if (Object.keys(changes).length === 0) return tidy.item
+    const message = isToggling ? toggled() : saved({ ...tidy.item, ...changes })
+    const changed = await actions.change(tidy.item, changes, message)
+    return changed && savedInPanel(tidy, tidy.item, changes, changed)
   }
 
   async function finish(run: (entry: Item) => Promise<boolean>) {
-    if (item && (await run(item))) panel.close()
+    if (item) await panel.write(operation, () => run(item))
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -503,7 +538,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           )}
 
           {booking ? (
-            <BookTimes slots={booking.slots} />
+            <BookTimes open={times.open} booked={times.booked} />
           ) : isTask ? (
             <div class="fld">
               <span class="lb">{t('panelDue')}</span>
@@ -582,7 +617,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                     data-act="find-time"
                     onClick={() => {
                       // Das Feld schliesst: Was nicht gespeichert ist, ginge verloren
-                      if (isUnsaved(draft)) return setFindBlocked(true)
+                      if (isBegunBesidesTime(draft, state.origin)) return setFindBlocked(true)
                       const minutes = isTimed
                         ? ((draft.endMs ?? 0) - (draft.startMs ?? 0)) / MINUTE_MS
                         : null
@@ -595,7 +630,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                   </button>
                 )}
               </div>
-              {isFindBlocked && isUnsaved(draft) && (
+              {isFindBlocked && isBegunBesidesTime(draft, state.origin) && (
                 <span class="muted small" data-note="find-unsaved" role="status">
                   {t('panelFindUnsaved')}
                 </span>
@@ -706,27 +741,19 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
             'description',
             t(draft.mail ? 'panelOwnNote' : 'panelDescription'),
             <Description
+              key={operation}
               id="lk-description"
-              html={item ? item.descriptionHtml || htmlOfText(item.descriptionText) : ''}
-              loadKey={
-                item
-                  ? [
-                      item.calendarId,
-                      item.id,
-                      item.recurrenceId,
-                      item.descriptionHtml,
-                      item.descriptionText,
-                    ].join('\n')
-                  : ''
-              }
+              html={descriptionHtml(base)}
+              loadKey={[base.descriptionHtml, base.descriptionText].join('\n')}
+              draftHtml={descriptionHtml(draft)}
               label={t(draft.mail ? 'panelOwnNote' : 'panelDescription')}
               placeholder={t('panelDescriptionPlaceholder')}
               isLocked={isLocked}
               notice={isReplaced ? t('panelDescriptionReplaced') : null}
               onChange={(content) =>
                 setField({
-                  descriptionHtml: content ? content.html : (item?.descriptionHtml ?? ''),
-                  descriptionText: content ? content.text : (item?.descriptionText ?? ''),
+                  descriptionHtml: content ? content.html : base.descriptionHtml,
+                  descriptionText: content ? content.text : base.descriptionText,
                 })
               }
             />,
@@ -762,14 +789,14 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
                 type="button"
                 class="btn pri"
                 data-act="save"
-                disabled={booking?.slots.length === 0}
+                disabled={booking !== null && times.open.length === 0}
                 onClick={() => void save()}
               >
                 {!booking
                   ? t('buttonSave')
-                  : booking.slots.length === 1
+                  : times.open.length === 1
                     ? t('bookSaveOne')
-                    : t('bookSaveMany', booking.slots.length)}
+                    : t('bookSaveMany', times.open.length)}
               </button>
               <button type="button" class="btn" data-act="cancel" onClick={panel.close}>
                 {t('buttonCancel')}

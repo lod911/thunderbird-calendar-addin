@@ -203,12 +203,18 @@ export function FindArea({ area, onArea, state, onState }: Props) {
   const firstBooked = slots.map(bookedAs).find((item) => item !== undefined)
   /** Was dort steht, wo noch kein Vorschlag ist; beim ganzen Tag zählt auch Ganztägiges */
   const conflictsOf = (slot: Slot) => slotConflicts(items, slot, window)
-  // Das Formular zum Buchen folgt der Liste, auch wenn ein gebuchter Termin verschwindet
-  const isBooking = panel.state?.booking != null
+  // Das Formular zum Buchen folgt der Liste, auch wenn ein gebuchter Termin verschwindet oder eine
+  // beiseitegelegte Buchung zurückkommt. Was schon dabei war und inzwischen gebucht ist, bleibt:
+  // Das Formular lässt es selbst weg und nennt es.
+  const booking = panel.state?.booking ? panel.state.operation : null
+  const isBooking = booking !== null
+  const chosen = panel.state?.booking?.slots ?? []
+  const isChosen = (slot: Slot) =>
+    chosen.some(({ startMs, endMs }) => startMs === slot.startMs && endMs === slot.endMs)
   const openKey = openSlots.map(({ startMs }) => startMs).join()
   useEffect(() => {
-    if (isBooking) panel.setBookingSlots(openSlots)
-  }, [slots, openKey, isBooking])
+    if (isBooking) panel.setBookingSlots(slots.filter((slot) => !bookedAs(slot) || isChosen(slot)))
+  }, [slots, openKey, booking])
   const book = () => panel.openBooking({ slots: openSlots })
   /** Der Monat: Ein Klick schlägt den ganzen Tag vor, ein zweiter nimmt ihn wieder weg */
   const pick: DayPick = {

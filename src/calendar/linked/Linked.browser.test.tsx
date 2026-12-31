@@ -422,17 +422,51 @@ describe('Lasche «Verknüpft» (K15.7)', () => {
     expect(app.$('.toast [data-act="undo"]')).toBeNull()
   })
 
-  it('verlangt bei ungespeicherten Angaben zuerst «Speichern»', async () => {
+  it('verlangt bei ungespeicherten Angaben vor dem Lösen und Löschen «Speichern»', async () => {
     app = await renderApp({ items: group() })
     await openItem('t13')
     await fill('title', 'Halb getippt')
     await app.click('.panel [data-tab="linked"]')
 
     expect(app.text('.panel [data-note="linked-unsaved"]')).toContain('zuerst speichern')
-    expect(el<HTMLButtonElement>('.panel .lklist .go').disabled).toBe(true)
+    expect(el<HTMLButtonElement>('.panel .lklist [data-act="unlink"]').disabled).toBe(true)
+    expect(el<HTMLButtonElement>('.panel .lklist [data-act="delete-one"]').disabled).toBe(true)
     expect(el<HTMLButtonElement>('.panel [data-act="delete-all"]').disabled).toBe(true)
     await app.click('.panel [data-tab="data"]')
     expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Halb getippt')
+  })
+
+  it('springt auch bei ungespeicherten Angaben, sie lassen sich zurückholen (E39)', async () => {
+    app = await renderApp({ items: group() })
+    await openItem('t13')
+    await fill('title', 'Halb getippt')
+    await app.click('.panel [data-tab="linked"]')
+
+    await app.click('.panel .lklist li:nth-child(2) .go')
+    await app.click('.panel [data-tab="data"]')
+
+    expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Projektstart')
+    expect(texts('.toast.kept .msg')).toEqual(['«Halb getippt» ist noch nicht gespeichert.'])
+    await app.click('.toast.kept [data-act="more"]')
+    await app.click('.panel [data-tab="data"]')
+    expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Halb getippt')
+    expect(app.$('.toast.kept')).toBeNull()
+  })
+
+  it('lässt einen Eintrag offen, der während des Löschens aufging', async () => {
+    app = await renderApp({ items: group() })
+    await openItem('t13')
+    await app.click('.panel [data-tab="linked"]')
+    const goOn = app.source.holdWrites()
+    await app.click('.panel .lklist li.own [data-act="delete-one"]')
+    await app.click('.tb [data-act="new-task"]')
+    await fill('title', 'Unterwegs')
+    goOn()
+    await app.settled()
+
+    expect(app.source.items.some(({ id }) => id === 't13')).toBe(false)
+    expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Unterwegs')
+    expect(app.$('.toast.kept')).toBeNull()
   })
 
   it('zeigt die Lasche nicht, wenn ein anderer eingeladen hat', async () => {

@@ -2873,13 +2873,14 @@ button.gap:focus-visible {
 
 /* Die Meldungen, die neueste zuoberst. Über die ganze Breite, damit die Schatten Platz haben;
    Klicks neben den Meldungen gehen durch. Haben nicht alle Platz, lässt sich blättern: ohne
-   Balken, denn ein Klick darauf träfe den Kalender dahinter. */
+   Balken, denn ein Klick darauf träfe den Kalender dahinter.
+   Dem offenen seitlichen Feld weichen sie aus; die beiden Masse setzt toast-room.ts. */
 .toasts {
   position: fixed;
   left: 0;
-  right: 0;
-  bottom: 0;
-  max-height: 100vh;
+  right: var(--toasts-right, 0);
+  bottom: var(--toasts-bottom, 0);
+  max-height: calc(100vh - var(--toasts-bottom, 0px));
   padding-block: 18px;
   display: flex;
   flex-direction: column;
@@ -2905,8 +2906,8 @@ button.gap:focus-visible {
   gap: 12px;
   align-items: center;
   box-shadow: var(--shadow);
-  /* Halbe Breite, in einem schmalen Fenster mehr */
-  max-width: max(50vw, min(92vw, 480px));
+  /* Halbe Breite, in einem schmalen Fenster mehr; neben dem offenen Feld nie mehr als der Platz */
+  max-width: min(100% - 24px, max(50vw, min(92vw, 480px)));
 }
 
 .toast > div {

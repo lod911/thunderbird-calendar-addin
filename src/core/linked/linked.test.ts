@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../../../tests/support/items'
 import { draftOf } from '../panel/draft'
-import { bookDrafts, concernsGroup, groupSteps, isBookedAs } from './linked'
+import { bookDrafts, concernsGroup, groupSteps, isBookedAs, splitBooked } from './linked'
 
 const at = (day: number, hour = 0) => new Date(2027, 0, day, hour).getTime()
 const entry = { calendarId: 'work', type: 'event', title: 'Projektstart' } as const
@@ -58,6 +58,13 @@ describe('Gebucht heisst: genau zu dieser Zeit steht ein Termin (K16.1)', () => 
     expect(isBookedAs(day, allDay)).toBe(true)
     expect(isBookedAs(day, { ...allDay, endMs: at(16) })).toBe(false)
     expect(isBookedAs(day, item({ startMs: at(14, 8), endMs: at(14, 17) }))).toBe(false)
+  })
+
+  it('trennt die schon gebuchten Vorschläge von den offenen, jeden an seinem Tag', () => {
+    const later = { startMs: at(14, 9), endMs: at(14, 10) }
+    const itemsOn = (dayMs: number) => (dayMs === at(13) ? [item(span)] : [])
+
+    expect(splitBooked([span, later], itemsOn)).toEqual({ open: [later], booked: [span] })
   })
 })
 

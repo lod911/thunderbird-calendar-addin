@@ -4,6 +4,7 @@ import { rule } from '../calendar/repeat-rule'
 import type { Attendee } from '../calendar/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import {
+  continued,
   type DraftContext,
   descriptionReplaced,
   draftAsItem,
@@ -13,6 +14,9 @@ import {
   draftOverlaps,
   duplicated,
   invalidAttendees,
+  isBegun,
+  isBegunBesidesTime,
+  isChangedSince,
   isUnsaved,
   newDraft,
   normalized,
@@ -593,6 +597,58 @@ describe('Ungespeicherte Änderungen (V153)', () => {
   })
 })
 
+describe('Angefangener Eintrag (E39)', () => {
+  const meeting = item({ title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
+  const link = { messageId: 'offerte@example.com', excerpt: null }
+
+  it('ein bestehender Eintrag ist angefangen, sobald etwas geändert ist', () => {
+    const draft = draftOf(meeting)
+
+    expect(isBegun(draft, draft)).toBe(false)
+    expect(isBegun({ ...draft, location: 'Saal 2' }, draft)).toBe(true)
+  })
+
+  it('was das Add-in vorausgefüllt hat, zählt nicht: Duplikat und Eintrag aus einer Mail', () => {
+    const duplicate = duplicated(draftOf(meeting))
+    const fromMail = { ...newDraft('task', context()), title: 'Offerte', mail: link }
+
+    expect(isBegun(duplicate, duplicate)).toBe(false)
+    expect(isBegun(fromMail, fromMail)).toBe(false)
+  })
+
+  it('jede Eingabe an einem neuen Eintrag zählt, auch eine andere Zeit und ein geleerter Titel', () => {
+    const duplicate = duplicated(draftOf(meeting))
+
+    expect(isBegun({ ...duplicate, title: '' }, duplicate)).toBe(true)
+    expect(isBegun({ ...duplicate, startMs: at(12, 8) }, duplicate)).toBe(true)
+    expect(isBegun({ ...duplicate, calendarId: 'home' }, duplicate)).toBe(true)
+    expect(isBegun({ ...duplicate, descriptionText: 'Notiz' }, duplicate)).toBe(true)
+    expect(isBegun({ ...duplicate, repeatRule: rule() }, duplicate)).toBe(true)
+  })
+
+  it('für «Zeit finden» zählt an einem neuen Termin alles ausser den Zeitangaben', () => {
+    const origin = newDraft('event', context())
+    const timed = { ...origin, startMs: at(14, 10), endMs: at(14, 12) }
+
+    expect(isBegunBesidesTime(timed, origin)).toBe(false)
+    expect(isBegunBesidesTime({ ...origin, isAllDay: true }, origin)).toBe(false)
+    expect(isBegunBesidesTime({ ...timed, calendarId: 'home' }, origin)).toBe(true)
+    expect(isBegunBesidesTime({ ...timed, reminderMinutes: 5 }, origin)).toBe(true)
+    expect(isBegunBesidesTime({ ...timed, repeatRule: rule() }, origin)).toBe(true)
+    // Ein bestehender Termin verlöre seine geänderte Zeit
+    const existing = draftOf(meeting)
+    expect(isBegunBesidesTime({ ...existing, startMs: at(12, 8) }, existing)).toBe(true)
+  })
+
+  it('zurückgenommene Eingaben und blosse Leerzeichen zählen nicht', () => {
+    const origin = { ...newDraft('event', context()), repeatRule: rule() }
+
+    expect(isBegun({ ...origin, title: '  ', repeatRule: rule() }, origin)).toBe(false)
+    // Der Editor lässt für den geleerten Text leere Absätze stehen
+    expect(isBegun({ ...origin, descriptionHtml: '<p><br></p>' }, origin)).toBe(false)
+  })
+})
+
 describe('Duplizieren (K9.5)', () => {
   it('macht aus dem Entwurf einen neuen Eintrag, ohne etwas zu ändern', () => {
     const source = item({
@@ -654,6 +710,37 @@ describe('Der Eintrag ändert sich, während das Feld offen ist', () => {
     expect(fresh).toMatchObject({ startMs: at(20, 10), endMs: at(20, 11), location: 'B' })
   })
 
+  it('behält Beginn und Ende zusammen, auch wenn der User nur eines davon geändert hat', () => {
+    const longer = withEndMinute(draftOf(before), 12 * 60)
+
+    const fresh = rebased(longer, moved)
+
+    expect(fresh).toMatchObject({ startMs: at(14, 10), endMs: at(14, 12), isAllDay: false })
+    expect(normalized(fresh, context()).endMs).toBe(at(14, 12))
+  })
+
+  it('behält Beginn und Ende auch, wenn der Termin anderswo ganztägig wurde', () => {
+    const longer = withEndMinute(draftOf(before), 12 * 60)
+    const allDay = { ...before, startMs: at(15), endMs: at(16), isAllDay: true }
+
+    expect(rebased(longer, allDay)).toMatchObject({
+      startMs: at(14, 10),
+      endMs: at(14, 12),
+      isAllDay: false,
+    })
+  })
+
+  it('behält bei einer Aufgabe mit der Zeit auch ihre Dauer', () => {
+    const task = item({ type: 'task', startMs: at(14, 10), endMs: at(14, 10, 30) })
+    const later = withStartMinute(draftOf(task), 11 * 60)
+
+    expect(rebased(later, { ...task, endMs: at(14, 12) })).toMatchObject({
+      startMs: at(14, 11),
+      endMs: at(14, 11, 30),
+      estimateMinutes: 30,
+    })
+  })
+
   it('lässt einen neuen Entwurf, wie er ist', () => {
     const draft = newDraft('event', context())
 
@@ -689,5 +776,44 @@ describe('Der Eintrag ändert sich, während das Feld offen ist', () => {
     expect(descriptionReplaced(draft, moved)).toBe(false)
     expect(descriptionReplaced(draftOf(before), { ...before, descriptionText: 'Neu' })).toBe(false)
     expect(rebased(draft, moved)).toMatchObject({ descriptionText: 'Von mir', startMs: at(15, 10) })
+  })
+})
+
+describe('Weiterschreiben, während gespeichert wird', () => {
+  const saving = { ...newDraft('event', context()), title: ' Offerte ', location: 'Bern' }
+  const saved = item({
+    id: 'neu',
+    calendarId: 'work',
+    title: 'Offerte',
+    location: 'Bern',
+    startMs: at(13),
+    endMs: at(14),
+    isAllDay: true,
+    reminders: [{ minutesBefore: 30 }],
+  })
+
+  it('erkennt, ob seit Beginn des Speicherns etwas eingegeben wurde', () => {
+    expect(isChangedSince(saving, saving)).toBe(false)
+    expect(isChangedSince({ ...saving, location: 'Bern ' }, saving)).toBe(false)
+    expect(isChangedSince({ ...saving, location: 'Biel' }, saving)).toBe(true)
+  })
+
+  it('macht aus dem Entwurf eine Änderung am gespeicherten Eintrag', () => {
+    const next = continued({ ...saving, location: 'Biel' }, saving, saved)
+
+    expect(next).toMatchObject({ item: saved, title: 'Offerte', location: 'Biel' })
+    expect(draftChanges(next).changes).toEqual({ location: 'Biel' })
+  })
+
+  it('behält die Zeitangaben ganz, wenn eine davon geändert wurde', () => {
+    const timed = { ...saving, isAllDay: false, startMs: at(13, 9), endMs: at(13, 10) }
+    const stored = { ...saved, isAllDay: false, startMs: at(13, 9), endMs: at(13, 10) }
+    const longer = withEndMinute(timed, 11 * 60)
+
+    expect(continued(longer, timed, stored)).toMatchObject({
+      startMs: at(13, 9),
+      endMs: at(13, 11),
+      title: 'Offerte',
+    })
   })
 })

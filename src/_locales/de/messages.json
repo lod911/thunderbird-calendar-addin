@@ -194,6 +194,7 @@
     "message": "Alle Termine erhalten dieselben Angaben, sind provisorisch und miteinander verknüpft."
   },
   "bookUntil": { "message": "bis $1" },
+  "bookTimesTaken": { "message": "Schon gebucht und darum nicht mehr dabei: $1" },
   "bookSaveOne": { "message": "Termin provisorisch buchen" },
   "bookSaveMany": { "message": "$1 Termine provisorisch buchen" },
   "bookDoneOne": { "message": "Termin provisorisch gebucht" },
@@ -776,6 +777,10 @@
   "settingsFindDateFormat": { "message": "Zeit finden: Datumsformat der Tabelle" },
   "panelFindTime": { "message": "Zeit finden" },
   "panelFindUnsaved": { "message": "Bitte zuerst speichern, dann Zeit finden." },
+  "panelKept": { "message": "«$1» ist noch nicht gespeichert." },
+  "panelKeptEvent": { "message": "Neuer Termin ist noch nicht gespeichert." },
+  "panelKeptTask": { "message": "Neue Aufgabe ist noch nicht gespeichert." },
+  "panelBringBack": { "message": "Zurückholen" },
   "cardYourDay": { "message": "Dein $1" },
   "cardFree": { "message": "Du bist zu dieser Zeit frei." },
   "cardOverlap": { "message": "Überschneidet sich mit: $1" },

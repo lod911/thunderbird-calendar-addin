@@ -81,8 +81,11 @@ export interface Actions {
   prepare(item: Item, changes: ItemChanges): Promise<Prepared | null>
   /** Der letzte Teil von `change`: meldet die gespeicherte Änderung, wenn möglich mit «Rückgängig» */
   report(item: Item, changes: ItemChanges, saved: Item, prepared: Prepared, message: string): number
-  /** Ändert den Eintrag. `false`: Der User hat abgebrochen oder das Speichern ist gescheitert. */
-  change(item: Item, changes: ItemChanges, message: string): Promise<boolean>
+  /**
+   * Ändert den Eintrag.
+   * @returns Der gespeicherte Stand; `null`: abgebrochen oder gescheitert
+   */
+  change(item: Item, changes: ItemChanges, message: string): Promise<Item | null>
   /**
    * Hakt eine Aufgabe ab oder öffnet sie wieder.
    * @param writes Wenn der Aufrufer danach selbst eine Meldung mit «Rückgängig» zeigt
@@ -94,6 +97,7 @@ export interface Actions {
    * @param preview Der Eintrag, wie er aussehen wird: für die Frage nach der Einladung
    * @param more Ein zweiter Knopf in der Meldung zum gespeicherten Eintrag
    * @param operation Schlüssel des Vorgangs: Gelingt er nach einem Fehler, geht der Fehler
+   * @returns Der angelegte Eintrag; `null`: abgebrochen oder gescheitert
    */
   create(
     draft: ItemDraft,
@@ -101,10 +105,18 @@ export interface Actions {
     message: Describe,
     more?: (saved: Item) => ToastAction,
     operation?: string,
-  ): Promise<boolean>
+  ): Promise<Item | null>
   remove(item: Item): Promise<boolean>
-  /** Bringt den Eintrag in einen anderen Kalender, in die andere Art oder beides */
-  move(item: Item, target: MoveTarget, changes: ItemChanges, message: Describe): Promise<boolean>
+  /**
+   * Bringt den Eintrag in einen anderen Kalender, in die andere Art oder beides.
+   * @returns Der Eintrag am neuen Ort; `null`: abgebrochen oder gescheitert
+   */
+  move(
+    item: Item,
+    target: MoveTarget,
+    changes: ItemChanges,
+    message: Describe,
+  ): Promise<Item | null>
 }
 
 /** Die Meldung zum gespeicherten Eintrag */
@@ -239,14 +251,14 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [store, toast],
   )
 
-  /** @returns Die Kennung der Meldung; `null`: abgebrochen oder gescheitert */
+  /** @returns Der gespeicherte Stand und die Meldung dazu; `null`: abgebrochen oder gescheitert */
   const changeAndReport = useCallback(
     async (
       item: Item,
       changes: ItemChanges,
       message: string,
       writes = trackWrites([item]),
-    ): Promise<number | null> => {
+    ): Promise<{ saved: Item; toastId: number } | null> => {
       const prepared = await prepare(item, changes)
       if (!prepared) return null
       try {
@@ -256,7 +268,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         writes.follow(rowKey(saved))
         const toastId = report(item, changes, saved, prepared, message, writes)
         if (changesTime(changes)) noteMoved(saved)
-        return toastId
+        return { saved, toastId }
       } catch (error) {
         const about = [rowKey(item)]
         toast(t('saveFailed', item.title, errorText(error)), { about, isError: true })
@@ -268,18 +280,20 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
 
   const change = useCallback(
     async (item: Item, changes: ItemChanges, message: string) =>
-      (await changeAndReport(item, changes, message)) !== null,
+      (await changeAndReport(item, changes, message))?.saved ?? null,
     [changeAndReport],
   )
 
   const toggleDone = useCallback(
-    (task: Item, writes?: OwnWrites) =>
-      changeAndReport(
+    async (task: Item, writes?: OwnWrites) => {
+      const done = await changeAndReport(
         task,
         endsWaiting(task, { isCompleted: !task.isCompleted }),
         t(task.isCompleted ? 'toastReopened' : 'toastDone', task.title),
         writes,
-      ),
+      )
+      return done?.toastId ?? null
+    },
     [changeAndReport],
   )
 
@@ -287,7 +301,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
    * Fragt, wenn nötig, schreibt und meldet. Ohne verschickte Mitteilung bietet die Meldung
    * «Rückgängig» an (V66).
    * @param known Wovon die Meldung handelt, auch wenn es scheitert
-   * @returns `false`: Der User hat abgebrochen oder das Schreiben ist gescheitert
+   * @returns Was `run` lieferte; `null`: abgebrochen oder gescheitert
    */
   const write = useCallback(
     async <T extends Item | undefined>(
@@ -298,13 +312,13 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       message: (result: T) => string,
       undo: (result: T) => Promise<unknown>,
       { more, after }: { more?: (result: T) => ToastAction; after?: (result: T) => void } = {},
-    ): Promise<boolean> => {
+    ): Promise<{ result: T } | null> => {
       let about = known
       const writes = log.track(known)
       const failed = (error: unknown) =>
         toast(t('saveFailed', title, errorText(error)), { about, isError: true })
       const answer = question ? await ask(question) : {}
-      if (!answer) return false
+      if (!answer) return null
       try {
         const result = await writes.run(known, () => run(writeOptions(question, answer)))
         // Beim Umziehen und Umwandeln bekommt der Eintrag eine neue Kennung
@@ -316,24 +330,24 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         if (wasNotified(question, answer)) toast(message(result) + t('toastNotified'), extra)
         else toast(message(result), { undo: () => void undo(result).catch(failed), ...extra })
         after?.(result)
-        return true
+        return { result }
       } catch (error) {
         failed(error)
-        return false
+        return null
       }
     },
     [toast, ask, log],
   )
 
   const create = useCallback(
-    (
+    async (
       draft: ItemDraft,
       preview: Item,
       message: Describe,
       more?: (saved: Item) => ToastAction,
       operation?: string,
-    ) =>
-      write(
+    ) => {
+      const written = await write(
         draft.title,
         operation ? [operation] : [],
         questionFor(preview, store.calendar(draft.calendarId), 'create'),
@@ -341,13 +355,15 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         message,
         (saved) => store.remove(saved),
         more && { more },
-      ),
+      )
+      return written?.result ?? null
+    },
     [store, write],
   )
 
   const remove = useCallback(
-    (item: Item) =>
-      write(
+    async (item: Item) => {
+      const written = await write(
         item.title,
         [rowKey(item)],
         questionFor(item, store.calendar(item.calendarId), 'delete'),
@@ -357,12 +373,14 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         },
         () => t('toastDeleted', item.title),
         () => store.bringBack(item),
-      ),
+      )
+      return written !== null
+    },
     [store, write],
   )
 
   const move = useCallback(
-    (item: Item, target: MoveTarget, changes: ItemChanges, message: Describe) => {
+    async (item: Item, target: MoveTarget, changes: ItemChanges, message: Describe) => {
       // Eine Aufgabe hat keine Eingeladenen: Für sie ist der Termin abgesagt
       const isCancelled = item.type === 'event' && target.type === 'task'
       // Die Absage geht aus dem Kalender hinaus, in dem der Termin liegt (V130)
@@ -371,7 +389,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         : questionFor(item, store.calendar(target.calendarId ?? item.calendarId), 'change', changes)
       // Umziehen und Umwandeln betreffen immer die ganze Serie
       const asked = question?.notify ? { ...question, askScope: false } : null
-      return write(
+      const written = await write(
         item.title,
         [rowKey(item)],
         asked,
@@ -380,6 +398,7 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
         (saved) => store.bringBack(item, saved),
         { after: noteMoved },
       )
+      return written?.result ?? null
     },
     [store, write, noteMoved],
   )

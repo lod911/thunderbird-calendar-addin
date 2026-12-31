@@ -34,7 +34,7 @@ export interface FakeSource extends CalendarSource {
   /** Hält Lesen an, bis `release` aufgerufen wird */
   hold(): () => void
   /**
-   * Hält Ändern, Umziehen und Anlegen mehrerer an, bis `release` aufgerufen wird: Thunderbird
+   * Hält Ändern, Umziehen, Löschen und Anlegen an, bis `release` aufgerufen wird: Thunderbird
    * antwortet erst später. Neue Einträge zeigt es schon vor der Antwort.
    * @param id Nur beim Eintrag mit dieser Kennung; ohne Angabe bei jedem
    */
@@ -176,7 +176,9 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
     addItem: async (draft: ItemDraft, options: WriteOptions = {}) => {
       record('addItem', [draft, options])
       write()
-      return put(draft)
+      const added = put(draft)
+      if (isHeld()) await writeGate?.opened
+      return added
     },
     addItems: async (drafts: ItemDraft[], options = {}) => {
       record('addItems', [drafts, options])
@@ -195,11 +197,17 @@ export function fakeSource(items: Item[] = [], calendars: Calendar[] = [calendar
       // Wie Thunderbird: Mit dem Abhaken steht der Zeitpunkt am Eintrag
       if ('isCompleted' in changes) found.completedMs = changes.isCompleted ? source.now() : null
       source.emit({ what: 'modified', item: found })
+      // Wie das Experiment: Gilt die Änderung der ganzen Serie, kommt die Serie zurück
+      if (options.scope === 'all' && found.recurrenceId !== null) {
+        const first = source.items.find((i) => i.id === found.id) ?? found
+        return { ...found, recurrenceId: null, startMs: first.startMs, endMs: first.endMs }
+      }
       return { ...found }
     },
     deleteItem: async (ref: ItemRef, options: WriteOptions = {}) => {
       record('deleteItem', [ref, options])
       write()
+      if (isHeld(ref.id)) await writeGate?.opened
       const found = find(ref)
       source.items = source.items.filter((i) => i !== found)
       removed.set(itemKey({ ...found, recurrenceId: null }), found)

@@ -1,21 +1,26 @@
 // Das seitliche Feld gibt es einmal im Tab: Jeder Bereich kann es öffnen und zeigt es an.
 import { type ComponentChildren, createContext } from 'preact'
-import { useCallback, useContext, useState } from 'preact/hooks'
+import { useCallback, useContext, useRef, useState } from 'preact/hooks'
 import type { Item, ItemType, MailLink } from '../../core/calendar/types'
 import type { Find } from '../../core/detect/detect'
 import type { Slot } from '../../core/find-time/slots'
 import type { MailDraft } from '../../core/mail/mail-draft'
 import {
+  continued,
   type Draft,
   type DraftContext,
   draftOf,
   duplicated,
+  isBegun,
+  isChangedSince,
   newDraft,
   type Times,
   withFind,
 } from '../../core/panel/draft'
 import type { PickView } from '../../core/pick/pick'
-import { useApp } from '../app-context'
+import { itemKey } from '../../core/view-cache/view-cache'
+import { useActions } from '../actions'
+import { t, useApp } from '../app-context'
 import type { PanelTab } from '../linked/LinkedTab'
 
 /** Was das Feld zusätzlich zeigt, wenn der Entwurf aus einer Mail kommt */
@@ -34,6 +39,8 @@ export interface Booking {
 
 export interface PanelState {
   draft: Draft
+  /** Der Entwurf, mit dem das Feld aufging: Was davon abweicht, hat der User eingegeben */
+  origin: Draft
   /** Der Vorgang: gleich vom Öffnen bis zum gelungenen Speichern, auch über einen Fehler hinweg */
   operation: string
   /** Die gezeigte Lasche; `linked` gilt nur, solange der Termin zu einer Gruppe gehört */
@@ -44,6 +51,12 @@ export interface PanelState {
   isStandard: boolean
   /** `null`: kein Entwurf aus einer Mail */
   mail: PanelMail | null
+}
+
+/** Ein angefangener Eintrag, der einem anderen Platz gemacht hat, und seine Meldung (E39) */
+interface Shelved {
+  state: PanelState
+  toastId: number
 }
 
 export interface PanelApi {
@@ -68,12 +81,49 @@ export interface PanelApi {
   chooseFind(index: number): void
   /** @param keepsStandard Die Änderung fasst Datum und Zeit nicht an */
   update(change: (draft: Draft) => Draft, keepsStandard?: boolean): void
+  /** Der User schliesst das Feld: Was darin steht, ist verworfen */
   close(): void
+  /** Der offene Eintrag wird gerade geschrieben; bis zur Antwort gilt, was im Feld steht */
+  isWriting: boolean
+  /**
+   * Schreibt oder löscht den Eintrag eines Vorgangs. Gelingt es, ist er erledigt: Das Feld
+   * schliesst. Hat es inzwischen gewechselt, bleibt es offen, und nur die beiseitegelegte
+   * Fassung verschwindet.
+   * @param run Liefert den gespeicherten Eintrag oder ob es gelungen ist
+   * @param saving Der Stand, der gespeichert wird. Hat der User ihn inzwischen weiter geändert,
+   *   ist der Vorgang nicht erledigt: Er bearbeitet dann den gespeicherten Eintrag. Ein zweites
+   *   Speichern während des ersten geschieht nicht.
+   * @returns ob das Feld dabei geschlossen hat
+   */
+  write(
+    operation: string,
+    run: () => Promise<Item | boolean | null>,
+    saving?: Draft,
+  ): Promise<boolean>
 }
 
 /** Ein Entwurf ohne Mail, Vorschläge oder zweite Lasche */
 const PLAIN = { isStandard: false, tab: 'data', booking: null, mail: null } as const
-const opened = () => ({ ...PLAIN, operation: crypto.randomUUID() })
+const opened = (draft: Draft): PanelState => ({
+  ...PLAIN,
+  operation: crypto.randomUUID(),
+  draft,
+  origin: draft,
+})
+
+const keyOf = ({ draft }: PanelState): string | null => draft.item && itemKey(draft.item)
+
+/** Länger wird ein Titel in der Meldung nicht: Sie soll auch im schmalen Fenster klein bleiben */
+const MAX_TITLE = 60
+const shortened = (title: string): string =>
+  title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).trimEnd()}…` : title
+
+/** Was die Meldung zu einem beiseitegelegten Eintrag sagt */
+function shelvedText({ draft }: PanelState): string {
+  const title = draft.title.trim() || draft.item?.title.trim()
+  if (title) return t('panelKept', shortened(title))
+  return t(draft.type === 'task' ? 'panelKeptTask' : 'panelKeptEvent')
+}
 
 const PanelContext = createContext<PanelApi | null>(null)
 
@@ -89,68 +139,177 @@ export function useDraftContext(): DraftContext {
   return { settings, calendars: store.calendars, nowMs: now() }
 }
 
+/** Was das Feld zeigt und was dafür beiseitegelegt ist. Jeder Wechsel geht durch `show`. */
+function usePanelState() {
+  const { toast, dismissToast } = useActions()
+  const [state, setState] = useState<PanelState | null>(null)
+  /** Immer der neueste Stand, auch wenn zwei Aufrufe vor dem Zeichnen kommen */
+  const current = useRef<PanelState | null>(null)
+  const shelf = useRef(new Map<string, Shelved>())
+
+  const put = useCallback((next: PanelState | null) => {
+    current.current = next
+    setState(next)
+  }, [])
+  const change = useCallback(
+    (step: (open: PanelState) => PanelState) => {
+      if (current.current) put(step(current.current))
+    },
+    [put],
+  )
+
+  /** Nimmt eine beiseitegelegte Fassung samt ihrer Meldung weg */
+  const unshelve = useCallback(
+    (operation: string) => {
+      const shelved = shelf.current.get(operation)
+      if (!shelved) return
+      shelf.current.delete(operation)
+      dismissToast(shelved.toastId)
+    },
+    [dismissToast],
+  )
+
+  const show = useCallback(
+    (wanted: PanelState) => {
+      const open = current.current
+      const isOpenBegun = open !== null && isBegun(open.draft, open.origin)
+      const key = keyOf(wanted)
+      if (open && key !== null && key === keyOf(open)) {
+        // Derselbe Eintrag: Eingaben bleiben, es wechselt höchstens die Lasche
+        const same = isOpenBegun ? { ...open, tab: wanted.tab } : wanted
+        return put({ ...same, operation: open.operation })
+      }
+      // Nie zwei Fassungen desselben Eintrags: Die beiseitegelegte geht vor
+      const kept =
+        key === null
+          ? undefined
+          : [...shelf.current.values()].find((shelved) => keyOf(shelved.state) === key)
+      const next = kept ? { ...kept.state, tab: wanted.tab } : wanted
+      unshelve(next.operation)
+      if (open && isOpenBegun) {
+        const { operation } = open
+        const toastId = toast(shelvedText(open), {
+          keep: { onDiscard: () => shelf.current.delete(operation) },
+          more: {
+            label: t('panelBringBack'),
+            // Gilt nur einmal, auch bei einem Doppelklick, und holt den neuesten Stand
+            run: () => {
+              const shelved = shelf.current.get(operation)
+              if (shelved) show(shelved.state)
+            },
+          },
+        })
+        shelf.current.set(operation, { state: open, toastId })
+      }
+      put(next)
+    },
+    [put, toast, unshelve],
+  )
+
+  const close = useCallback(() => put(null), [put])
+  const [writing, setWriting] = useState<readonly string[]>([])
+  /** Die Vorgänge, die gerade gespeichert werden */
+  const saves = useRef(new Set<string>())
+
+  /**
+   * Hat der User seit `saving` weitergeschrieben, wird daraus eine Änderung am gespeicherten
+   * Eintrag, im Feld oder beiseitegelegt.
+   */
+  const carryOn = useCallback(
+    (operation: string, saving: Draft, saved: Item): boolean => {
+      const open = current.current?.operation === operation ? current.current : null
+      const shelved = shelf.current.get(operation)
+      const state = open ?? shelved?.state
+      if (!state || !isChangedSince(state.draft, saving)) return false
+      const next: PanelState = {
+        ...state,
+        ...PLAIN,
+        tab: state.tab,
+        draft: continued(state.draft, saving, saved),
+        origin: draftOf(saved),
+      }
+      if (open) put(next)
+      else if (shelved) shelf.current.set(operation, { ...shelved, state: next })
+      return true
+    },
+    [put],
+  )
+
+  const write = useCallback(
+    async (operation: string, run: () => Promise<Item | boolean | null>, saving?: Draft) => {
+      if (saving && saves.current.has(operation)) return false
+      if (saving) saves.current.add(operation)
+      setWriting((all) => [...all, operation])
+      try {
+        const saved = await run()
+        if (!saved) return false
+        if (saving && saved !== true && carryOn(operation, saving, saved)) return false
+        const isOpen = current.current?.operation === operation
+        if (isOpen) put(null)
+        else unshelve(operation)
+        return isOpen
+      } finally {
+        if (saving) saves.current.delete(operation)
+        setWriting((all) => all.toSpliced(all.indexOf(operation), 1))
+      }
+    },
+    [put, unshelve, carryOn],
+  )
+  const isWriting = state !== null && writing.includes(state.operation)
+  return { state, show, change, close, write, isWriting }
+}
+
 export function PanelProvider({ children }: { children: ComponentChildren }) {
   const context = useDraftContext()
-  const [state, setState] = useState<PanelState | null>(null)
+  const { state, show, change, close, write, isWriting } = usePanelState()
   const [pickView, setPickView] = useState<PickView>('week')
 
   const openNew = (type: ItemType, at?: Partial<Times>) =>
-    setState({ ...opened(), draft: newDraft(type, context, at), isStandard: !at })
+    show({ ...opened(newDraft(type, context, at)), isStandard: !at })
   const openItem = useCallback(
-    (item: Item, tab: PanelTab = 'data') => setState({ ...opened(), draft: draftOf(item), tab }),
-    [],
+    (item: Item, tab: PanelTab = 'data') => show({ ...opened(draftOf(item)), tab }),
+    [show],
   )
-  const setTab = useCallback(
-    (tab: PanelTab) => setState((current) => current && { ...current, tab }),
-    [],
-  )
-  const openBooking = (booking: Booking) =>
-    setState({ ...opened(), draft: newDraft('event', context), booking })
+  const setTab = useCallback((tab: PanelTab) => change((open) => ({ ...open, tab })), [change])
+  const openBooking = (booking: Booking) => show({ ...opened(newDraft('event', context)), booking })
   const setBookingSlots = useCallback(
     (slots: Slot[]) =>
-      setState((current) =>
-        current?.booking ? { ...current, booking: { ...current.booking, slots } } : current,
-      ),
-    [],
+      change((open) => (open.booking ? { ...open, booking: { ...open.booking, slots } } : open)),
+    [change],
   )
-  const openDuplicate = useCallback(
-    (item: Item) => setState({ ...opened(), draft: duplicated(draftOf(item)) }),
-    [],
+  const openDuplicate = useCallback((item: Item) => show(opened(duplicated(draftOf(item)))), [show])
+  const duplicate = () => {
+    if (state) show(opened(duplicated(state.draft)))
+  }
+  const openMail = useCallback(
+    ({ draft, finds, chosen }: MailDraft) => {
+      if (!draft.mail) return
+      // Ohne Fund gilt der Standard: Mit der Art wechselt dann auch die Zeit
+      const mail = { finds, chosen, source: draft.mail }
+      show({ ...opened(draft), isStandard: chosen < 0, mail })
+    },
+    [show],
   )
-  const duplicate = useCallback(
-    () => setState((current) => current && { ...opened(), draft: duplicated(current.draft) }),
-    [],
-  )
-  const openMail = useCallback(({ draft, finds, chosen }: MailDraft) => {
-    if (!draft.mail) return
-    // Ohne Fund gilt der Standard: Mit der Art wechselt dann auch die Zeit
-    const mail = { finds, chosen, source: draft.mail }
-    setState({ ...opened(), draft, isStandard: chosen < 0, mail })
-  }, [])
   const chooseFind = (index: number) =>
-    setState((current) => {
-      const find = current?.mail?.finds[index]
-      if (!current?.mail || !find) return current
+    change((open) => {
+      const find = open.mail?.finds[index]
+      if (!open.mail || !find) return open
       return {
+        ...open,
         ...PLAIN,
-        operation: current.operation,
-        draft: withFind(current.draft, find, context),
-        mail: { ...current.mail, chosen: index },
+        draft: withFind(open.draft, find, context),
+        mail: { ...open.mail, chosen: index },
       }
     })
   const update = useCallback(
-    (change: (draft: Draft) => Draft, keepsStandard = false) =>
-      setState(
-        (current) =>
-          current && {
-            ...current,
-            draft: change(current.draft),
-            isStandard: current.isStandard && keepsStandard,
-          },
-      ),
-    [],
+    (step: (draft: Draft) => Draft, keepsStandard = false) =>
+      change((open) => ({
+        ...open,
+        draft: step(open.draft),
+        isStandard: open.isStandard && keepsStandard,
+      })),
+    [change],
   )
-  const close = useCallback(() => setState(null), [])
 
   const api: PanelApi = {
     state,
@@ -167,6 +326,8 @@ export function PanelProvider({ children }: { children: ComponentChildren }) {
     chooseFind,
     update,
     close,
+    isWriting,
+    write,
   }
   return <PanelContext.Provider value={api}>{children}</PanelContext.Provider>
 }

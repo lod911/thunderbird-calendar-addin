@@ -30,6 +30,22 @@ export function isBookedAs(slot: Slot, item: Item): boolean {
   )
 }
 
+/**
+ * Welche Vorschläge schon gebucht sind.
+ * @param itemsOn Die Termine eines Tages, gegeben durch seinen Beginn
+ */
+export function splitBooked(
+  slots: Slot[],
+  itemsOn: (dayMs: number) => Item[],
+): { open: Slot[]; booked: Slot[] } {
+  const isBooked = (slot: Slot) =>
+    itemsOn(startOfDay(slot.startMs)).some((item) => isBookedAs(slot, item))
+  return {
+    open: slots.filter((slot) => !isBooked(slot)),
+    booked: slots.filter(isBooked),
+  }
+}
+
 export const sameItem = (a: Item, b: Item): boolean =>
   a.id === b.id && a.calendarId === b.calendarId
 

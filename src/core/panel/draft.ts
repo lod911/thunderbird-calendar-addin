@@ -196,23 +196,41 @@ export function appliedTo(draft: Draft, item: Item): Draft {
  */
 export const duplicated = (draft: Draft): Draft => ({ ...draft, item: null, isRepeatKept: false })
 
+const TIME_KEYS = ['startMs', 'endMs', 'isAllDay'] as const
+
 /**
- * Der Eintrag hat sich geändert, während das Feld offen ist (gezogen, abgehakt, Abgleich): Was
- * der User im Feld nicht angefasst hat, folgt dem neuen Stand; was er geändert hat, bleibt.
+ * Stellt den Entwurf auf einen neuen Stand des Eintrags: Was seit `was` nicht angefasst ist,
+ * folgt ihm; was geändert ist, bleibt. Die Zeitangaben gehören zusammen: Ist eine davon
+ * geändert, bleiben alle.
  */
-export function rebased(draft: Draft, fresh: Item): Draft {
-  if (!draft.item) return draft
-  const [was, now] = [draftOf(draft.item), draftOf(fresh)]
+function basedOn(fresh: Item, draft: Draft, was: Draft): Draft {
+  const now = draftOf(fresh)
   const merged: Record<string, unknown> = { ...draft, item: fresh }
+  // Einzeln gemischt läge das Ende des einen Stands vor dem Beginn des anderen
+  const own: readonly (keyof Draft)[] = TIME_KEYS.some((key) => draft[key] !== was[key])
+    ? [...TIME_KEYS, 'estimateMinutes']
+    : []
   for (const key of Object.keys(now) as (keyof Draft)[]) {
-    if (key !== 'item' && draft[key] === was[key]) merged[key] = now[key]
-  }
-  if (describedAnew(fresh, draft.item)) {
-    merged.descriptionText = now.descriptionText
-    merged.descriptionHtml = now.descriptionHtml
+    if (key !== 'item' && !own.includes(key) && draft[key] === was[key]) merged[key] = now[key]
   }
   return merged as unknown as Draft
 }
+
+/** Der Eintrag hat sich geändert, während das Feld offen ist (gezogen, abgehakt, Abgleich) */
+export function rebased(draft: Draft, fresh: Item): Draft {
+  if (!draft.item) return draft
+  const merged = basedOn(fresh, draft, draftOf(draft.item))
+  if (!describedAnew(fresh, draft.item)) return merged
+  const { descriptionText, descriptionHtml } = fresh
+  return { ...merged, descriptionText, descriptionHtml }
+}
+
+/**
+ * Gespeichert ist der Stand `saving`; was der User seither eingegeben hat, wird zur Änderung am
+ * gespeicherten Eintrag.
+ */
+export const continued = (draft: Draft, saving: Draft, saved: Item): Draft =>
+  basedOn(saved, draft, saving)
 
 type Described = Pick<Item, 'descriptionText' | 'descriptionHtml'>
 
@@ -508,6 +526,37 @@ export function isUnsaved(draft: Draft): boolean {
   }
   const { changes, calendarId, type } = draftChanges(draft)
   return Object.keys(changes).length > 0 || calendarId !== null || type !== null
+}
+
+/** Der Entwurf auf das zurückgeführt, was der User sieht: Leerräume und leerer Editor zählen nicht */
+const entered = (draft: Draft) => ({
+  ...draft,
+  title: draft.title.trim(),
+  location: draft.location.trim(),
+  attendees: draft.attendees.trim(),
+  descriptionText: draft.descriptionText.trim(),
+  descriptionHtml: draft.descriptionText.trim() === '' ? '' : draft.descriptionHtml,
+})
+
+/** Hat der User seit dem Stand `earlier` etwas eingegeben? */
+export const isChangedSince = (draft: Draft, earlier: Draft): boolean =>
+  JSON.stringify(entered(draft)) !== JSON.stringify(entered(earlier))
+
+/**
+ * Hat der User den Entwurf angefangen (E39)? Bei einem neuen Eintrag zählt jede Abweichung vom
+ * Entwurf `origin`, mit dem das Feld aufging: Was das Add-in vorausgefüllt hat, zählt nicht.
+ */
+export const isBegun = (draft: Draft, origin: Draft): boolean =>
+  draft.item ? isUnsaved(draft) : isChangedSince(draft, origin)
+
+/**
+ * Ginge beim Wechsel zu «Zeit finden» etwas verloren? Tag und Dauer eines neuen Termins gehen
+ * mit; ein bestehender verlöre seine geänderte Zeit.
+ */
+export function isBegunBesidesTime(draft: Draft, origin: Draft): boolean {
+  if (draft.item) return isBegun(draft, origin)
+  const { startMs, endMs, isAllDay } = origin
+  return isBegun({ ...draft, startMs, endMs, isAllDay }, origin)
 }
 
 /** Was «Speichern» an einem bestehenden Eintrag ändert */
