@@ -29,6 +29,7 @@ der Dialog von seinem Add-in verlangt, wird `LINUS_COMMON_VERSION` in `index.ts`
 | `FolderIcon.tsx` | Das Ordnersymbol in der Farbe der Quick Action, auch für die Zeilen des Befehlsmenüs. |
 | `fuzzy.ts`, `highlight.ts`, `Marked.tsx` | Die unscharfe Suche des Dialogs und ihre Fundstellen. |
 | `tab-trap.ts` | Tab bleibt in den Dialogen des Bausteins. |
+| `drag-dialog.ts` | Der kleine Dialog einer Quick Action lässt sich am Titel verschieben. Für den Dialog «Einstellungen» selbst gibt das Add-in sein Verschieben mit `useFrame` mit. |
 
 ## Die Gespräche
 

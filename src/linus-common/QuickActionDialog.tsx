@@ -1,6 +1,7 @@
 // Der kleine Dialog zum Anlegen und Bearbeiten einer Quick Action: Name, Farbe, Zielordner. Er
 // steht über dem Dialog «Einstellungen» und sagt, was fehlt.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useDraggable } from './drag-dialog'
 import { FolderIcon } from './FolderIcon'
 import { FolderTree } from './FolderTree'
 import { fillText, type QuickActionsTexts } from './quick-action-texts'
@@ -96,6 +97,7 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
     const isLost = initial !== undefined && !places.has(initial.folderPath)
     root?.querySelector<HTMLInputElement>(isLost ? '.qfind' : '.qname')?.focus()
   }, [])
+  useDraggable(dialog)
 
   const save = async () => {
     setIsTried(true)

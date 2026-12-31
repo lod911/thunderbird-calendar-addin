@@ -3,6 +3,8 @@
 import { render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { dragTo, release } from '../../tests/support/pointer'
+import { useDraggable } from '../calendar/feedback/drag-dialog'
 import { LINUS_CALENDAR_ID, LINUS_MAIL_ID } from './addons'
 import type {
   ListedQuickAction,
@@ -12,7 +14,7 @@ import type {
   QuickActionsState,
 } from './quick-actions'
 import { answerQuickActions, quickActionsOver } from './quick-actions-conversation'
-import { SettingsDialog, type SiblingAccess } from './SettingsDialog'
+import { SettingsDialog, type SettingsDialogProps, type SiblingAccess } from './SettingsDialog'
 import { parseSiblingSettings } from './settings'
 import './settings-dialog.css'
 
@@ -89,7 +91,7 @@ const changeElsewhere = async (next: QuickActionsState) => {
   await settled()
 }
 
-async function show() {
+async function show(frame: Pick<SettingsDialogProps, 'useFrame' | 'asPage'> = {}) {
   render(
     <SettingsDialog
       own={{
@@ -117,6 +119,7 @@ async function show() {
       }}
       siblings={{ settings: async () => null, setSetting: async () => null }}
       onClose={onClose}
+      {...frame}
     />,
     host,
   )
@@ -910,6 +913,106 @@ describe('Tastatur und Ordnerbaum', () => {
     await userEvent.fill($('.qad .qfind') as HTMLElement, 'gibt es nicht')
     await settled()
     expect($('.qad .qtree')?.textContent).toBe('Kein Ordner gefunden.')
+  })
+})
+
+describe('Den kleinen Dialog verschieben', () => {
+  const TITLE = '.qad h2'
+  const place = (selector: string) => {
+    const { left, top } = ($(selector) as HTMLElement).getBoundingClientRect()
+    return { left: Math.round(left), top: Math.round(top) }
+  }
+  const moved = (from: { left: number; top: number }, dx: number, dy: number) => ({
+    left: from.left + dx,
+    top: from.top + dy,
+  })
+  /** Zieht am Element um `dx`, `dy` und lässt los */
+  const drag = async (selector: string, dx: number, dy: number, offset = { x: 8, y: 6 }) => {
+    const target = $(selector) as HTMLElement
+    const { left, top } = target.getBoundingClientRect()
+    release(dragTo(target, { x: left + offset.x + dx, y: top + offset.y + dy }, offset))
+    await settled()
+  }
+
+  it('bewegt am Titel ihn und nicht die Einstellungen dahinter', async () => {
+    await show({ useFrame: useDraggable })
+    await click('[data-edit="a"]')
+    const [small, large] = [place('.qad'), place('.setd')]
+
+    await drag(TITLE, 90, 40)
+    expect(place('.setd')).toEqual(large)
+    expect(place('.qad')).toEqual(moved(small, 90, 40))
+
+    // Ein zweites Mal setzt dort fort, wo er steht
+    await drag(TITLE, -30, 10)
+    expect(place('.qad')).toEqual(moved(small, 60, 50))
+  })
+
+  it('geht auch, wenn das Add-in die Einstellungen nicht verschiebt oder im Tab zeigt', async () => {
+    for (const frame of [{}, { asPage: true }]) {
+      await show(frame)
+      await click('[data-add="office"]')
+      const [small, large] = [place('.qad'), place('.setd')]
+      await drag(TITLE, 90, 40)
+      expect(place('.qad')).toEqual(moved(small, 90, 40))
+      expect(place('.setd')).toEqual(large)
+      render(null, host)
+    }
+  })
+
+  it('geht am Rand des Dialogs, aber nicht am abgedunkelten Hintergrund', async () => {
+    await show({ useFrame: useDraggable })
+    await click('[data-edit="a"]')
+    const [small, large] = [place('.qad'), place('.setd')]
+    // Ein Klick auf den Hintergrund trifft das <dialog> selbst
+    await drag('.qad', 50, 30, { x: -40, y: 20 })
+    expect(place('.qad')).toEqual(small)
+    await drag('.qad', 50, 30, { x: 6, y: 6 })
+    expect(place('.qad')).toEqual(moved(small, 50, 30))
+    expect(place('.setd')).toEqual(large)
+  })
+
+  it('verschiebt nichts beim Ziehen in Feldern, Farbwahl, Ordnerbaum und Knöpfen', async () => {
+    await show({ useFrame: useDraggable })
+    await click('[data-edit="a"]')
+    const [small, large] = [place('.qad'), place('.setd')]
+    for (const selector of [
+      '.qad .qname',
+      '.qad [type="color"]',
+      '.qad .qfind',
+      '.qad .qtree',
+      folder('/INBOX'),
+      '.qad [data-act="cancel"]',
+    ]) {
+      await drag(selector, 60, 30)
+      expect(place('.qad'), selector).toEqual(small)
+      expect(place('.setd'), selector).toEqual(large)
+    }
+  })
+
+  it('bleibt im Fenster fassbar, auch wenn weit hinausgezogen wird', async () => {
+    await show()
+    await click('[data-edit="a"]')
+    await drag(TITLE, -5000, -5000)
+    let box = ($('.qad') as HTMLElement).getBoundingClientRect()
+    expect(box.top).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeGreaterThanOrEqual(80)
+    await drag(TITLE, 9000, 9000)
+    box = ($('.qad') as HTMLElement).getBoundingClientRect()
+    expect(box.top).toBeLessThanOrEqual(window.innerHeight - 40)
+    expect(box.left).toBeLessThanOrEqual(window.innerWidth - 80)
+  })
+
+  it('steht beim nächsten Öffnen am Platz; die Einstellungen lassen sich weiter verschieben', async () => {
+    await show({ useFrame: useDraggable })
+    await click('[data-edit="a"]')
+    const [small, large] = [place('.qad'), place('.setd')]
+    await drag(TITLE, 90, 40)
+    await press('{Escape}')
+    await drag('.setd .shead h2', 30, 20)
+    expect(place('.setd')).toEqual(moved(large, 30, 20))
+    await click('[data-edit="a"]')
+    expect(place('.qad')).toEqual(small)
   })
 })
 

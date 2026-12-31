@@ -768,6 +768,7 @@
   margin: 0;
   font-size: 16px;
   overflow-wrap: anywhere;
+  cursor: move;
 }
 
 .lsd .setd .qad .qfl {
