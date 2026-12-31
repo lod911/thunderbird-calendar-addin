@@ -9,6 +9,8 @@ interface Side {
   begun: BegunEntry[]
   heard: { state: TabState; isAnswer: boolean }[]
   shown: string[]
+  /** So oft hat eine Seite auf «Zurückholen» nicht geantwortet */
+  unanswered: number
 }
 
 let sides: Side[]
@@ -17,8 +19,11 @@ let failures: unknown[]
 
 function side(tab: LinusTab, begun: BegunEntry[] = []): Side {
   const link = otherTab(tab, (error) => void failures.push(error))
-  const made: Side = { link, begun, heard: [], shown: [] }
+  const made: Side = { link, begun, heard: [], shown: [], unanswered: 0 }
   link.connect({
+    unanswered: () => {
+      made.unanswered += 1
+    },
     begun: () => made.begun,
     show: (operation) => void made.shown.push(operation),
     heard: (state, isAnswer) => void made.heard.push({ state, isAnswer }),
@@ -26,7 +31,8 @@ function side(tab: LinusTab, begun: BegunEntry[] = []): Side {
   sides.push(made)
   return made
 }
-const letter = { operation: 'brief', text: '«Brief» ist offen' }
+const letter = { operation: 'brief', text: '«Brief» ist offen', isSaving: false }
+const report = { operation: 'bericht', text: '«Bericht» ist offen', isSaving: false }
 const operations = ({ heard }: Side) =>
   heard.map(({ state, isAnswer }) => [state.begun.map((entry) => entry.operation), isAnswer])
 /** Lässt dem Kanal Zeit, auch für das, was nicht ankommen soll */
@@ -126,6 +132,79 @@ describe('Kanal zur anderen Lasche', () => {
     expect(calendar.shown).toEqual([])
   })
 
+  it('bittet von zwei Seiten der anderen Lasche genau die mit dem Eintrag', async () => {
+    const calendar = side('calendar')
+    const first = side('tasks', [letter])
+    const second = side('tasks', [report])
+    calendar.link.ask()
+    await vi.waitFor(() => expect(calendar.heard).toHaveLength(2))
+    const from = calendar.heard.find(({ state }) => state.begun[0]?.operation === 'bericht')
+
+    calendar.link.bringBack({ page: from?.state.page ?? '', operation: 'bericht' })
+    await vi.waitFor(() => expect(calls).toHaveLength(2))
+    await quiet()
+
+    expect(second.shown).toEqual(['bericht'])
+    expect(first.shown).toEqual([])
+    // Nur eine Seite kommt nach vorn
+    expect(calls).toHaveLength(2)
+  })
+
+  it.each([
+    ['kein Objekt', 'ask'],
+    ['nichts', null],
+    ['ohne Absender', { kind: 'ask', tab: 'tasks' }],
+    ['aus einer unbekannten Lasche', { kind: 'ask', from: 'x', tab: 'mail' }],
+    ['unbekannte Art', { kind: 'neu', from: 'x', tab: 'tasks' }],
+    ['ein Stand ohne Einträge', { kind: 'begun', from: 'x', tab: 'tasks', to: null }],
+    [
+      'ein Eintrag ohne Text',
+      { kind: 'begun', from: 'x', tab: 'tasks', to: null, begun: [{ operation: 'brief' }] },
+    ],
+    ['ein leerer Eintrag', { kind: 'begun', from: 'x', tab: 'tasks', to: null, begun: [null] }],
+    ['ein Stand ohne Empfänger', { kind: 'begun', from: 'x', tab: 'tasks', begun: [letter] }],
+    ['ein Wunsch ohne Empfänger', { kind: 'show', from: 'x', tab: 'tasks', operation: 'brief' }],
+  ])('übergeht, was es nicht versteht: %s', async (_, message) => {
+    const calendar = side('calendar', [letter])
+    const answers: unknown[] = []
+    const uncaught: unknown[] = []
+    const note = (error: unknown) => void uncaught.push(error)
+    process.on('uncaughtException', note)
+    const stranger = new BroadcastChannel('linus-kalender-angefangen')
+    stranger.onmessage = ({ data }) => void answers.push(data)
+
+    stranger.postMessage(message)
+    await quiet()
+    stranger.close()
+    process.off('uncaughtException', note)
+
+    expect(uncaught).toEqual([])
+    expect(answers).toEqual([])
+    expect(calendar.heard).toEqual([])
+    expect(calendar.shown).toEqual([])
+    expect(calls).toEqual([])
+  })
+
+  it('übergeht einen Wunsch ohne Kennung des Eintrags', async () => {
+    const calendar = side('calendar')
+    const tasks = side('tasks', [letter])
+    calendar.link.ask()
+    await vi.waitFor(() => expect(calendar.heard).toHaveLength(1))
+    const stranger = new BroadcastChannel('linus-kalender-angefangen')
+
+    stranger.postMessage({
+      kind: 'show',
+      from: 'x',
+      tab: 'calendar',
+      to: calendar.heard[0]?.state.page,
+    })
+    await quiet()
+    stranger.close()
+
+    expect(tasks.shown).toEqual([])
+    expect(calls).toEqual([])
+  })
+
   it('protokolliert, wenn die Seite nicht nach vorn kommt', async () => {
     const error = new Error('Kein Tab')
     messenger.tabs.getCurrent = () => Promise.reject(error)
@@ -143,19 +222,18 @@ describe('Kanal zur anderen Lasche', () => {
     beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
     afterEach(() => void vi.useRealTimers())
 
-    it('gilt eine Seite, die nicht antwortet, als geschlossen', () => {
+    it('sagt es, wenn die Seite nicht antwortet, und lässt ihren Stand gelten', () => {
       const calendar = side('calendar')
 
       calendar.link.bringBack({ page: 'weg', operation: 'brief' })
-      expect(calendar.heard).toEqual([])
+      expect(calendar.unanswered).toBe(0)
       vi.advanceTimersByTime(2000)
 
-      expect(calendar.heard).toEqual([
-        { state: { page: 'weg', tab: 'tasks', begun: [] }, isAnswer: false },
-      ])
+      expect(calendar.unanswered).toBe(1)
+      expect(calendar.heard).toEqual([])
     })
 
-    it('gilt eine Seite, die geantwortet hat, weiter als offen', async () => {
+    it('sagt nichts, wenn die Seite geantwortet hat', async () => {
       const calendar = side('calendar')
       side('tasks', [letter])
       calendar.link.ask()
@@ -165,6 +243,7 @@ describe('Kanal zur anderen Lasche', () => {
       await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0))
       vi.advanceTimersByTime(2000)
 
+      expect(calendar.unanswered).toBe(0)
       expect(calendar.heard).toHaveLength(1)
     })
   })

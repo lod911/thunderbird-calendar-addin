@@ -1,20 +1,41 @@
 // Das Gespräch zwischen den Laschen «Linus-Kalender» und «Linus-Aufgaben», von Seite zu Seite.
 // Hinüber gehen nur Kennung und Meldungstext (mit dem Titel) der angefangenen Einträge.
 import type { LinusTab } from '../core/commands/commands'
-import type { OtherTabServices, TabPanel, TabState } from '../core/panel/other-tab'
+import type { BegunEntry, OtherTabServices, TabPanel } from '../core/panel/other-tab'
 
 const CHANNEL = 'linus-kalender-angefangen'
-/** Schweigt eine Seite so lange, gibt es sie nicht mehr */
+/** Schweigt eine Seite so lange, lässt sich dort nichts zurückholen */
 const ANSWER_MS = 1000
 
 /** `from` und `to` sind Seiten; `to: null` geht an alle */
 type Message = { from: string; tab: LinusTab } & (
   | { kind: 'ask' }
-  | { kind: 'begun'; to: string | null; begun: TabState['begun'] }
+  | { kind: 'begun'; to: string | null; begun: BegunEntry[] }
   | { kind: 'show'; to: string; operation: string }
   | { kind: 'shown'; to: string }
 )
 type Content<T = Message> = T extends Message ? Omit<T, 'from' | 'tab'> : never
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+function isEntry(value: unknown): value is BegunEntry {
+  if (!isRecord(value)) return false
+  const { operation, text, isSaving } = value
+  return typeof operation === 'string' && typeof text === 'string' && typeof isSaving === 'boolean'
+}
+
+/** Auf dem Kanal kann auch stehen, was diese Fassung nicht kennt */
+function isMessage(data: unknown): data is Message {
+  if (!isRecord(data)) return false
+  const { kind, from, tab, to, begun, operation } = data
+  if (typeof from !== 'string' || (tab !== 'calendar' && tab !== 'tasks')) return false
+  if (kind === 'ask') return true
+  if (kind === 'begun') {
+    return (to === null || typeof to === 'string') && Array.isArray(begun) && begun.every(isEntry)
+  }
+  if (typeof to !== 'string') return false
+  return kind === 'shown' || (kind === 'show' && typeof operation === 'string')
+}
 
 export interface OtherTab extends OtherTabServices {
   /** Die Seite verschwindet: Nichts mehr ist hier angefangen */
@@ -45,8 +66,8 @@ export function otherTab(tab: LinusTab, onError: (error: unknown) => void): Othe
 
   const post = (content: Content) => channel.postMessage({ from: page, tab, ...content })
 
-  channel.onmessage = ({ data }: MessageEvent<Message>) => {
-    if (!panel || data.tab === tab) return
+  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (!panel || !isMessage(data) || data.tab === tab) return
     if ('to' in data && data.to !== null && data.to !== page) return
     if (data.kind === 'ask') {
       post({ kind: 'begun', to: data.from, begun: panel.begun() })
@@ -80,12 +101,11 @@ export function otherTab(tab: LinusTab, onError: (error: unknown) => void): Othe
     ask: () => post({ kind: 'ask' }),
     bringBack: ({ page: to, operation }) => {
       clearTimeout(waiting.get(to))
-      const other: LinusTab = tab === 'tasks' ? 'calendar' : 'tasks'
       waiting.set(
         to,
         setTimeout(() => {
           waiting.delete(to)
-          panel?.heard({ page: to, tab: other, begun: [] }, false)
+          panel?.unanswered()
         }, ANSWER_MS),
       )
       post({ kind: 'show', to, operation })

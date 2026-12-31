@@ -783,6 +783,7 @@
     "message": "Nur die Meldung schliessen, der Eintrag bleibt in $1"
   },
   "panelBringBack": { "message": "Zurückholen" },
+  "panelBringBackFailed": { "message": "Der Eintrag liess sich nicht zurückholen." },
   "cardYourDay": { "message": "Dein $1" },
   "cardFree": { "message": "Du bist zu dieser Zeit frei." },
   "cardOverlap": { "message": "Überschneidet sich mit: $1" },

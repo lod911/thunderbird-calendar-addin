@@ -10,6 +10,7 @@ import {
   withoutOvertaken,
   withoutUndo,
 } from '../core/feedback/about'
+import type { ExcerptLevel } from '../core/mail/excerpt'
 import { rowKey } from '../core/store/calendar-store'
 import { itemKey } from '../core/view-cache/view-cache'
 import {
@@ -24,6 +25,7 @@ import {
 import { t, useApp } from './app-context'
 import { AskDialog } from './feedback/AskDialog'
 import { type ToastAction, type ToastKeep, ToastStack, type ToastState } from './feedback/Toast'
+import { ExcerptDialog } from './panel/MailParts'
 
 export interface ToastOptions {
   /**
@@ -73,7 +75,13 @@ export interface Actions {
   dismissToast(id: number): void
   /** Ergänzt eine Meldung, wenn sie noch zu sehen ist; ihre Zeit beginnt von vorn */
   extendToast(id: number, extra: Pick<ToastState, 'list' | 'more'>): void
+  /** Führt den Wortlaut nach; die Meldung bleibt an ihrer Stelle und wird nicht vorgelesen */
+  rewordToast(id: number, message: string): void
   ask(question: Question): Promise<Answer | null>
+  /** Fragt, was von der Mail in diesem Kalender gespeichert wird; `null`: abgebrochen */
+  askExcerpt(calendarName: string): Promise<ExcerptLevel | null>
+  /** Eine der beiden Rückfragen ist offen */
+  isAsking: boolean
   /**
    * Der erste Teil von `change`: fragt, wenn die Änderung eine Rückfrage braucht (Serie,
    * Mitteilung an Eingeladene). `null`: Der User hat abgebrochen.
@@ -149,6 +157,11 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     question: Question
     resolve(answer: Answer | null): void
   } | null>(null)
+  const [excerptAsked, setExcerptAsked] = useState<{
+    calendarName: string
+    resolve(level: ExcerptLevel | null): void
+  } | null>(null)
+  const isAsking = asked !== null || excerptAsked !== null
   const sequence = useRef(0)
   const [log] = useState(() => new WriteLog())
 
@@ -186,12 +199,17 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     [],
   )
 
-  const extendToast = useCallback(
-    (id: number, extra: Pick<ToastState, 'list' | 'more'>) =>
+  const changeToast = useCallback(
+    (id: number, changes: Partial<ToastState>) =>
       setToasts((shown) =>
-        shown.map((entry) => (entry.id === id ? { ...entry, ...extra } : entry)),
+        shown.map((entry) => (entry.id === id ? { ...entry, ...changes } : entry)),
       ),
     [],
+  )
+  const extendToast: Actions['extendToast'] = changeToast
+  const rewordToast = useCallback(
+    (id: number, message: string) => changeToast(id, { message, isQuiet: true }),
+    [changeToast],
   )
   /** Gleich nach der Meldung zum gespeicherten Eintrag aufzurufen */
   const noteMoved = useCallback((item: Item) => setMoved({ item, toastId: sequence.current }), [])
@@ -200,6 +218,13 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
     (question: Question) =>
       new Promise<Answer | null>((resolve) => {
         setAsked({ question, resolve })
+      }),
+    [],
+  )
+  const askExcerpt = useCallback(
+    (calendarName: string) =>
+      new Promise<ExcerptLevel | null>((resolve) => {
+        setExcerptAsked({ calendarName, resolve })
       }),
     [],
   )
@@ -413,7 +438,10 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       trackWrites,
       dismissToast,
       extendToast,
+      rewordToast,
       ask,
+      askExcerpt,
+      isAsking,
       prepare,
       report,
       change,
@@ -430,7 +458,10 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
       trackWrites,
       dismissToast,
       extendToast,
+      rewordToast,
       ask,
+      askExcerpt,
+      isAsking,
       prepare,
       report,
       change,
@@ -456,6 +487,15 @@ export function ActionsProvider({ children }: { children: ComponentChildren }) {
           onAnswer={(answer) => {
             setAsked(null)
             asked.resolve(answer)
+          }}
+        />
+      )}
+      {excerptAsked && (
+        <ExcerptDialog
+          calendarName={excerptAsked.calendarName}
+          onAnswer={(level) => {
+            setExcerptAsked(null)
+            excerptAsked.resolve(level)
           }}
         />
       )}

@@ -29,6 +29,8 @@ export interface ToastState {
   more?: ToastAction | undefined
   list?: ToastList | undefined
   keep?: ToastKeep | undefined
+  /** Ihr Wortlaut wird laufend nachgeführt: Was sich ändert, wird nicht vorgelesen */
+  isQuiet?: boolean
 }
 
 /** Was unter der Meldung steht, eine Zeile je Eintrag */
@@ -84,6 +86,7 @@ function ToastView({ toast, seconds, onDismiss }: Props) {
     <div
       class={`toast${isError ? ' bad' : ''}${keep ? ' kept' : ''}`}
       role={isError ? 'alert' : 'status'}
+      aria-live={toast.isQuiet ? 'off' : undefined}
     >
       <div>
         <span class="msg">{toast.message}</span>

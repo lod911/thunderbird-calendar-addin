@@ -8,6 +8,8 @@ export interface BegunEntry {
   operation: string
   /** Was die Meldung sagt, mit seinem Titel */
   text: string
+  /** Er wird gerade gespeichert: Ob er angefangen bleibt, zeigt sich gleich */
+  isSaving: boolean
 }
 
 /** Was in einer Seite gerade angefangen ist; eine geschlossene Seite hat nichts mehr */
@@ -31,6 +33,8 @@ export interface TabPanel {
   show(operation: string): void
   /** @param isAnswer Die Antwort auf die eigene Frage; sonst hat sich drüben etwas geändert */
   heard(state: TabState, isAnswer: boolean): void
+  /** Die andere Seite hat auf `bringBack` nicht geantwortet */
+  unanswered(): void
 }
 
 export interface OtherTabServices {
@@ -44,9 +48,19 @@ export interface OtherTabServices {
   bringBack(notice: Notice): void
 }
 
-/** Die Einträge, zu denen noch keine Meldung kam */
-export const dueEntries = ({ begun }: TabState, notices: readonly Notice[]): BegunEntry[] =>
-  begun.filter(({ operation }) => !notices.some((notice) => notice.operation === operation))
+/**
+ * Die Einträge, zu denen eine Meldung aussteht: auf die eigene Frage jeder noch nicht gemeldete,
+ * sonst nur die, deren Meldung noch wartet
+ */
+export const dueEntries = (
+  { begun }: TabState,
+  notices: readonly (Notice & { isWaiting: boolean })[],
+  isAnswer: boolean,
+): BegunEntry[] =>
+  begun.filter(
+    ({ operation }) =>
+      notices.find((notice) => notice.operation === operation)?.isWaiting ?? isAnswer,
+  )
 
 /** Die Meldungen, deren Eintrag in seiner Seite nicht mehr angefangen ist */
 export const lapsedNotices = <T extends Notice>({ page, begun }: TabState, notices: readonly T[]) =>

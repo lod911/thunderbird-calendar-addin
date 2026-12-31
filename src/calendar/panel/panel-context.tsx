@@ -1,6 +1,6 @@
 // Das seitliche Feld gibt es einmal im Tab: Jeder Bereich kann es öffnen und zeigt es an.
 import { type ComponentChildren, createContext } from 'preact'
-import { useCallback, useContext, useRef, useState } from 'preact/hooks'
+import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks'
 import type { Item, ItemType, MailLink } from '../../core/calendar/types'
 import type { Find } from '../../core/detect/detect'
 import type { Slot } from '../../core/find-time/slots'
@@ -145,7 +145,7 @@ export function useDraftContext(): DraftContext {
 /** Was das Feld zeigt und was dafür beiseitegelegt ist. Jeder Wechsel geht durch `show`. */
 function usePanelState() {
   const { otherTab } = useApp()
-  const { toast, dismissToast } = useActions()
+  const { toast, dismissToast, isAsking } = useActions()
   const [state, setState] = useState<PanelState | null>(null)
   /** Immer der neueste Stand, auch wenn zwei Aufrufe vor dem Zeichnen kommen */
   const current = useRef<PanelState | null>(null)
@@ -222,11 +222,24 @@ function usePanelState() {
     [put, toast, unshelve, tellChange],
   )
 
+  /** Die Vorgänge, die gerade gespeichert werden, samt ihren Rückfragen */
+  const saves = useRef(new Set<string>())
+  /** Solange eine Rückfrage offen ist, kann der User noch abbrechen: Nichts gilt als gespeichert */
+  const hasQuestion = useRef(false)
+  useEffect(() => {
+    if (hasQuestion.current === isAsking) return
+    hasQuestion.current = isAsking
+    tellChange()
+  }, [isAsking, tellChange])
   const begun = useCallback(() => {
     const open = current.current
     const shelved = [...shelf.current.values()].map((entry) => entry.state)
     const states = open && isStateBegun(open) ? [open, ...shelved] : shelved
-    return states.map((entry) => ({ operation: entry.operation, text: shelvedText(entry) }))
+    return states.map((entry) => ({
+      operation: entry.operation,
+      text: shelvedText(entry),
+      isSaving: !hasQuestion.current && saves.current.has(entry.operation),
+    }))
   }, [])
   const showShelved = useCallback(
     (operation: string) => {
@@ -247,8 +260,6 @@ function usePanelState() {
 
   const close = useCallback(() => put(null), [put])
   const [writing, setWriting] = useState<readonly string[]>([])
-  /** Die Vorgänge, die gerade gespeichert werden */
-  const saves = useRef(new Set<string>())
 
   /**
    * Hat der User seit `saving` weitergeschrieben, wird daraus eine Änderung am gespeicherten
@@ -281,6 +292,7 @@ function usePanelState() {
     async (operation: string, run: () => Promise<Item | boolean | null>, saving?: Draft) => {
       if (saving && saves.current.has(operation)) return false
       if (saving) saves.current.add(operation)
+      tellChange()
       setWriting((all) => [...all, operation])
       try {
         const saved = await run()
@@ -292,10 +304,11 @@ function usePanelState() {
         return isOpen
       } finally {
         if (saving) saves.current.delete(operation)
+        tellChange()
         setWriting((all) => all.toSpliced(all.indexOf(operation), 1))
       }
     },
-    [put, unshelve, carryOn],
+    [put, unshelve, carryOn, tellChange],
   )
   const isWriting = state !== null && writing.includes(state.operation)
   return { state, show, showNew, change, close, write, isWriting }

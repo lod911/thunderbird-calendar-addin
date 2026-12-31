@@ -9,7 +9,7 @@ import type { Item, ItemChanges, ItemType } from '../../core/calendar/types'
 import type { Slot } from '../../core/find-time/slots'
 import { describeWhen, formatDateLong, formatDuration, formatTime } from '../../core/format/format'
 import { concernsGroup, othersOf } from '../../core/linked/linked'
-import { atLevel, type ExcerptLevel, excerptChoice } from '../../core/mail/excerpt'
+import { atLevel, excerptChoice } from '../../core/mail/excerpt'
 import { htmlOfText } from '../../core/panel/description'
 import {
   type Draft,
@@ -57,7 +57,7 @@ import { ownLinkId, useBookTimes, useLinkedActions, useLinkedGroup } from '../li
 import { WhenPicker } from '../pick/WhenPicker'
 import { AssignDialog, AssignSection } from './AssignParts'
 import { Description } from './Description'
-import { ExcerptDialog, MailFinds, MailSection } from './MailParts'
+import { MailFinds, MailSection } from './MailParts'
 import { usePanelGrip } from './PanelGrip'
 import { PlaceField } from './PlaceField'
 import { type PanelState, useDraftContext, usePanel } from './panel-context'
@@ -129,10 +129,6 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
   const [isRepeating, setRepeating] = useState(false)
   const [picking, setPicking] = useState<DateField | null>(null)
   const [isReplaced, setReplaced] = useState(false)
-  const [levelAsk, setLevelAsk] = useState<{
-    calendarName: string
-    resolve(level: ExcerptLevel | null): void
-  } | null>(null)
 
   // Im Fenster bei der Mail braucht das Overlay «Wann?» Platz (V135)
   const isPicking = picking !== null
@@ -213,9 +209,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     const calendar = store.calendar(tidy.calendarId)
     let level = excerptChoice(calendar, settings.excerptLevels)
     if (level === 'ask') {
-      const answer = await new Promise<ExcerptLevel | null>((resolve) => {
-        setLevelAsk({ calendarName: calendar?.name ?? '', resolve })
-      })
+      const answer = await actions.askExcerpt(calendar?.name ?? '')
       if (!answer) return null
       updateSettings({ excerptLevels: { ...settings.excerptLevels, [tidy.calendarId]: answer } })
       level = answer
@@ -851,15 +845,6 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
           onClose={() => setPicking(null)}
           onPick={onPick}
           {...(picking === 'start' && { onViewChange: panel.setPickView })}
-        />
-      )}
-      {levelAsk && (
-        <ExcerptDialog
-          calendarName={levelAsk.calendarName}
-          onAnswer={(level) => {
-            setLevelAsk(null)
-            levelAsk.resolve(level)
-          }}
         />
       )}
       {isRepeating && (

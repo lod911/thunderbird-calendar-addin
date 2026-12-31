@@ -12,7 +12,10 @@ import { useActions } from '../actions'
 import { t, useApp } from '../app-context'
 
 interface ShownNotice extends Notice {
-  /** `null`: Der User hat die Meldung geschlossen */
+  /** Der Eintrag wird gerade gespeichert: Die Meldung kommt erst, wenn das scheitert */
+  isWaiting: boolean
+  text: string
+  /** `null`: Es steht keine Meldung, oder der User hat sie geschlossen */
   toastId: number | null
 }
 
@@ -26,7 +29,7 @@ export function useOtherTab(
   showHere: (operation: string) => void,
 ): () => void {
   const { otherTab } = useApp()
-  const { toast, dismissToast } = useActions()
+  const { toast, dismissToast, rewordToast } = useActions()
   const notices = useRef(new Map<string, ShownNotice>())
 
   const heard = useCallback(
@@ -35,11 +38,19 @@ export function useOtherTab(
         notices.current.delete(operation)
         if (toastId !== null) dismissToast(toastId)
       }
-      if (!isAnswer) return
+      for (const { operation, text } of state.begun) {
+        const notice = notices.current.get(operation)
+        if (!notice || notice.toastId === null || notice.text === text) continue
+        notice.text = text
+        rewordToast(notice.toastId, text)
+      }
       const { page } = state
       const place = t(state.tab === 'tasks' ? 'tasksName' : 'extensionName')
-      for (const { operation, text } of dueEntries(state, [...notices.current.values()])) {
-        const notice: ShownNotice = { page, operation, toastId: null }
+      const due = dueEntries(state, [...notices.current.values()], isAnswer)
+      for (const { operation, text, isSaving } of due) {
+        const notice: ShownNotice = { page, operation, text, isWaiting: isSaving, toastId: null }
+        notices.current.set(operation, notice)
+        if (isSaving) continue
         notice.toastId = toast(text, {
           keep: {
             closeLabel: t('panelKeptElsewhereClose', place),
@@ -55,15 +66,15 @@ export function useOtherTab(
             },
           },
         })
-        notices.current.set(operation, notice)
       }
     },
-    [otherTab, toast, dismissToast],
+    [otherTab, toast, dismissToast, rewordToast],
   )
+  const unanswered = useCallback(() => void toast(t('panelBringBackFailed')), [toast])
 
   useEffect(
-    () => otherTab?.connect({ begun, show: showHere, heard }),
-    [otherTab, begun, showHere, heard],
+    () => otherTab?.connect({ begun, show: showHere, heard, unanswered }),
+    [otherTab, begun, showHere, heard, unanswered],
   )
   return useCallback(() => otherTab?.ask(), [otherTab])
 }
