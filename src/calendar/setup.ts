@@ -1,7 +1,7 @@
 // «Kalender einrichten …» und «Mit Server synchronisieren»: Thunderbirds eigene Fenster und sein
 // eigener Abgleich, mit der Meldung dazu. Gebraucht von der Seitenleiste und vom Befehlsmenü.
 import type { SetupCommand } from '../core/calendar/setup-menu'
-import { useActions } from './actions'
+import { errorText, useActions } from './actions'
 import { t, useApp } from './app-context'
 
 /** Führt den Befehl aus und meldet, was daraus wurde; `null`: Hier gibt es das Einrichten nicht */
@@ -17,13 +17,10 @@ export function useSetup(): ((command: SetupCommand) => void) | null {
         if (isRefresh) toast(t(refreshed ? 'setupRefreshing' : 'setupNothingToRefresh'), { about })
       },
       (error: unknown) =>
-        toast(
-          t(
-            isRefresh ? 'setupRefreshFailed' : 'setupFailed',
-            error instanceof Error ? error.message : String(error),
-          ),
-          { about, isError: true },
-        ),
+        toast(t(isRefresh ? 'setupRefreshFailed' : 'setupFailed', errorText(error)), {
+          about,
+          isError: true,
+        }),
     )
   }
 }

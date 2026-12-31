@@ -436,7 +436,7 @@ describe('Lasche «Verknüpft» (K15.7)', () => {
     expect(el<HTMLInputElement>('.panel [data-f="title"]').value).toBe('Halb getippt')
   })
 
-  it('springt auch bei ungespeicherten Angaben, sie lassen sich zurückholen (E39)', async () => {
+  it('springt auch bei ungespeicherten Angaben, sie lassen sich zurückholen', async () => {
     app = await renderApp({ items: group() })
     await openItem('t13')
     await fill('title', 'Halb getippt')

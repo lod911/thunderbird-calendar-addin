@@ -621,7 +621,7 @@ describe('Ungespeicherte Änderungen (V153)', () => {
   })
 })
 
-describe('Angefangener Eintrag (E39)', () => {
+describe('Angefangener Eintrag', () => {
   const meeting = item({ title: 'Sitzung', startMs: at(12, 9), endMs: at(12, 10) })
   const link = { messageId: 'offerte@example.com', excerpt: null }
 

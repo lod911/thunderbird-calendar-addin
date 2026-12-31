@@ -1,20 +1,14 @@
 // Startet Thunderbird mit einer Linus-Lasche vorn, steht in der obersten Symbolleiste die
-// Belegung, die der User für sie gespeichert hat, ohne dass er die Lasche wechselt (K17.1b).
+// Belegung, die der User für sie gespeichert hat, ohne dass er die Lasche wechselt.
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { packXpi } from '../../scripts/pack-xpi'
 import { CalendarClient } from './calendar-client'
 import { ADDON_DIR, ARTIFACTS_DIR, type RunningThunderbird, startThunderbird } from './thunderbird'
+import { CALENDAR, SAVED, saveToolbar, TASKS } from './toolbar'
 
 let thunderbird: RunningThunderbird
 let client: CalendarClient
-
-const CALENDAR = 'calendar-addin_lod911-spacesButton-linus_kalender'
-const TASKS = 'calendar-addin_lod911-spacesButton-linus_aufgaben'
-const SAVED = {
-  [CALENDAR]: ['address-book', 'spacer', 'add-ons-and-themes'],
-  [TASKS]: ['add-ons-and-themes', 'spacer', 'address-book'],
-}
 
 /** Die Seite in der gezeigten Lasche und die Knöpfe in der obersten Symbolleiste */
 const front = () =>
@@ -34,13 +28,7 @@ beforeAll(async () => {
   thunderbird = await startThunderbird({ loadDevBuild: false })
   client = new CalendarClient(thunderbird)
   await thunderbird.marionette.send('Addon:Install', { path: xpi, temporary: false })
-  await client.chrome(
-    `Services.xulStore.setValue('chrome://messenger/content/messenger.xhtml', 'unifiedToolbar',
-       'state', JSON.stringify(arguments[0]));
-     Services.obs.notifyObservers(null, 'unified-toolbar-state-change');
-     return null;`,
-    [SAVED],
-  )
+  await saveToolbar(client, SAVED)
 })
 afterAll(async () => {
   await thunderbird?.stop()

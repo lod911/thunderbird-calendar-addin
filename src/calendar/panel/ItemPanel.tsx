@@ -258,9 +258,9 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
       // Aus dem Fenster bei der Mail führt die Meldung in den Kalender
       const more =
         mailWindow &&
-        ((entry: Item) => ({
+        ((created: Item) => ({
           label: t('mailShowInCalendar'),
-          run: () => mailWindow.showInCalendar(entry),
+          run: () => mailWindow.showInCalendar(created),
         }))
       const added = await actions.create(entry, preview, saved, more ?? undefined, operation)
       // Was aus einer Mail über das Feld gespeichert wurde, steht danach bei den Schnellaktionen
@@ -284,10 +284,7 @@ function OpenPanel({ state, filter }: Props & { state: PanelState }) {
     if (others.length > 0) {
       const answer = await actions.ask(linkedQuestion(tidy.item, others, 'change'))
       if (!answer) return null
-      if (answer.allLinked) {
-        const own = await linked.saveAll(tidy, all)
-        return own
-      }
+      if (answer.allLinked) return linked.saveAll(tidy, all)
     }
     const wasDone = tidy.item.isCompleted
     const changes = endsWaiting(

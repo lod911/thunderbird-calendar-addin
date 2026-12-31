@@ -1,48 +1,14 @@
-// «Zurückholen» (E39, E40): Ein angefangener Eintrag geht nicht verloren, wenn ein anderer aufgeht.
+// «Zurückholen»: Ein angefangener Eintrag geht nicht verloren, wenn ein anderer aufgeht.
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { calendar, item } from '../../../tests/support/items'
-import { press, release } from '../../../tests/support/pointer'
+import { panelOf } from '../../../tests/support/panel'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 
 let app: RenderedApp
 afterEach(() => app?.unmount())
 
-const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
-  const found = app.$<T>(selector)
-  if (!found) throw new Error(`Nicht gefunden: ${selector}`)
-  return found
-}
-const field = (name: string) => element<HTMLInputElement>(`.panel [data-f="${name}"]`)
-const title = () => field('title').value
-async function type(name: string, value: string): Promise<void> {
-  const input = field(name)
-  input.focus()
-  input.value = value
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-  await app.settled()
-}
-/** Schreibt in die Beschreibung; der Editor wird beim ersten Mal nachgeladen */
-async function write(text: string): Promise<void> {
-  await until(() => app.$('.panel .desc .dtb') !== null)
-  field('description').focus()
-  await userEvent.keyboard(text)
-  await app.settled()
-}
-async function until(isTrue: () => boolean): Promise<void> {
-  for (let round = 0; round < 100 && !isTrue(); round += 1) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
-  }
-  await app.settled()
-}
-async function open(id: string): Promise<void> {
-  release(press(element(`[data-item="${id}"]`)))
-  await app.settled()
-}
-const openNew = (kind: 'event' | 'task') => app.click(`.tb [data-act="new-${kind}"]`)
-const act = (name: string) => app.click(`.panel [data-act="${name}"]`)
-/** Die bleibenden Meldungen, die neueste zuerst */
-const kept = () => app.$$('.toast.kept .msg').map((message) => message.textContent)
+const { element, field, title, type, write, open, openNew, act, kept } = panelOf(() => app)
 async function onKept(text: string, button: string): Promise<void> {
   const toast = app.$$('.toast.kept').find((entry) => entry.textContent?.includes(text))
   const target = toast?.querySelector<HTMLElement>(button)
@@ -60,7 +26,7 @@ const start = async (options: AppOptions = {}) => {
   app = await renderApp({ items: [meeting(), client()], ...options })
 }
 
-describe('Ein angefangener Eintrag bleibt erhalten (E39)', () => {
+describe('Ein angefangener Eintrag bleibt erhalten', () => {
   it('öffnet den anderen Eintrag sofort und holt den neuen mit allen Eingaben zurück', async () => {
     await start({ calendars: [calendar(), calendar({ id: 'home', name: 'Privat' })] })
     await openNew('event')
@@ -90,7 +56,7 @@ describe('Ein angefangener Eintrag bleibt erhalten (E39)', () => {
     expect(app.source.items.map((entry) => entry.title)).toContain('Offerte besprechen')
   })
 
-  it('zeigt die Meldung in der eingestellten Farbe, eine Änderung wirkt sofort (E41)', async () => {
+  it('zeigt die Meldung in der eingestellten Farbe, eine Änderung wirkt sofort', async () => {
     const background = () => getComputedStyle(element('.toast.kept')).backgroundColor
     await start({ settings: { keptToastColor: '#1a2b3c' } })
     await openNew('event')

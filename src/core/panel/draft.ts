@@ -556,7 +556,7 @@ export const isChangedSince = (draft: Draft, earlier: Draft): boolean =>
   JSON.stringify(entered(draft)) !== JSON.stringify(entered(earlier))
 
 /**
- * Hat der User den Entwurf angefangen (E39)? Bei einem neuen Eintrag zählt jede Abweichung vom
+ * Hat der User den Entwurf angefangen? Bei einem neuen Eintrag zählt jede Abweichung vom
  * Entwurf `origin`, mit dem das Feld aufging: Was das Add-in vorausgefüllt hat, zählt nicht.
  */
 export const isBegun = (draft: Draft, origin: Draft): boolean =>

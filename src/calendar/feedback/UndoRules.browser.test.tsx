@@ -2,6 +2,7 @@
 // eigene Aktion zurück, und was er nicht mehr sicher zurücknehmen kann, bietet er nicht an.
 import { render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { catchDeadlines } from '../../../tests/support/deadlines'
 import { installFakeMessenger } from '../../../tests/support/fake-messenger'
 import { type FakeSource, fakeSource } from '../../../tests/support/fake-source'
 import { calendar, item } from '../../../tests/support/items'
@@ -19,7 +20,7 @@ let actions: Actions
 let linked: ReturnType<typeof useLinkedActions>
 let store: CalendarStore
 let source: FakeSource
-let deadlines: number
+let deadlines: { run(): void }[]
 const SECONDS = 7
 const HOUR = 3_600_000
 const at = (d: number, h = 0) => new Date(2027, 0, d, h).getTime()
@@ -29,13 +30,7 @@ beforeEach(() => {
   root = document.createElement('div')
   root.id = 'app'
   document.body.append(root)
-  deadlines = 0
-  const original = window.setTimeout.bind(window)
-  vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, delay = 0) => {
-    if (delay !== SECONDS * 1000) return original(run, delay)
-    deadlines += 1
-    return 0
-  }) as typeof window.setTimeout)
+  deadlines = catchDeadlines(SECONDS * 1000)
 })
 afterEach(() => {
   render(null, root)
@@ -258,7 +253,7 @@ describe('«Rückgängig» in einer älteren Meldung', () => {
     await shift('Sitzung', 'Zweites Mal')
 
     expect(undoable()).toEqual(['Zweites Mal'])
-    expect(deadlines).toBe(2)
+    expect(deadlines).toHaveLength(2)
   })
 })
 

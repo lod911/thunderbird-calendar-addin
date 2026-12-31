@@ -133,7 +133,7 @@ describe('Bereich Zeit finden im echten Thunderbird', () => {
     expect(await proposals()).toContain(slot(wednesday, 480, 540))
   })
 
-  it('überlässt Strg und Mausrad über der Woche dem Zoom von Thunderbird (E44)', async () => {
+  it('überlässt Strg und Mausrad über der Woche dem Zoom von Thunderbird', async () => {
     const before = await client.zoom()
 
     await client.ctrlWheel('.zg .tgs', -120)

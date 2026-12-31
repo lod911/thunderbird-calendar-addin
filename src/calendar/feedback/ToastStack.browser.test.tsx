@@ -3,6 +3,7 @@ import { type ComponentChildren, render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { contrast } from '../../../tests/support/contrast'
+import { catchDeadlines } from '../../../tests/support/deadlines'
 import { installFakeMessenger } from '../../../tests/support/fake-messenger'
 import { fakeSource } from '../../../tests/support/fake-source'
 import '../calendar.css'
@@ -15,7 +16,7 @@ import { ToastStack } from './Toast'
 let root: HTMLElement
 let actions: Actions
 /** Die gestellten Fristen, in der Reihenfolge der Meldungen; `run` lässt eine ablaufen */
-let timers: { run(): void; delay: number }[]
+let timers: { run(): void }[]
 const SECONDS = 7
 
 beforeEach(() => {
@@ -23,13 +24,7 @@ beforeEach(() => {
   root = document.createElement('div')
   root.id = 'app'
   document.body.append(root)
-  timers = []
-  const original = window.setTimeout.bind(window)
-  vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, delay = 0) => {
-    if (delay !== SECONDS * 1000) return original(run, delay)
-    timers.push({ run, delay })
-    return 0
-  }) as typeof window.setTimeout)
+  timers = catchDeadlines(SECONDS * 1000)
 })
 afterEach(() => {
   render(null, root)

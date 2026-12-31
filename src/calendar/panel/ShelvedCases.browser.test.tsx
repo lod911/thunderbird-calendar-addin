@@ -1,11 +1,12 @@
-// Grenzfälle von «Zurückholen» (E39, E40): Beschreibung, laufendes Speichern, Änderungen von
+// Grenzfälle von «Zurückholen»: Beschreibung, laufendes Speichern, Änderungen von
 // anderswo, Linus-Aufgaben, «Zeit finden», Mail und der Platz der Meldung.
 import { render } from 'preact'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { page } from 'vitest/browser'
 import { installFakeMessenger } from '../../../tests/support/fake-messenger'
 import { fakeSource } from '../../../tests/support/fake-source'
 import { item } from '../../../tests/support/items'
+import { panelOf } from '../../../tests/support/panel'
 import { centerOf, dragTo, press, release } from '../../../tests/support/pointer'
 import { type AppOptions, at, type RenderedApp, renderApp } from '../../../tests/support/render-app'
 import type { Item } from '../../core/calendar/types'
@@ -26,47 +27,9 @@ const running = (): RenderedApp => {
   if (!app) throw new Error('Nichts gestartet')
   return app
 }
-const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
-  const found = running().$<T>(selector)
-  if (!found) throw new Error(`Nicht gefunden: ${selector}`)
-  return found
-}
-const field = (name: string) => element<HTMLInputElement>(`.panel [data-f="${name}"]`)
-const title = () => field('title').value
-async function type(name: string, value: string): Promise<void> {
-  const input = field(name)
-  input.focus()
-  input.value = value
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-  await running().settled()
-}
-/** Die Beschreibung; der Editor wird beim ersten Mal nachgeladen */
-async function description(): Promise<HTMLElement> {
-  for (let round = 0; round < 100 && !running().$('.panel .desc .dtb'); round += 1) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
-  }
-  await running().settled()
-  return field('description')
-}
-async function write(text: string): Promise<void> {
-  ;(await description()).focus()
-  await userEvent.keyboard(text)
-  await running().settled()
-}
-async function open(id: string): Promise<void> {
-  release(press(element(`[data-item="${id}"]`)))
-  await running().settled()
-}
-const openNew = (kind: 'event' | 'task') => running().click(`.tb [data-act="new-${kind}"]`)
-const act = (name: string) => running().click(`.panel [data-act="${name}"]`)
-const messages = () =>
-  running()
-    .$$('.toast .msg')
-    .map((message) => message.textContent)
-const kept = () =>
-  running()
-    .$$('.toast.kept .msg')
-    .map((message) => message.textContent)
+const { element, field, title, texts, type, description, write, open, openNew, act, kept } =
+  panelOf(running)
+const messages = () => texts('.toast .msg')
 const bringBack = () => running().click('.toast.kept [data-act="more"]')
 const stored = (id: string) => running().source.items.find((entry) => entry.id === id)
 
@@ -160,7 +123,7 @@ describe('Was zum Feld gehört, wechselt mit', () => {
     expect(stored('sitzung')?.location).toBe('Saal 2')
   })
 
-  it('ändert nichts, wenn man im Kalender auf eine freie Stelle klickt (E42)', async () => {
+  it('ändert nichts, wenn man im Kalender auf eine freie Stelle klickt', async () => {
     await start()
     await openNew('event')
     await type('title', 'Offerte')

@@ -54,7 +54,7 @@ export interface PanelState {
   mail: PanelMail | null
 }
 
-/** Ein angefangener Eintrag, der einem anderen Platz gemacht hat, und seine Meldung (E39) */
+/** Ein angefangener Eintrag, der einem anderen Platz gemacht hat, und seine Meldung */
 interface Shelved {
   state: PanelState
   toastId: number

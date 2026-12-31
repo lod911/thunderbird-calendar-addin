@@ -1102,7 +1102,7 @@ describe('Ganztägiges besetzt den Tag im Monat (K14.2)', () => {
 describe('Mausrad in der Woche', () => {
   const first = () => app.$('.zg .fc')?.getAttribute('data-date')
 
-  it('überlässt Strg und Mausrad Thunderbird, auch zusammen mit Shift (E44)', async () => {
+  it('überlässt Strg und Mausrad Thunderbird, auch zusammen mit Shift', async () => {
     app = await find()
 
     expect(await wheel('.zg .tgs', { deltaY: 100, ctrlKey: true })).toBe(false)

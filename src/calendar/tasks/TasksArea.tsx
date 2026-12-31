@@ -30,7 +30,7 @@ import {
 } from '../../core/tasks/task-view'
 import { itemKey } from '../../core/view-cache/view-cache'
 import { impliedScope, undoChanges } from '../../core/write/question'
-import { useActions } from '../actions'
+import { errorText, useActions } from '../actions'
 import { type ShowRequest, t, useApp, useNow, useStoreVersion } from '../app-context'
 import { CommandMenu } from '../commands/CommandMenu'
 import { isDialogOpen, useCommandsShortcut } from '../commands/shortcut'
@@ -58,9 +58,6 @@ interface Props {
   /** Eine Aufgabe, die ein anderes Linus-Add-in zeigen will (K12.15) */
   shown: ShowRequest | null
 }
-
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 /** Der Vorgang «Aufgaben lesen»: Gelingt er, geht der Fehler von vorher */
 const READING = 'tasks\nread'

@@ -1,5 +1,5 @@
 // Die Meldungen unten im Fenster weichen dem offenen Feld aus: Eine bleibende Meldung verdeckte
-// sonst «Speichern» und «Abbrechen», bis der User sie wegklickt (E40).
+// sonst «Speichern» und «Abbrechen», bis der User sie wegklickt.
 import type { RefObject } from 'preact'
 import { useEffect, useLayoutEffect } from 'preact/hooks'
 
