@@ -19,6 +19,8 @@ export interface QuickActionsTexts {
   edit: string
   /** `$1`: der Name der Quick Action, auch in den folgenden */
   editOf: string
+  copy: string
+  copyOf: string
   chooseFolder: string
   chooseFolderFor: string
   remove: string
@@ -32,6 +34,8 @@ export interface QuickActionsTexts {
   /** `$1`: der Name des Kontos */
   dialogAdd: string
   dialogEdit: string
+  dialogCopy: string
+  account: string
   name: string
   color: string
   /** `$1`: der Name des Kontos */
@@ -42,6 +46,8 @@ export interface QuickActionsTexts {
   noFolders: string
   /** Noch kein Zielordner gewählt */
   folderUnset: string
+  /** Beim Kopieren; `$1`: der Ordner samt den Ordnern darüber, `$2`: das gewählte Konto */
+  folderNotThere: string
   /** `$1`: der Name, `$2`: das andere Konto */
   namesake: string
   save: string
@@ -78,6 +84,8 @@ export const GERMAN_QUICK_ACTIONS_TEXTS: QuickActionsTexts = {
   addTo: 'Quick Action hinzufügen: $1',
   edit: 'Bearbeiten',
   editOf: 'Bearbeiten: $1',
+  copy: 'Kopieren',
+  copyOf: 'Kopieren: $1',
   chooseFolder: 'Ordner wählen …',
   chooseFolderFor: 'Ordner wählen … für $1',
   remove: 'Löschen',
@@ -89,6 +97,8 @@ export const GERMAN_QUICK_ACTIONS_TEXTS: QuickActionsTexts = {
   folderGone: 'Zielordner «$1» fehlt, der Knopf ist gesperrt',
   dialogAdd: 'Neue Quick Action für $1',
   dialogEdit: 'Quick Action bearbeiten',
+  dialogCopy: 'Quick Action kopieren',
+  account: 'Konto',
   name: 'Name',
   color: 'Farbe',
   folder: 'Zielordner in $1',
@@ -97,6 +107,7 @@ export const GERMAN_QUICK_ACTIONS_TEXTS: QuickActionsTexts = {
   folderNone: 'Kein Ordner gefunden.',
   noFolders: 'Dieses Konto hat noch keinen Ordner.',
   folderUnset: 'Zielordner wählen.',
+  folderNotThere: 'Den Ordner «$1» gibt es in $2 nicht. Zielordner wählen.',
   namesake: '«$1» gibt es auch in $2. Die Knöpfe heissen dann gleich.',
   save: 'Speichern',
   saving: 'Speichert …',

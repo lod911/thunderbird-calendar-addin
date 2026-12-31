@@ -4,8 +4,10 @@ import {
   folderPlaces,
   folderRows,
   namesake,
+  nextAccountId,
   type QuickActionFolder,
   quickActionNameProblem,
+  sameFolderIn,
   suggestedColor,
 } from './quick-actions'
 
@@ -99,6 +101,60 @@ describe('Ordnerbaum eines Kontos', () => {
     })
     expect(folderRows(FOLDERS, new Set(), 'kundig')[1]).toMatchObject({ position: 1, size: 1 })
     expect(folderRows(FOLDERS, new Set(), '')[0]).toMatchObject({ isOpen: false })
+  })
+})
+
+describe('Kopie in ein anderes Konto', () => {
+  const LOCAL: QuickActionFolder[] = [
+    {
+      path: '/Inbox',
+      name: 'Posteingang',
+      folders: [
+        { path: '/Inbox/Kündigungen', name: 'Kündigungen' },
+        { path: '/Inbox/Rechnungen', name: 'Belege' },
+      ],
+    },
+    { path: '/Archiv', name: 'Ablage' },
+  ]
+  const accounts = [
+    { id: 'office', name: 'Büro', folders: FOLDERS },
+    { id: 'club', name: 'Verein', folders: [] },
+    { id: 'local', name: 'Lokale Ordner', folders: LOCAL },
+  ]
+  const found = (folderPath: string, targetId: string, accountId = 'office') =>
+    sameFolderIn(targetId, { accountId, folderPath }, accounts)
+
+  it('schlägt das nächste andere Konto vor, nach dem letzten wieder das erste', () => {
+    expect(nextAccountId('office', accounts)).toBe('club')
+    expect(nextAccountId('local', accounts)).toBe('office')
+  })
+
+  it('bleibt beim selben Konto, wenn es kein anderes gibt', () => {
+    expect(nextAccountId('office', accounts.slice(0, 1))).toBe('office')
+    expect(nextAccountId('office', [])).toBe('office')
+  })
+
+  it('findet den Ordner mit gleichem Pfad, auch wenn er anders heisst', () => {
+    expect(found('/Archiv', 'local')).toBe('/Archiv')
+    expect(found('/INBOX/Rechnungen/2026', 'office')).toBe('/INBOX/Rechnungen/2026')
+  })
+
+  it('findet ihn auch, wenn das andere Konto denselben Pfad anders schreibt', () => {
+    expect(found('/INBOX', 'local')).toBe('/Inbox')
+    expect(found('/INBOX/K&APw-ndigungen', 'local')).toBe('/Inbox/Kündigungen')
+    expect(found('/Inbox/Kündigungen', 'office', 'local')).toBe('/INBOX/K&APw-ndigungen')
+  })
+
+  it('findet nichts, wo es den Ordner nicht gibt', () => {
+    expect(found('/INBOX/Rechnungen', 'local')).toBeUndefined()
+    expect(found('/Archiv', 'club')).toBeUndefined()
+    expect(found('/Archiv', 'weg')).toBeUndefined()
+  })
+
+  it('geht bei einem fehlenden Zielordner oder Konto des Originals nur nach dem Pfad', () => {
+    expect(found('/Weg', 'local')).toBeUndefined()
+    expect(found('/Inbox', 'local')).toBe('/Inbox')
+    expect(found('/Archiv', 'local', 'weg')).toBe('/Archiv')
   })
 })
 

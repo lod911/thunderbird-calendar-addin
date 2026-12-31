@@ -597,7 +597,7 @@
   gap: 8px;
 }
 
-.lsd .setd .qas :is(button, input) {
+.lsd .setd .qas :is(button, input, select) {
   margin: 0;
   color: inherit;
   font: inherit;
@@ -782,7 +782,7 @@
   font-weight: 600;
 }
 
-.lsd .setd .qad :is(.qname, .qfind) {
+.lsd .setd .qad :is(.qaccount, .qname, .qfind) {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--lsd-line);

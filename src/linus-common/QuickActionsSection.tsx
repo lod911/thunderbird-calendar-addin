@@ -1,5 +1,5 @@
-// Der Eintrag «Quick Actions» im Dialog «Einstellungen»: je Konto eine Liste, Anlegen und
-// Bearbeiten in einem kleinen Dialog, Löschen sofort und mit «Rückgängig».
+// Der Eintrag «Quick Actions» im Dialog «Einstellungen»: je Konto eine Liste, Anlegen, Bearbeiten
+// und Kopieren in einem kleinen Dialog, Löschen sofort und mit «Rückgängig».
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { FolderIcon } from './FolderIcon'
 import { QuickActionDialog, type SaveOutcome } from './QuickActionDialog'
@@ -25,13 +25,15 @@ interface Removed {
   at: number
 }
 
-/** Der offene Dialog; ohne Kennung legt er eine neue an */
+/** Der offene Dialog; ohne Kennung legt er eine neue an, mit `copyOf` als Kopie von dieser */
 interface Editing {
   accountId: string
   id?: string
+  copyOf?: string
 }
 
 const editButton = (id: string) => `[data-edit="${CSS.escape(id)}"]`
+const copyButton = (id: string) => `[data-copy="${CSS.escape(id)}"]`
 const addButton = (accountId: string) => `[data-add="${CSS.escape(accountId)}"]`
 
 /** Ersatz für `onChanged`: Wer anderswo etwas geändert hat, kehrt danach hierher zurück */
@@ -150,9 +152,11 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
     return 'saved'
   }
   const closeDialog = () => {
+    // Zurück zum Knopf, der ihn geöffnet hat
     if (editing) {
-      const { accountId, id } = editing
-      setFocusNext({ selector: id === undefined ? addButton(accountId) : editButton(id) })
+      const { accountId, id, copyOf } = editing
+      if (copyOf !== undefined) setFocusNext({ selector: copyButton(copyOf) })
+      else setFocusNext({ selector: id === undefined ? addButton(accountId) : editButton(id) })
     }
     show(null)
   }
@@ -190,9 +194,9 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
   const last = removed.at(-1)
   const known = new Set(state.accounts.map(({ id }) => id))
   const lost = state.actions.filter(({ accountId }) => !known.has(accountId))
-  const edit = (accountId: string, id?: string) => {
+  const open = (next: Editing) => {
     setFocusNext(null)
-    show({ accountId, ...(id !== undefined && { id }) })
+    show(next)
   }
   return (
     <div
@@ -225,7 +229,9 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
           account={account}
           actions={state.actions.filter(({ accountId }) => accountId === account.id)}
           texts={texts}
-          onEdit={(id) => edit(account.id, id)}
+          onAdd={() => open({ accountId: account.id })}
+          onEdit={(id) => open({ accountId: account.id, id })}
+          onCopy={(copyOf) => open({ accountId: account.id, copyOf })}
           onRemove={(action) => void remove(action)}
         />
       ))}
@@ -250,6 +256,7 @@ export function QuickActionsSection({ access, texts }: QuickActionsSectionProps)
       {editing && (
         <QuickActionDialog
           id={editing.id}
+          copyOf={editing.copyOf}
           accountId={editing.accountId}
           state={state}
           texts={texts}
@@ -265,12 +272,14 @@ interface AccountListProps {
   account: QuickActionAccount
   actions: ListedQuickAction[]
   texts: QuickActionsTexts
-  /** Ohne Kennung: eine neue anlegen */
-  onEdit(id?: string): void
+  onAdd(): void
+  onEdit(id: string): void
+  onCopy(id: string): void
   onRemove(action: ListedQuickAction): void
 }
 
-function AccountList({ account, actions, texts, onEdit, onRemove }: AccountListProps) {
+function AccountList(props: AccountListProps) {
+  const { account, actions, texts, onAdd, onEdit, onCopy, onRemove } = props
   const places = useMemo(() => folderPlaces(account.folders), [account.folders])
   return (
     <section class="qacc" aria-label={account.name} data-account={account.id}>
@@ -282,7 +291,7 @@ function AccountList({ account, actions, texts, onEdit, onRemove }: AccountListP
           class="btn"
           data-add={account.id}
           aria-label={fillText(texts.addTo, account.name)}
-          onClick={() => onEdit()}
+          onClick={onAdd}
         >
           {texts.add}
         </button>
@@ -298,6 +307,7 @@ function AccountList({ account, actions, texts, onEdit, onRemove }: AccountListP
               ? { place: place.names.join(' / ') }
               : { warning: fillText(texts.folderGone, action.folderName) })}
             onEdit={() => onEdit(action.id)}
+            onCopy={() => onCopy(action.id)}
             onRemove={() => onRemove(action)}
           />
         )
@@ -314,11 +324,13 @@ interface ActionRowProps {
   /** Statt des Zielordners: warum der Knopf gesperrt ist */
   warning?: string
   texts: QuickActionsTexts
+  /** `onEdit` und `onCopy` fehlen, wenn es das Konto nicht mehr gibt */
   onEdit?(): void
+  onCopy?(): void
   onRemove(): void
 }
 
-function ActionRow({ action, place, warning, texts, onEdit, onRemove }: ActionRowProps) {
+function ActionRow({ action, place, warning, texts, onEdit, onCopy, onRemove }: ActionRowProps) {
   const isLost = warning !== undefined
   return (
     <div class={isLost ? 'qa miss' : 'qa'} data-action={action.id}>
@@ -338,6 +350,17 @@ function ActionRow({ action, place, warning, texts, onEdit, onRemove }: ActionRo
           onClick={onEdit}
         >
           {isLost ? texts.chooseFolder : texts.edit}
+        </button>
+      )}
+      {onCopy && (
+        <button
+          type="button"
+          class="btn"
+          data-copy={action.id}
+          aria-label={fillText(texts.copyOf, action.name)}
+          onClick={onCopy}
+        >
+          {texts.copy}
         </button>
       )}
       <button

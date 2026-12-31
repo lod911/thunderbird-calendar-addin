@@ -8,6 +8,7 @@ import { useDraggable } from '../calendar/feedback/drag-dialog'
 import { LINUS_CALENDAR_ID, LINUS_MAIL_ID } from './addons'
 import type {
   ListedQuickAction,
+  QuickActionAccount,
   QuickActionChange,
   QuickActionFolder,
   QuickActionsAnswer,
@@ -597,6 +598,243 @@ describe('Anlegen und Bearbeiten', () => {
   })
 })
 
+describe('Kopieren', () => {
+  const accountField = () => $<HTMLSelectElement>('.qad .qaccount') as HTMLSelectElement
+  const chooseAccount = async (id: string) => {
+    await userEvent.selectOptions(accountField(), id)
+    await settled()
+  }
+  const chosenFolder = () =>
+    $('.qad [role="treeitem"][aria-selected="true"]')?.getAttribute('data-path')
+  const color = () => $<HTMLInputElement>('.qad input[type="color"]')?.value
+  const [OFFICE, CLUB] = filled().accounts as [QuickActionAccount, QuickActionAccount]
+  /** «Rechnungen» gibt es dort mit gleichem Pfad, «Kündigungen» nicht */
+  const LOCAL: QuickActionAccount = {
+    id: 'local',
+    name: 'Lokale Ordner',
+    folders: [
+      {
+        path: '/INBOX',
+        name: 'Posteingang',
+        folders: [{ path: '/INBOX/Rechnungen', name: 'Rechnungen' }],
+      },
+      { path: '/Ablage', name: 'Ablage' },
+    ],
+  }
+
+  it('steht in jeder Zeile zwischen «Bearbeiten» und «Löschen», ausser ohne Konto', async () => {
+    state.actions.push(action('x', 'Alt', '/Alt', 'Alt', 'weg'))
+    await show()
+    expect(texts('[data-action="a"] button')).toEqual(['Bearbeiten', 'Kopieren', 'Löschen'])
+    expect(texts('[data-action="b"] button')).toEqual(['Ordner wählen …', 'Kopieren', 'Löschen'])
+    expect(texts('[data-action="x"] button')).toEqual(['Löschen'])
+    expect($('[data-copy="a"]')?.getAttribute('aria-label')).toBe('Kopieren: Offene Rechnungen')
+  })
+
+  it('legt im nächsten Konto eine eigene an, mit Name, Farbe und gleichem Ordner', async () => {
+    state.accounts = [OFFICE, LOCAL, CLUB]
+    const before = structuredClone(state.actions)
+    answer = async (change) => {
+      if (change.kind !== 'add') return null
+      const added = { ...change.draft, id: 'kopie', folderName: 'Rechnungen' }
+      state = { ...state, actions: [...state.actions, added] }
+      return { state, id: 'kopie' }
+    }
+    await show()
+    await click('[data-copy="a"]')
+    expect($('.qad h2')?.textContent).toBe('Quick Action kopieren')
+    expect(texts('.qad :is(label, .lbl)')).toEqual([
+      'Konto',
+      'Name',
+      'Farbe',
+      'Zielordner in Lokale Ordner',
+    ])
+    expect([...accountField().options].map(({ text }) => text)).toEqual([
+      'Büro (anna@example.org)',
+      'Lokale Ordner',
+      'Verein (kasse@example.org)',
+    ])
+    expect(accountField().value).toBe('local')
+    expect(document.activeElement).toBe(accountField())
+    expect(nameField()?.value).toBe('Offene Rechnungen')
+    expect(color()).toBe('#1a7f37')
+    expect(chosenFolder()).toBe('/INBOX/Rechnungen')
+    expect(errors()).toEqual([])
+
+    await click('.qad [data-act="save"]')
+    expect(changes).toEqual([
+      {
+        kind: 'add',
+        draft: {
+          name: 'Offene Rechnungen',
+          color: '#1a7f37',
+          accountId: 'local',
+          folderPath: '/INBOX/Rechnungen',
+        },
+      },
+    ])
+    expect($('.qad')).toBeNull()
+    expect(state.actions.slice(0, 2)).toEqual(before)
+    expect(document.activeElement).toBe($('[data-account="local"] [data-edit="kopie"]'))
+  })
+
+  it('wählt beim Wechsel des Kontos den Ordner neu; Name und Farbe bleiben', async () => {
+    state.accounts = [OFFICE, LOCAL, CLUB]
+    await show()
+    await click('[data-copy="a"]')
+    await typeName('Bezahlt')
+    const field = $<HTMLInputElement>('.qad input[type="color"]') as HTMLInputElement
+    field.value = '#123456'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await userEvent.fill($('.qad .qfind') as HTMLElement, 'ablage')
+    await settled()
+    await click(folder('/Ablage'))
+
+    await chooseAccount('office')
+    expect($<HTMLInputElement>('.qad .qfind')?.value).toBe('')
+    expect(chosenFolder()).toBe('/INBOX/Rechnungen')
+    await chooseAccount('local')
+    expect(chosenFolder()).toBe('/INBOX/Rechnungen')
+    expect([nameField()?.value, color()]).toEqual(['Bezahlt', '#123456'])
+  })
+
+  it('sagt, welchen Ordner es im Konto nicht gibt, und speichert erst mit einem anderen', async () => {
+    state.accounts = [OFFICE, LOCAL]
+    state.actions = [action('a', 'Austritte', '/INBOX/K&APw-ndigungen', 'Kündigungen')]
+    await show()
+    await click('[data-copy="a"]')
+    const missing =
+      'Den Ordner «Posteingang / Kündigungen» gibt es in Lokale Ordner nicht. Zielordner wählen.'
+    expect(errors()).toEqual([missing])
+    await click('.qad [data-act="save"]')
+    expect(errors()).toEqual([missing])
+    expect(document.activeElement).toBe($('.qad .qfind'))
+    expect(changes).toEqual([])
+
+    await click(folder('/Ablage'))
+    expect(errors()).toEqual([])
+    await click('.qad [data-act="save"]')
+    expect(changes).toMatchObject([
+      { kind: 'add', draft: { accountId: 'local', folderPath: '/Ablage' } },
+    ])
+  })
+
+  it('nennt bei einem Konto ohne Ordner nur das, und speichert nicht', async () => {
+    await show()
+    await click('[data-copy="a"]')
+    expect(accountField().value).toBe('club')
+    expect($('.qad .qtree')?.textContent).toBe('Dieses Konto hat noch keinen Ordner.')
+    expect(errors()).toEqual([])
+    await click('.qad [data-act="save"]')
+    expect(errors()).toEqual(['Zielordner wählen.'])
+    expect(changes).toEqual([])
+  })
+
+  it('nennt die Adresse nur einmal, wenn das Konto so heisst', async () => {
+    state.accounts = [OFFICE, { ...CLUB, name: 'kasse@example.org' }]
+    await show()
+    await click('[data-copy="a"]')
+    expect(accountField().selectedOptions[0]?.text).toBe('kasse@example.org')
+  })
+
+  it('nennt den Ordner auch, wenn ihn schon das Original nicht mehr hat', async () => {
+    state.accounts = [OFFICE, LOCAL]
+    await show()
+    await click('[data-copy="b"]')
+    expect(errors()).toEqual([
+      'Den Ordner «Weg» gibt es in Lokale Ordner nicht. Zielordner wählen.',
+    ])
+  })
+
+  it('verlangt bei nur einem Konto einen neuen Namen', async () => {
+    state.accounts = [OFFICE]
+    await show()
+    await click('[data-copy="a"]')
+    expect(accountField().value).toBe('office')
+    expect(chosenFolder()).toBe('/INBOX/Rechnungen')
+    expect(errors()).toEqual(['«Offene Rechnungen» gibt es in Büro schon.'])
+    expect(document.activeElement).toBe(nameField())
+    await click('.qad [data-act="save"]')
+    expect(changes).toEqual([])
+
+    await typeName('Offene Rechnungen 2')
+    expect(errors()).toEqual([])
+    await click('.qad [data-act="save"]')
+    expect(changes).toMatchObject([
+      { kind: 'add', draft: { name: 'Offene Rechnungen 2', accountId: 'office' } },
+    ])
+  })
+
+  it('meldet einen Namen, den es im gewählten Konto schon gibt', async () => {
+    state.accounts = [OFFICE, LOCAL]
+    state.actions.push(action('c', 'offene rechnungen', '/Ablage', 'Ablage', 'local'))
+    await show()
+    await click('[data-copy="a"]')
+    expect(errors()).toEqual(['«Offene Rechnungen» gibt es in Lokale Ordner schon.'])
+  })
+
+  it('nimmt eine Ablehnung zurück, sobald ein anderes Konto gewählt ist', async () => {
+    state.accounts = [OFFICE, LOCAL]
+    await show()
+    await click('[data-copy="a"]')
+    await typeName('Neu')
+    answer = async () => ({ state, problem: 'nameTaken' })
+    await click('.qad [data-act="save"]')
+    expect(errors()).toEqual(['«Neu» gibt es in Lokale Ordner schon.'])
+    await chooseAccount('office')
+    expect(errors()).toEqual([])
+  })
+
+  it('bleibt offen, wenn das gewählte Konto verschwindet; ein anderes lässt sich wählen', async () => {
+    state.accounts = [OFFICE, LOCAL, CLUB]
+    await show()
+    await click('[data-copy="a"]')
+    await typeName('Neu')
+    await changeElsewhere({ ...state, accounts: [OFFICE, CLUB] })
+    expect(errors()).toEqual(['Dieses Konto gibt es nicht mehr.'])
+    expect(accountField().selectedOptions[0]?.text).toBe('Gelöschtes Konto')
+    await click('.qad [data-act="save"]')
+    expect(changes).toEqual([])
+
+    await chooseAccount('office')
+    expect(errors()).toEqual([])
+    expect([...accountField().options]).toHaveLength(2)
+    await click('.qad [data-act="save"]')
+    expect(changes).toMatchObject([
+      { kind: 'add', draft: { name: 'Neu', accountId: 'office', folderPath: '/INBOX/Rechnungen' } },
+    ])
+  })
+
+  it('geht auch, wenn das Original inzwischen gelöscht wird', async () => {
+    state.accounts = [OFFICE, LOCAL]
+    await show()
+    await click('[data-copy="a"]')
+    await changeElsewhere({ ...state, actions: [] })
+    expect(errors()).toEqual([])
+    await click('.qad [data-act="save"]')
+    expect(changes).toMatchObject([
+      { kind: 'add', draft: { name: 'Offene Rechnungen', folderPath: '/INBOX/Rechnungen' } },
+    ])
+  })
+
+  it('kehrt mit Escape zum Knopf «Kopieren» zurück, ohne etwas zu speichern', async () => {
+    await show()
+    await click('[data-copy="a"]')
+    await press('{Escape}')
+    expect($('.qad')).toBeNull()
+    expect(document.activeElement).toBe($('[data-copy="a"]'))
+    expect(changes).toEqual([])
+  })
+
+  it('lässt dem Namen auch in einem schmalen Fenster Platz', async () => {
+    await page.viewport(480, 760)
+    await show()
+    const row = $('[data-action="b"]') as HTMLElement
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    expect($('[data-action="a"] .t')?.clientWidth).toBeGreaterThan(100)
+  })
+})
+
 describe('Linus-Mail braucht lange zum Speichern', () => {
   let done: (answer: QuickActionsAnswer | null) => Promise<void>
   const saveButton = () => $('.qad [data-act="save"]')
@@ -988,6 +1226,14 @@ describe('Den kleinen Dialog verschieben', () => {
       expect(place('.qad'), selector).toEqual(small)
       expect(place('.setd'), selector).toEqual(large)
     }
+  })
+
+  it('verschiebt auch an der Kontowahl einer Kopie nichts', async () => {
+    await show()
+    await click('[data-copy="a"]')
+    const small = place('.qad')
+    await drag('.qad .qaccount', 60, 30)
+    expect(place('.qad')).toEqual(small)
   })
 
   it('bleibt im Fenster fassbar, auch wenn weit hinausgezogen wird', async () => {

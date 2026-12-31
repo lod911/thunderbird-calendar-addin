@@ -124,6 +124,10 @@ macht ihn aus einer Funktion, die Linus-Mail eine Nachricht schickt. Der Zugang:
 - `onChanged(zuhörer)`, wahlweise: meldet, was anderswo geändert wurde. Ohne diese Meldung lädt der
   Abschnitt neu, wenn der User in ihn, ins Fenster oder in den Tab zurückkehrt.
 
+«Kopieren» öffnet denselben Dialog mit Kontowahl und legt mit `add` eine neue an; das Original
+bleibt. Vorgewählt sind das nächste andere Konto (`nextAccountId`) und dort der Ordner mit gleichem
+Pfad oder gleichen Namen (`sameFolderIn`). Fehlt er, sagt es der Dialog, und der User wählt einen.
+
 `null` heisst: Linus-Mail antwortet nicht, oder nicht innert 15 Sekunden; der Dialog sagt es, und die
 Eingaben bleiben. Alles, was hin und her geht, ist reiner Text und taugt als Nachricht. Geprüft wird
 im Dialog für den User und nochmals beim Speichern, denn dazwischen kann ein anderes Fenster etwas

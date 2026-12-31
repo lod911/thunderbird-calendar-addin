@@ -166,6 +166,35 @@ export function folderPlaces(folders: readonly QuickActionFolder[]): Map<string,
   return places
 }
 
+/** Wohin eine Kopie am ehesten soll: ins nächste andere Konto; gibt es keines, ins selbe */
+export function nextAccountId(
+  accountId: string,
+  accounts: readonly Pick<QuickActionAccount, 'id'>[],
+): string {
+  const index = accounts.findIndex(({ id }) => id === accountId)
+  return accounts[(index + 1) % accounts.length]?.id ?? accountId
+}
+
+/**
+ * Der Pfad des Ordners im Konto `targetId`, der dem Zielordner entspricht. Zuerst zählt der Pfad,
+ * dann die Namen bis zum Ordner: Umlaute und den Posteingang schreibt nicht jedes Konto gleich.
+ */
+export function sameFolderIn(
+  targetId: string,
+  { accountId, folderPath }: Pick<QuickAction, 'accountId' | 'folderPath'>,
+  accounts: readonly QuickActionAccount[],
+): string | undefined {
+  const placesIn = (wanted: string) =>
+    folderPlaces(accounts.find(({ id }) => id === wanted)?.folders ?? [])
+  const places = placesIn(targetId)
+  if (places.has(folderPath)) return folderPath
+  const names = placesIn(accountId).get(folderPath)?.names
+  if (!names) return undefined
+  const isSame = (place: FolderPlace) =>
+    place.names.length === names.length && place.names.every((name, at) => name === names[at])
+  return [...places].find(([, place]) => isSame(place))?.[0]
+}
+
 export interface FolderRow {
   path: string
   name: string

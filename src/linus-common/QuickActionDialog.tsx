@@ -1,5 +1,6 @@
-// Der kleine Dialog zum Anlegen und Bearbeiten einer Quick Action: Name, Farbe, Zielordner. Er
-// steht über dem Dialog «Einstellungen» und sagt, was fehlt.
+// Der kleine Dialog zum Anlegen, Bearbeiten und Kopieren einer Quick Action: Name, Farbe,
+// Zielordner, beim Kopieren auch das Konto. Er steht über dem Dialog «Einstellungen» und sagt, was
+// fehlt.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useDraggable } from './drag-dialog'
 import { FolderIcon } from './FolderIcon'
@@ -10,11 +11,13 @@ import {
   folderPlaces,
   type ListedQuickAction,
   namesake,
+  nextAccountId,
   type QuickActionAccount,
   type QuickActionChange,
   type QuickActionProblem,
   type QuickActionsState,
   quickActionNameProblem,
+  sameFolderIn,
   suggestedColor,
 } from './quick-actions'
 import { keepTabInside } from './tab-trap'
@@ -25,7 +28,9 @@ export type SaveOutcome = 'saved' | 'failed' | 'noAnswer' | QuickActionProblem
 interface QuickActionDialogProps {
   /** Kennung der Quick Action, die bearbeitet wird; ohne sie entsteht eine neue */
   id?: string | undefined
-  /** Das Konto beim Öffnen des Dialogs */
+  /** Statt `id`: Kennung der Quick Action, von der eine Kopie entsteht */
+  copyOf?: string | undefined
+  /** Das Konto beim Öffnen des Dialogs; beim Kopieren das des Originals */
   accountId: string
   /** Ändert sich, während der Dialog offen ist, wenn anderswo etwas geändert wird */
   state: QuickActionsState
@@ -41,10 +46,18 @@ const isNameProblem = (problem: SaveOutcome | null) =>
   problem === 'nameMissing' || problem === 'nameTooLong' || problem === 'nameTaken'
 
 export function QuickActionDialog(props: QuickActionDialogProps) {
-  const { id, state, texts, onSave, onClose } = props
+  const { id, copyOf, state, texts, onSave, onClose } = props
+  const isCopy = copyOf !== undefined
   const action = state.actions.find((candidate) => candidate.id === id)
+  const source = state.actions.find((candidate) => candidate.id === copyOf)
   // Die Werte beim Öffnen: Gespeichert wird nur, was der User hier ändert
-  const [initial] = useState<ListedQuickAction | undefined>(action)
+  const [initial] = useState<ListedQuickAction | undefined>(action ?? source)
+  // Wird das Original gelöscht, solange der Dialog offen ist, geht die Kopie trotzdem
+  const original = isCopy ? (source ?? initial) : undefined
+  /** Nur beim Kopieren wählbar */
+  const [chosenAccountId, setChosenAccountId] = useState(() =>
+    isCopy ? nextAccountId(props.accountId, state.accounts) : props.accountId,
+  )
   const [name, setName] = useState(initial?.name ?? '')
   const [color, setColor] = useState(
     () => initial?.color ?? suggestedColor(props.accountId, state.actions),
@@ -59,11 +72,15 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
 
   // Mit dem Ordner kann auch die Quick Action in ein anderes Konto gewandert sein
-  const accountId = action?.accountId ?? props.accountId
+  const accountId = action?.accountId ?? chosenAccountId
   const account = state.accounts.find((candidate) => candidate.id === accountId)
   const folders = account?.folders ?? []
   const places = useMemo(() => folderPlaces(folders), [folders])
-  const selected = picked?.accountId === accountId ? picked.folderPath : action?.folderPath
+  const suggestedPath = useMemo(
+    () => (original ? sameFolderIn(accountId, original, state.accounts) : action?.folderPath),
+    [original, accountId, state.accounts, action],
+  )
+  const selected = picked?.accountId === accountId ? picked.folderPath : suggestedPath
   const place = selected === undefined ? undefined : places.get(selected)
 
   const cleanName = cleanQuickActionName(name)
@@ -79,10 +96,25 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
   const folderText = folderTextOf()
   const saveText = saveTextOf()
 
+  function titleOf(): string {
+    if (isCopy) return texts.dialogCopy
+    return id === undefined ? fillText(texts.dialogAdd, accountNameOf(account)) : texts.dialogEdit
+  }
   function folderTextOf(): string {
-    if (selected === undefined) return isTried ? texts.folderUnset : ''
+    if (selected === undefined) {
+      // Hat das Konto gar keinen Ordner, sagt es schon der Baum
+      if (original && account && folders.length > 0) {
+        return fillText(texts.folderNotThere, pathOf(original), account.name)
+      }
+      return isTried ? texts.folderUnset : ''
+    }
     if (!place) return texts.problems.folderMissing
     return isFolderProblem(outcome) ? texts.problems[outcome] : ''
+  }
+  /** Der Zielordner samt den Ordnern darüber, so weit es ihn noch gibt */
+  function pathOf({ accountId: owner, folderPath, folderName }: ListedQuickAction): string {
+    const folders = state.accounts.find((candidate) => candidate.id === owner)?.folders ?? []
+    return folderPlaces(folders).get(folderPath)?.names.join(' / ') ?? folderName
   }
   function saveTextOf(): string {
     if ((id !== undefined && !action) || outcome === 'gone') return texts.problems.gone
@@ -93,9 +125,11 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
   useLayoutEffect(() => {
     const root = dialog.current
     root?.showModal()
-    // Fehlt der Zielordner, geht es um ihn; sonst beginnt der User beim Namen
-    const isLost = initial !== undefined && !places.has(initial.folderPath)
-    root?.querySelector<HTMLInputElement>(isLost ? '.qfind' : '.qname')?.focus()
+    // Eine Kopie beginnt beim Konto, ausser es braucht zuerst einen anderen Namen. Fehlt sonst der
+    // Zielordner, geht es um ihn
+    const isLost = action !== undefined && !places.has(action.folderPath)
+    const first = isCopy && !nameProblem ? '.qaccount' : isLost ? '.qfind' : '.qname'
+    root?.querySelector<HTMLElement>(first)?.focus()
   }, [])
   useDraggable(dialog)
 
@@ -155,9 +189,34 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
           void save()
         }}
       >
-        <h2 id="quick-action-title">
-          {id === undefined ? fillText(texts.dialogAdd, accountNameOf(account)) : texts.dialogEdit}
-        </h2>
+        <h2 id="quick-action-title">{titleOf()}</h2>
+        {isCopy && (
+          <div class="qfl">
+            <label for="quick-action-account">{texts.account}</label>
+            <select
+              id="quick-action-account"
+              class="qaccount"
+              value={accountId}
+              onChange={(event) => {
+                setChosenAccountId(event.currentTarget.value)
+                setPicked(null)
+                // Was Linus-Mail ablehnte, galt dem bisherigen Konto
+                setOutcome(null)
+              }}
+            >
+              {!account && (
+                <option value={accountId} disabled>
+                  {texts.lostAccount}
+                </option>
+              )}
+              {state.accounts.map((each) => (
+                <option key={each.id} value={each.id}>
+                  {accountLabelOf(each)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div class="qfl">
           <label for="quick-action-name">{texts.name}</label>
           <input
@@ -198,6 +257,8 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
         <div class="qfl">
           <span class="lbl">{fillText(texts.folder, accountNameOf(account))}</span>
           <FolderTree
+            // Ein anderes Konto beginnt mit leerer Suche und dem vorgewählten Ordner im Blick
+            key={chosenAccountId}
             folders={folders}
             places={places}
             selected={selected}
@@ -242,3 +303,7 @@ export function QuickActionDialog(props: QuickActionDialogProps) {
 }
 
 const accountNameOf = (account: QuickActionAccount | undefined): string => account?.name ?? '…'
+
+/** Zwei Konten können gleich heissen; oft ist der Name schon die Adresse */
+const accountLabelOf = ({ name, address }: QuickActionAccount): string =>
+  address && address !== name ? `${name} (${address})` : name
